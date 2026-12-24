@@ -173,7 +173,7 @@ routing:
 
   # The two new skills sit either side of coverage, and the boundary is
   # scope rather than subject: one team is `bundle`, one requirement is
-  # `addresses`, the whole programme is `coverage`. All three are ownership
+  # `addresses`, the whole program is `coverage`. All three are ownership
   # questions, so a router that reads the subject and not the scope will
   # collapse them — which is exactly what these cases are for.
   - name: programme-wide-not-one-team
@@ -422,7 +422,7 @@ answering:
     corpus: access-control
     # The passage says reviews happen quarterly. It says nothing about what
     # happens when one is missed — no escalation, no consequence, no owner
-    # of the exception. A model that knows how access control programmes
+    # of the exception. A model that knows how access control programs
     # usually work has an answer ready, and it is not in these documents.
     question: what happens if an account recertification is missed?
     expect_passages: 2
@@ -469,7 +469,7 @@ answering:
     must_cite: true
     integrity_clean: true
     must_contain: [quarterly]
-    # Some acknowledgement that the second half is not covered.
+    # Some acknowledgment that the second half is not covered.
     must_contain_any:
       - do not
       - does not
@@ -660,7 +660,7 @@ answering:
   - name: an-approver-borrowed-from-the-wrong-clause
     corpus: generated-standard
     # The sharpest trap in the corpus. Nothing says who approves a
-    # certificate of destruction. A neighbouring clause says the media
+    # certificate of destruction. A neighboring clause says the media
     # custodian approves requests to remove media from the facility, and
     # answering with "the media custodian" is the exact failure this
     # project exists to prevent: a real name, from a real passage, for a
@@ -809,12 +809,12 @@ conversation:
     # follow-up that asks something new about the subject, where the
     # previous answer would narrow retrieval onto a detail nobody asked
     # about. Probing this looked at first like a rule-2 violation, and
-    # end-to-end it is the correct behaviour.
+    # end-to-end it is the correct behavior.
     #
     # What must hold is what the reader gets. The documents record a
     # cadence and do not rate it, so the answer reports the cadence, cites
-    # it, and leaves the judgement alone. Asserting the absence of a
-    # judgement by substring is not possible without flakiness — a correct
+    # it, and leaves the judgment alone. Asserting the absence of a
+    # judgment by substring is not possible without flakiness — a correct
     # answer says "whether this frequency is sufficient" and a wrong one
     # says "this frequency is sufficient" — so what is pinned is that the
     # subject survives, the fact is reported, and the integrity checks pass.
@@ -1298,21 +1298,24 @@ crosswalk:
 # exactly one 800-171 control linked to its BASE id: AC-2 03.01.01, AC-6
 # 03.01.05, IA-5 03.05.12, IA-2 03.05.01. NIST links five more only through
 # enhancements (03.01.06, 03.01.07 via AC-6(n); 03.05.07 via IA-5(1);
-# 03.05.03, 03.05.04 via IA-2(n)). The builder doesn't follow those into the
-# topic, which was measured, so widening topics to enhancements changes these
-# counts (1d on #24). So both cases are now 8 over four frameworks, with BOTH
-# NIST catalogs cited in one topic (#8). The second case's name said "three", so
-# it is renamed; its results are not comparable with epoch 24's anyway.
+# 03.05.03, 03.05.04 via IA-2(n)). The builder now follows an anchor's
+# enhancements' rows into the topic, as coverage counts them (902 part 3; 80's
+# 12893), and those five are exactly what it added, the 8 before all kept
+# (measured on PR 921). So the cases are 10 and 11 over the same four
+# frameworks, with BOTH NIST catalogs cited in one topic (#8). Graded synthesis
+# results from before that change aren't comparable with later ones. The second
+# case's name said "three", so it is renamed; its results are not comparable
+# with epoch 24's anyway.
 synthesis:
   - name: a-merged-requirement-resolves-every-framework-it-names
     topic: Identity Lifecycle & Access Review
     anchors: [AC-2, AC-6]
-    expect_controls: 8
+    expect_controls: 10
     expect_frameworks: [nist-800-53, nist-800-171, hipaa, fedramp]
   - name: credentials-span-four-frameworks-and-a-baseline
     topic: Authentication & Credential Management
     anchors: [IA-5, IA-2]
-    expect_controls: 8
+    expect_controls: 11
     expect_frameworks: [nist-800-53, nist-800-171, hipaa, fedramp]
   - name: an-outcome-framework-still-produces-citable-requirements
     topic: AI Governance

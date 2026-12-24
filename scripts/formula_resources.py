@@ -83,7 +83,7 @@ def fetch_pypi(name: str, version: str) -> dict:
     try:
         # https to a fixed host; `name` and `version` come from a parsed lock pin
         # (macos_wheels.parse_lock accepts only `name==version`). Both
-        # suppressions sit on the line: semgrep honours `nosemgrep` there only.
+        # suppressions sit on the line: semgrep honors `nosemgrep` there only.
         with urllib.request.urlopen(url, timeout=30) as response:  # nosec B310  # nosemgrep
             return json.load(response)
     except Exception as exc:

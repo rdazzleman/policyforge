@@ -1,7 +1,7 @@
 """The Acceptable Use Policy and its Privileged User Rules addendum (418;
 80's spec in comment 5926, amended by 6334; research in 5923).
 
-An AUP is the rules of behaviour every member of the workforce signs before
+An AUP is the rules of behavior every member of the workforce signs before
 access. It draws on several topics, so it is not a topic's Policy: it is a
 document kind of its own, over a **fixed control set** taken by id from the
 800-53 catalog, whichever topics anchor those controls.
@@ -13,11 +13,11 @@ title, every section's heading in a fixed order (a section the draft left
 out gets a placeholder, and the run names it), the acknowledgment block PL-4
 asks for, and the traceability appendix. The appendix names each section's
 800-53 controls and whatever the run's crosswalk maps them to, so a HIPAA or
-HITRUST requirement appears only when the organisation's own catalogs put it
+HITRUST requirement appears only when the organization's own catalogs put it
 there.
 
 **No inline tags, no invented values.** The body carries no citation: a
-section's controls are in the appendix. A value the organisation decides
+section's controls are in the appendix. A value the organization decides
 (how much personal use, which storage and AI tools, how fast to report) stays
 a placeholder in brackets; the model is told so, and nothing in code supplies
 one.
@@ -52,7 +52,7 @@ class Section:
 
 
 #: The Acceptable Use Policy's sections, in order: 5923's sections 1-12 and
-#: 14-15 (5926). The AI-use section is left out only for an organisation that
+#: 14-15 (5926). The AI-use section is left out only for an organization that
 #: declared `ai: none` (22 part 3; 80's 6334); `aup_sections` applies that.
 AUP_SECTIONS: tuple[Section, ...] = (
     Section("Scope", ("PL-4",), "who these rules apply to: staff, contractors and third parties"),
@@ -115,9 +115,9 @@ AI_USE_TITLE = "AI Use"
 def aup_sections(ai: str | None) -> tuple[Section, ...]:
     """The AUP's sections for the `ai` scope fact.
 
-    `none` leaves AI Use out: an organisation that has no AI to use has no
+    `none` leaves AI Use out: an organization that has no AI to use has no
     rules to write for it, and a section of placeholders is noise a reader
-    must wade through. Unset keeps it, since an organisation that hasn't said
+    must wade through. Unset keeps it, since an organization that hasn't said
     isn't one that has said no; `user` and `builder` keep it too.
     """
     if ai == "none":
@@ -203,20 +203,12 @@ def _render_sections(sections, texts) -> str:
     return "\n\n".join(parts)
 
 
-def draft(
-    org,
-    provider: LLMProvider,
-    *,
-    title: str,
-    sections,
-    texts,
-    owner: str,
-    max_tokens: int = 4096,
-) -> str:
-    """The model's draft of one document's sections. A failure is raised,
-    never swallowed: a document nobody drafted is not written."""
+#: The room each document's draft is given.
+DRAFT_TOKENS = 4096
+
+
+def _draft_prompt(org, *, title: str, sections, texts, owner: str) -> str:
     from policyforge.generate.policy_writer import _render_org
-    from policyforge.llm import effort
 
     lines = [
         _render_org(org),
@@ -230,11 +222,34 @@ def draft(
         "",
         f"Draft the sections of the {title} per the rules above.",
     ]
+    return "\n".join(lines)
+
+
+def drafting_request(org, *, title: str, sections, texts, owner: str) -> tuple[str, str, int]:
+    """The (system, prompt, max_tokens) `draft` sends, for a spend estimate (727)."""
+    prompt = _draft_prompt(org, title=title, sections=sections, texts=texts, owner=owner)
+    return _PROMPT, prompt, DRAFT_TOKENS
+
+
+def draft(
+    org,
+    provider: LLMProvider,
+    *,
+    title: str,
+    sections,
+    texts,
+    owner: str,
+    max_tokens: int = DRAFT_TOKENS,
+) -> str:
+    """The model's draft of one document's sections. A failure is raised,
+    never swallowed: a document nobody drafted is not written."""
+    from policyforge.llm import effort
+
     response = effort.call(
         provider,
         effort=effort.DRAFTING,
         system=_PROMPT,
-        prompt="\n".join(lines),
+        prompt=_draft_prompt(org, title=title, sections=sections, texts=texts, owner=owner),
         temperature=0.2,
         max_tokens=max_tokens,
     )
@@ -425,7 +440,7 @@ def assemble(
 
 def acknowledgment_block(title: str) -> str:
     """What PL-4 b asks for: a documented acknowledgment, made before access.
-    Empty fields to sign, not placeholders: the organisation doesn't fill
+    Empty fields to sign, not placeholders: the organization doesn't fill
     them, each reader does."""
     return "\n".join(
         [
@@ -446,7 +461,7 @@ def appendix(sections, crosswalk: dict | None) -> str:
     """Each section's 800-53 controls, and what the crosswalk maps each to.
 
     Read from the crosswalk the run was given, never written here: a
-    requirement of a licensed catalog appears only when the organisation
+    requirement of a licensed catalog appears only when the organization
     mapped its own copy. Without a crosswalk the appendix says so."""
     lines = [
         f"## {APPENDIX_HEADING}",

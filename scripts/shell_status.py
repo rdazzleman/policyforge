@@ -4,7 +4,7 @@
 WHY THIS EXISTS. `cmd | tail` takes its exit status from `tail`, so the
 status of `cmd` is discarded. Written as `cmd | tail && action`, it reads as
 sequencing and is a concatenation: the action runs whatever `cmd` returned.
-#213 catalogued **seven instances in one day**, every one caught downstream
+#213 cataloged **seven instances in one day**, every one caught downstream
 and none prevented at the moment of typing, and three of those were in
 sessions that had the rule in front of them.
 
@@ -58,7 +58,7 @@ It does not see a status query before `&&` (`gh pr view ... && gh pr merge`:
 a question that exits 0 whatever the answer). A list of such commands would
 be the class-versus-instance trap. Nor does it see a command that exits 0
 having done nothing (an inert mutation, a no-op revert). No shell rule can,
-and checking the postcondition is the only defence. Both are stated limits
+and checking the postcondition is the only defense. Both are stated limits
 (#213), pinned where a test can pin them.
 
 It does not require `set -o pipefail` in documentation snippets. A snippet is
@@ -163,7 +163,7 @@ def _nesting(line: str) -> list[tuple[str, int]]:
     so an awk `'... && ...'` inside `"$( ... )"` is still awk's. Plain
     parentheses are counted per context, so a subshell's `)` does not close
     the `$(` around it (policyforge-ba on #328: `$( (x | tail) && y )`).
-    Backslash escapes are honoured outside single quotes. Backticks and
+    Backslash escapes are honored outside single quotes. Backticks and
     `${ }` are not tracked."""
     states: list[tuple[str, int]] = []
     contexts = [["", 0]]  # per open `$(`: [quote, open plain parens]
@@ -1170,7 +1170,7 @@ def main(argv: list[str]) -> int:
     import yaml
 
     try:
-        signalled = census()
+        signaled = census()
     except yaml.YAMLError as error:
         print(
             f"shell_status: the census could not count a file, so it cannot say\n"
@@ -1196,7 +1196,7 @@ def main(argv: list[str]) -> int:
                     if produced[kind].get(path, 0) < blocks
                 ),
             )
-            for kind, counts in signalled.items()
+            for kind, counts in signaled.items()
         )
         if rows
     }
@@ -1212,7 +1212,7 @@ def main(argv: list[str]) -> int:
                 f"  a flow-style `{{ run: ... }}` step, or a `~~~bash` or\n"
                 f"  ```bash-with-attributes fence. Rewrite it in block style or\n"
                 f"  as a plain ```bash fence, or teach the parser the form.\n"
-                f"  Each row is file, blocks signalled, blocks parsed:\n"
+                f"  Each row is file, blocks signaled, blocks parsed:\n"
                 + "\n".join(f"    {path}  {blocks} -> {got}" for path, blocks, got in rows),
                 file=sys.stderr,
             )

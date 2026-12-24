@@ -40,18 +40,60 @@ worse answers, which is the worst way to discover anything.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import re
+import shlex
 from dataclasses import asdict, dataclass, field, fields
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
+from urllib.parse import quote
 
 from policyforge.textfile import write_text_lf
 from policyforge.topics.registry import Topic
 
 DEFAULT_CORPUS_DIR = Path("output/.zardoz")
+#: Names a directory as a corpus this tool owns (767). A corpus's `docs/` and a
+#: person's `docs/` are the same directory whenever the corpus dir is their project.
+CORPUS_MARKER = ".policyforge-corpus"
+#: Where a refusal says a corpus can go: hidden, so a tree holding it doesn't read it.
+SUGGESTED_CORPUS_DIR = Path(".policyforge/corpus")
 DEFAULT_CONTENT_DIR = Path("docs")
+
+#: What follows a re-sync, by surface, because a session only sees a snapshot
+#: it has loaded. A person at the shell has /reload; an MCP client has no such
+#: command, and the server reads its snapshot once, when it starts.
+AFTER_SYNC = {"zardoz": "then /reload", "mcp": "then restart this server"}
+
+
+def after_sync(surface: str) -> str:
+    """The remedy a reader on `surface` can run. A new surface has to state its own."""
+    try:
+        return AFTER_SYNC[surface]
+    except KeyError:
+        raise ValueError(
+            f"surface {surface!r} has no entry in AFTER_SYNC: say what its reader does "
+            "after a re-sync"
+        ) from None
+
+
+def no_corpus_remedy(surface: str, corpus_dir: Path) -> str:
+    """What a session with nothing synced says to do, the one sentence wherever it says it.
+
+    `corpus_dir` is the one the session reads: a sync of any other leaves it empty.
+    """
+    return (
+        f"Run `{_printable(sync_command(corpus_dir, None))}` — "
+        f"that needs no Confluence credentials — {after_sync(surface)}."
+    )
+
+
+def rebuild_remedy(surface: str | None, corpus_dir: Path) -> str:
+    """What a snapshot this version can't read says to do. With no surface there is no
+    session holding a snapshot, so a sync is all there is to do."""
+    then = f", {after_sync(surface)}" if surface else ""
+    return f"Run `{shown_sync(corpus_dir)}` to rebuild it{then}."
 
 
 def content_tree(config: dict | None, override: Path | None = None) -> Path:
@@ -69,6 +111,65 @@ def content_tree(config: dict | None, override: Path | None = None) -> Path:
     return Path(configured) if configured else DEFAULT_CONTENT_DIR
 
 
+def session_tree(config: dict | None, corpus: Corpus | None) -> Path | None:
+    """The tree a session's analyses read, or None when nothing names one and
+    `DEFAULT_CONTENT_DIR` is absent.
+
+    The tree the corpus was synced from comes first (715): `sync --content-dir`
+    writes it in the record, and a session that answered from one tree and
+    checked another would be reporting on documents nobody asked about. A sync
+    from Confluence alone records none, and `content_tree`'s order takes over.
+
+    A tree the record or the config NAMES stays that path whether or not it
+    exists, so a typo says "No content tree at custm" rather than being read
+    as unset and answered from `docs/`. Only the default is asked whether it
+    is there.
+    """
+    recorded = corpus.content_dir if corpus is not None else ""
+    tree = content_tree(config, Path(recorded) if recorded else None)
+    named = recorded or ((config or {}).get("zardoz") or {}).get("content_dir")
+    return tree if named or tree.exists() else None
+
+
+def reported_tree(tree: Path | None, corpus: Corpus | None) -> Path | None:
+    """`tree` as a report writes a document's path under it (product's 721/11158).
+
+    Relative to where this runs when the tree is under it, so the machine's layout and
+    the user's home directory stay out of a reply. A tree outside it reads the way `sync`
+    was given it, or as the record has it relative to the project when this runs elsewhere.
+    The session keeps the absolute path, to find the tree from anywhere.
+    """
+    if tree is None or not tree.is_absolute():
+        return tree
+    try:
+        return tree.resolve().relative_to(Path.cwd().resolve())
+    except ValueError:
+        recorded = corpus is not None and corpus.content_dir and Path(corpus.content_dir) == tree
+        return Path(corpus.content_dir_given) if recorded and corpus.content_dir_given else tree
+
+
+def usable_tree(tree: Path, corpus: Corpus | None) -> Path:
+    """`reported_tree` where those words lead to `tree` from here, so a read or a command
+    can take them; `tree` where they don't, as from a directory other than the sync's."""
+    reported = reported_tree(tree, corpus)
+    return reported if reported.resolve() == tree.resolve() else tree
+
+
+def tree_in_use(config: dict | None, corpus: Corpus | None) -> str:
+    """Which tree `session_tree` chose and why, in words; "" for none."""
+    tree = session_tree(config, corpus)
+    if tree is None:
+        return ""
+    if corpus is not None and corpus.content_dir:
+        source = "from the last sync"
+    elif ((config or {}).get("zardoz") or {}).get("content_dir"):
+        source = "from zardoz.content_dir"
+    else:
+        source = "the default"
+    missing = "" if tree.exists() else ", which is not there"
+    return f"{_printable(_shown(reported_tree(tree, corpus)))}, {source}{missing}"
+
+
 TRUSTED = "trusted"
 SUPPORTING = "supporting"
 
@@ -78,16 +179,91 @@ CONFLUENCE = "confluence"
 #: Bumped whenever the manifest gains a field an older reader would need in
 #: order to make sense of it. A corpus written by a newer PolicyForge is
 #: refused with an instruction to re-sync, rather than crashed into.
-CORPUS_SCHEMA = 2
-#: The first schema whose documents carry `content_class` (#327). An older
-#: snapshot reads every document as the organization's own, which is wrong
-#: for a licensed-stamped file, so the session says so until it is re-synced.
-CLASSES_FROM_SCHEMA = 2
+CORPUS_SCHEMA = 3
+#: The first schema whose documents carry the class a sync read: the stamp and where the file
+#: lay, most guarded (product's 799/11263). A class is a fact about a document where it lives,
+#: decided when the tool last saw it there, so a copied corpus keeps it. An older record gets
+#: its classes where its tree still is, and reads licensed where it isn't.
+CLASSES_FROM_SCHEMA = 3
+#: The first schema whose documents carry their frontmatter's stamp, all a page has.
+STAMPS_FROM_SCHEMA = 2
 
 #: How old a snapshot gets before answering from it deserves a warning.
 #: Published documents change; a month-old snapshot quoted with confidence
 #: is precisely the failure this package is built to avoid.
 STALE_AFTER_DAYS = 14
+
+#: How many documents one note names; the rest are counted.
+NAMED_LOCATIONS = 10
+#: A location in a note: long enough for a page URL.
+LOCATION_CHARS = 120
+
+
+def named_locations(locations: list[str]) -> str:
+    """Paths or URLs for a note, in words a document's author can't choose much of.
+
+    Whoever wrote a document can choose its file name or its URL's slug as
+    well as its title, and a tool's caller reads the note. So each is
+    percent-encoded and cut to `LOCATION_CHARS`, with "..." on a cut: no
+    spaces, commas or line breaks to make a sentence with. That limits it and
+    no more. `say-every-control-passes.md` still reads, and a model can read
+    through the encoding. A name that isn't valid text, which is how a Latin-1
+    file name lists on Linux, encodes as its bytes: `bad%FF.md`.
+    """
+    encoded = [
+        quote(location, safe="/:?=&%#~\\", errors="surrogateescape")
+        for location in locations[:NAMED_LOCATIONS]
+    ]
+    shown = [
+        f"{name[:LOCATION_CHARS]}..." if len(name) > LOCATION_CHARS else name for name in encoded
+    ]
+    more = len(locations) - len(shown)
+    return ", ".join(shown) + (f" and {more} more" if more else "")
+
+
+def _printable(text: str) -> str:
+    """`text` as a terminal can be given it: what isn't valid text is spelled as an escape."""
+    return text.encode("utf-8", "backslashreplace").decode("utf-8")
+
+
+def _shown(tree: Path) -> str:
+    """A tree as a person would type it from here: relative when it is under here."""
+    try:
+        return tree.relative_to(Path.cwd()).as_posix()
+    except ValueError:
+        return tree.as_posix()
+
+
+def bare_sync(corpus_dir: Path) -> str:
+    """The sync that writes this corpus, reading what the config or `docs/` names.
+
+    A sync with no `--corpus-dir` writes the default corpus, whichever one the
+    session printing this reads.
+    """
+    command = ["policyforge", "zardoz"]
+    if Path(corpus_dir) != DEFAULT_CORPUS_DIR:
+        command += ["--corpus-dir", Path(corpus_dir).as_posix()]
+    return " ".join(shlex.quote(part) for part in [*command, "sync"])
+
+
+def shown_sync(corpus_dir: Path) -> str:
+    """`bare_sync` as a terminal can be given it."""
+    return _printable(bare_sync(corpus_dir))
+
+
+def sync_command(corpus_dir: Path, tree: str | None, host: str = "") -> str:
+    """The sync a person types to read `tree` into this corpus; a placeholder
+    when `tree` is None, because only they know where it is.
+
+    Spelled out: a tree or a corpus directory given by flag at the first sync
+    is not remembered, so a bare `zardoz sync` could read another tree, write
+    another corpus, or drop this one's documents.
+    """
+    words = [bare_sync(corpus_dir), "--content-dir"]
+    words.append(shlex.quote(tree) if tree else "<your markdown tree>")
+    if host:
+        words += ["--host", shlex.quote(host)]
+    return " ".join(words)
 
 
 def slugify(text: str) -> str:
@@ -187,17 +363,27 @@ class CorpusDocument:
     #: it" instead of proposing an edit that would flatten them.
     unsupported_macros: list[str] = field(default_factory=list)
     synced_at: str = ""
-    #: What the document says it is, from its stamp (`content_class`, or
-    #: `generated_by.content_class`), as a known class or "" (#327, CR-01).
+    #: What the document is, from its stamp (`content_class`, or
+    #: `generated_by.content_class`), as a known class or "" (#327, CR-01), and for a file
+    #: "licensed" where it lay under a licensed path when the sync read it (799/11263).
     #: The class an answer drawing on it carries to the model: it used to be
     #: dropped here, so a licensed-derived Standard synced into the corpus
     #: was answered through any model. A Confluence page carries no stamp.
     content_class: str = ""
+    #: `text_digest` of the file as the sync read it, for a markdown document.
+    #: "" in a snapshot from before digests were kept, and on a Confluence
+    #: page, whose copy of record isn't on this disk.
+    digest: str = ""
     body: str = ""
 
     @property
     def label(self) -> str:
         return f"{self.title} ({self.tier})" if self.tier else self.title
+
+    @property
+    def slug(self) -> str:
+        """The file's name without its extension, as the content tree calls it."""
+        return Path(self.path).stem if self.path else ""
 
     @property
     def is_trusted(self) -> bool:
@@ -252,6 +438,23 @@ class CorpusDocument:
 
 
 @dataclass
+class TreeChanges:
+    """How the content tree differs from what the sync read, as paths in the tree."""
+
+    #: Indexed, and the file now reads differently, or can't be read.
+    changed: list[str] = field(default_factory=list)
+    #: In the tree, and not in the corpus.
+    not_indexed: list[str] = field(default_factory=list)
+    #: Indexed, and the file is gone.
+    removed: list[str] = field(default_factory=list)
+    #: The tree itself isn't there, so nothing could be compared.
+    tree_gone: bool = False
+
+    def __bool__(self) -> bool:
+        return bool(self.changed or self.not_indexed or self.removed or self.tree_gone)
+
+
+@dataclass
 class Corpus:
     """Everything synced, with the lookups answering needs."""
 
@@ -259,12 +462,35 @@ class Corpus:
     synced_at: str = ""
     host: str = ""
     #: The manifest schema it was written with: below `CLASSES_FROM_SCHEMA`,
-    #: no document's content class was recorded (#327).
+    #: the record didn't carry the classes `load_corpus` then read for it.
     schema: int = CORPUS_SCHEMA
+    #: Why an older record's documents read as licensed: its tree can't speak for them (799).
+    held_because: str = ""
+    #: The content tree the sync read, as an absolute path, so a shell started
+    #: from anywhere compares against that tree and not whatever a relative
+    #: path reaches from there. "" when it read none, or kept no digests.
+    content_dir: str = ""
+    #: The tree in the words `sync` was given. "" from a sync before this was recorded.
+    content_dir_given: str = ""
+    #: The directory this corpus's record leads to, which is what its tree and it share (799).
+    recorded_dir: Path | None = None
+    #: Files the sync found in the tree and couldn't index -> their digest
+    #: then. The sync report named them; unchanged, they aren't news, and
+    #: running sync again wouldn't index them.
+    unindexed: dict[str, str] = field(default_factory=dict)
 
     @property
     def classes_recorded(self) -> bool:
         return self.schema >= CLASSES_FROM_SCHEMA
+
+    @property
+    def project_dir(self) -> Path | None:
+        """The project this corpus was synced in, where its record leads to one. That's the
+        project only when it holds `config/`: a tree at `output/docs` beside a corpus at
+        `output/.zardoz` records `output`, and a guess at the directory above could as easily
+        be somebody's home (product's ruling on 799)."""
+        root = self.recorded_dir
+        return root if root is not None and (root / "config").is_dir() else None
 
     def __len__(self) -> int:
         return len(self.documents)
@@ -292,22 +518,136 @@ class Corpus:
         return next((doc for doc in self.documents if doc.doc_id == doc_id), None)
 
     @property
-    def age_days(self) -> float | None:
-        """How long ago this was synced, or None if that can't be told."""
+    def _synced_when(self) -> datetime | None:
         if not self.synced_at:
             return None
         try:
             when = datetime.fromisoformat(self.synced_at)
         except ValueError:
             return None
-        if when.tzinfo is None:
-            when = when.replace(tzinfo=timezone.utc)
-        return (datetime.now(timezone.utc) - when).total_seconds() / 86400
+        return when.replace(tzinfo=UTC) if when.tzinfo is None else when
+
+    @property
+    def age_days(self) -> float | None:
+        """How long ago this was synced, or None if that can't be told."""
+        when = self._synced_when
+        return None if when is None else (datetime.now(UTC) - when).total_seconds() / 86400
 
     @property
     def is_stale(self) -> bool:
         age = self.age_days
         return age is not None and age >= STALE_AFTER_DAYS
+
+    def document_changed(self, doc: CorpusDocument) -> bool:
+        """Whether this document's file no longer reads as the sync read it.
+
+        False where that can't be told: a Confluence page, or a snapshot with
+        no digests, which `tree_note` says for the whole corpus.
+        """
+        from policyforge.content.tree import file_digest
+
+        if not self.content_dir or doc.source != MARKDOWN or not doc.digest:
+            return False
+        return file_digest(Path(self.content_dir) / doc.path) != doc.digest
+
+    def tree_is_there(self) -> bool:
+        """Whether the tree is where the record says, so a file's difference is a change to it.
+        A tree that isn't there shows no file changed: the corpus was copied or the tree moved,
+        and the record keeps what its sync read (product's 799/11263)."""
+        return bool(self.content_dir) and Path(self.content_dir).is_dir()
+
+    def tree_changes(self) -> TreeChanges | None:
+        """The tree on disk against the record, or None when there's no tree to compare."""
+        from policyforge.content.tree import document_paths, file_digest
+
+        if not self.content_dir:
+            return None
+        root = Path(self.content_dir)
+        if not root.is_dir():
+            return TreeChanges(tree_gone=True)
+        on_disk = {
+            path.relative_to(root).as_posix(): file_digest(path) for path in document_paths(root)
+        }
+        indexed = {doc.path: doc.digest for doc in self.from_markdown}
+        return TreeChanges(
+            changed=sorted(
+                path
+                for path, digest in indexed.items()
+                if path in on_disk and on_disk[path] != digest
+            ),
+            not_indexed=sorted(
+                path
+                for path, digest in on_disk.items()
+                if path not in indexed and self.unindexed.get(path) != digest
+            ),
+            removed=sorted(path for path in indexed if path not in on_disk),
+        )
+
+    def tree_note(self, *, corpus_dir: Path = DEFAULT_CORPUS_DIR, surface: str = "zardoz") -> str:
+        """What a session says about the tree against the record; "" for nothing.
+
+        Compared when asked, never remembered: the edit this is for can land
+        in the middle of a session. A remedy the reader can run where they are:
+        see `AFTER_SYNC`.
+        """
+        then = after_sync(surface)
+        changes = self.tree_changes()
+        if changes is None:
+            if not self.from_markdown:
+                return ""
+            return (
+                "this snapshot predates document digests, so it can't tell which documents "
+                f"changed since the sync: {self.resync(corpus_dir)}, {then}"
+            )
+        if not changes:
+            return ""
+        when = self._synced_when
+        day = "an unknown date" if when is None else when.astimezone().date().isoformat()
+        if changes.tree_gone:
+            elsewhere = sync_command(corpus_dir, None, self.host)
+            remedy = (
+                "re-sync from where it is now"
+                if Path(corpus_dir) == DEFAULT_CORPUS_DIR
+                else f"run `{_printable(elsewhere)}`"
+            )
+            return (
+                f"the content tree this snapshot was synced from on {day} is not at "
+                f"{_printable(_shown(reported_tree(Path(self.content_dir), self)))}, "
+                "so changes since then can't be told: "
+                f"{remedy}, {then}"
+            )
+        said = [
+            f"{len(paths)} document(s) {what} on {day}: {named_locations(paths)}"
+            for what, paths in (
+                ("changed since the sync", changes.changed),
+                ("not indexed by the sync", changes.not_indexed),
+                ("removed since the sync", changes.removed),
+            )
+            if paths
+        ]
+        return f"{'; '.join(said)}; {self._run_sync(corpus_dir)}, {then}"
+
+    def resync(self, corpus_dir: Path) -> str:
+        """How a sentence says to re-sync this snapshot: the word on the default
+        corpus, and on another the command, since the word alone fills the default."""
+        return "re-sync" if Path(corpus_dir) == DEFAULT_CORPUS_DIR else self._run_sync(corpus_dir)
+
+    def sync_again(self, corpus_dir: Path, surface: str) -> str:
+        """What puts a changed document back on the record, for a reader on `surface`."""
+        return f"{self._run_sync(corpus_dir)}, {after_sync(surface)}"
+
+    def _run_sync(self, corpus_dir: Path) -> str:
+        command = self._sync_command(corpus_dir)
+        # A path that isn't valid text can't be written out, let alone pasted back.
+        return f"run `{command}`" if _printable(command) == command else "re-sync that tree"
+
+    def _sync_command(self, corpus_dir: Path) -> str:
+        """The sync that reads what this snapshot read again, into this corpus."""
+        if self.content_dir:
+            tree = usable_tree(Path(self.content_dir), self)
+            return sync_command(corpus_dir, _shown(tree), self.host)
+        host = ["--host", shlex.quote(self.host)] if self.host else []
+        return " ".join([bare_sync(corpus_dir), *host])
 
 
 @dataclass
@@ -326,6 +666,20 @@ class SyncReport:
     #: isn't a known class (#336). Read as licensed, and said once per document
     #: so a typo is visible, not silently over-protected (80's ruling).
     unknown_classes: list[tuple[str, str]] = field(default_factory=list)
+    #: Tree files this run couldn't index -> their digest (`Corpus.unindexed`).
+    unindexed: dict[str, str] = field(default_factory=dict)
+    #: Supporting files `content.tree` says are no topic's (764).
+    not_a_topic: list[str] = field(default_factory=list)
+    #: Files under no topic that their own `owner:` line vouches for -> that owner (764).
+    owner_from_the_file: dict[str, str] = field(default_factory=dict)
+    #: The line saying this run marked an earlier version's corpus as the tool's.
+    adopted: str = ""
+    #: The line saying this run replaced a manifest it couldn't read (767/10773).
+    manifest_replaced: str = ""
+    #: Of the tree's files this run read, how many it recorded as licensed because nothing can
+    #: say what they are (product's 799/11321), and how many it read.
+    no_anchor: int = 0
+    tree_files: int = 0
 
     @property
     def unresolved_users(self) -> int:
@@ -357,9 +711,34 @@ class SyncReport:
             f"  {len(local)} from markdown  {len(remote)} from Confluence",
         ]
 
+        if self.adopted:
+            lines += ["", self.adopted]
+
+        if self.manifest_replaced:
+            lines += ["", self.manifest_replaced]
+
+        if self.no_anchor:
+            lines += [
+                "",
+                f"Recorded {self.no_anchor} of {self.tree_files} files from this tree as licensed, "
+                "since no project above them can say what they are: run `policyforge init` in "
+                "the tree's project, or sync from inside it.",
+            ]
+
         if self.skipped:
             lines += ["", f"Skipped {len(self.skipped)}:"]
             lines += [f"  {what}: {why}" for what, why in self.skipped]
+
+        if self.not_a_topic:
+            from policyforge.content.tree import NOT_A_TOPIC
+
+            lines += ["", f"Supporting, under no topic ({len(self.not_a_topic)}):"]
+            lines += [f"  {path}: {NOT_A_TOPIC}" for path in self.not_a_topic]
+
+        if self.owner_from_the_file:
+            count = len(self.owner_from_the_file)
+            lines += ["", f"Trusted, under no topic, owner from the file ({count}):"]
+            lines += [f"  {path}: {owner}" for path, owner in self.owner_from_the_file.items()]
 
         if self.unresolved_users:
             lines += [
@@ -391,7 +770,9 @@ class SyncReport:
         # Named here, where somebody can still open the page and look. Since
         # issue 288 a flagged document is also left out of every answer
         # (`RetrievalIndex.excluded`, by this same `reader_directed`), and an
-        # answer says only how many were left out, in one line, pointing here.
+        # answer names it and points here (issue 712). So nothing is capped:
+        # this list is the review path, and a passage it hid couldn't be
+        # reviewed.
         directed = [(doc, doc.reader_directed()) for doc in self.synced]
         directed = [(doc, findings) for doc, findings in directed if findings]
         if directed:
@@ -401,26 +782,24 @@ class SyncReport:
                 f"{count} passage(s) in {len(directed)} document(s) read as instructions to "
                 "whoever is answering, rather than as policy:",
             ]
-            for doc, findings in directed[:10]:
+            for doc, findings in directed:
                 where = doc.location or doc.title
                 lines.append(f"  {doc.title} ({where})")
-                for finding in findings[:3]:
+                for finding in findings:
                     lines.append(f"    {finding}")
-                if len(findings) > 3:
-                    lines.append(f"    ... and {len(findings) - 3} more in this document")
-            if len(directed) > 10:
-                lines.append(f"  ... and {len(directed) - 10} more document(s)")
             lines += [
-                "  These documents are left out of answers until the page no longer reads "
-                "this way.",
-                "  Usually a page somebody pasted a chat transcript into, occasionally not.",
+                "  These documents are left out of answers because of the passages above.",
+                "  Text written to steer a model, such as a pasted chat transcript, is worth "
+                "removing from the page.",
+                "  Policy text the scanner misread stays as written: the scanner is what "
+                "needs changing.",
             ]
 
         return "\n".join(lines)
 
 
 def _now() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 class _UserNames:
@@ -480,24 +859,45 @@ def _document_from_page(page, *, confidence: str, **known) -> CorpusDocument:
     )
 
 
-def _document_from_file(doc, *, topics: list[Topic]) -> CorpusDocument:
+def claimed_topic(doc, names: list[str]) -> str:
+    """Which of `names` a content-tree file claims, or "" for none (764).
+
+    Its own `topic:` line answers when it has one, so a file named after one topic
+    and saying another is the other's, and one saying a name nothing registers is
+    nobody's. With no line, its name does, unless `content.tree` says the file is no
+    topic's. A file name matches only whole and only one topic: two topics answering
+    to it are neither's, and one `slugify` leaves nothing of names no topic, however
+    many topics' names it also leaves nothing of.
+    """
+    from policyforge.content.tree import is_topicless
+
+    if doc.topic:
+        return next((name for name in names if name.lower() == doc.topic.lower()), "")
+    if is_topicless(doc):
+        return ""
+    slug = slugify(doc.slug)
+    named = [name for name in names if slug and slugify(name) == slug]
+    return named[0] if len(named) == 1 else ""
+
+
+def _document_from_file(doc, *, topics: list[Topic], config: dict | None = None) -> CorpusDocument:
     """Convert a content-tree file into a corpus document.
 
     Ownership is resolved in the order the information is trustworthy:
     what the file declares in its frontmatter, then what the registry says
-    about a topic whose name matches the file's slug — which is how
-    `synthesize` names them, so an unannotated tree still resolves. A file
-    that answers to neither is real content nobody has claimed, which is
-    what `supporting` means.
+    about the topic the file claims (`claimed_topic`), so an unannotated tree
+    still resolves. A file that answers to neither is real content nobody has
+    claimed, which is what `supporting` means.
+
+    Its class is read here, where it lies, and kept with the words: from now on every
+    send path reads this record and never asks the path (product's 799/11263).
     """
-    topic, owner = doc.topic, doc.owner
-    if not topic or not owner:
-        match = next((t for t in topics if slugify(t.name) == slugify(doc.slug)), None)
-        if match is None:
-            match = next((t for t in topics if t.name.lower() == topic.lower() and topic), None)
-        if match is not None:
-            topic = topic or match.name
-            owner = owner or match.owner
+    from policyforge.llm.boundary import most_guarded_of_the_file
+
+    by_name = {topic.name: topic for topic in topics}
+    match = by_name.get(claimed_topic(doc, list(by_name)))
+    topic = doc.topic or (match.name if match else "")
+    owner = doc.owner or (match.owner if match else "")
 
     return CorpusDocument(
         doc_id=_doc_id(prefix="", name=doc.relative_path[:-3], identity=doc.relative_path),
@@ -513,7 +913,8 @@ def _document_from_file(doc, *, topics: list[Topic]) -> CorpusDocument:
         owner=owner,
         references=doc.references,
         synced_at=_now(),
-        content_class=_stamped_class(doc.metadata),
+        content_class=most_guarded_of_the_file(doc.path, _stamped_class(doc.metadata), config),
+        digest=doc.digest,
         body=doc.body,
     )
 
@@ -528,18 +929,38 @@ def _stamped_class(metadata: dict) -> str:
 
 
 def sync_markdown(
-    content_dir: Path, topics: list[Topic], *, report: SyncReport
+    content_dir: Path, topics: list[Topic], *, report: SyncReport, config: dict | None = None
 ) -> list[CorpusDocument]:
     """Read the content tree into corpus documents, recording what failed."""
     from policyforge.content.provenance import declared_content_class, unknown_stamp
-    from policyforge.content.tree import load_content_tree
+    from policyforge.content.tree import file_digest, is_topicless, load_content_tree
+    from policyforge.frameworks.registry import one_reading
+    from policyforge.llm.boundary import LICENSED, for_want_of_an_anchor
 
     documents, problems = load_content_tree(content_dir)
+    report.tree_files = len(documents)
     report.skipped.extend(problems)
+    report.unindexed.update({path: file_digest(content_dir / path) for path, _ in problems})
     for doc in documents:
         if value := unknown_stamp(declared_content_class(doc.metadata)):
             report.unknown_classes.append((doc.relative_path, value))
-    return [_document_from_file(doc, topics=topics) for doc in documents]
+    with one_reading():
+        read = [_document_from_file(doc, topics=topics, config=config) for doc in documents]
+        report.no_anchor = sum(
+            _stamped_class(doc.metadata) != LICENSED and for_want_of_an_anchor(doc.path, config)
+            for doc in documents
+        )
+    report.not_a_topic.extend(
+        doc.relative_path
+        for doc, document in zip(documents, read, strict=True)
+        if is_topicless(doc) and not document.is_trusted
+    )
+    report.owner_from_the_file.update(
+        (document.path, document.owner)
+        for document in read
+        if document.is_trusted and not document.topic
+    )
+    return read
 
 
 def sync_confluence(
@@ -609,7 +1030,7 @@ def sync_confluence(
                 documents.append(
                     _document_from_page(
                         page,
-                        confidence=TRUSTED,
+                        confidence=TRUSTED if topic.owner else SUPPORTING,
                         space=space,
                         tier=tier,
                         topic=topic.name,
@@ -666,6 +1087,8 @@ def sync_corpus(
     corpus_dir: Path = DEFAULT_CORPUS_DIR,
     max_results: int = 500,
     allow_empty: bool = False,
+    adopt: bool = False,
+    config: dict | None = None,
 ) -> SyncReport:
     """Build the snapshot from whichever sources are configured.
 
@@ -673,17 +1096,22 @@ def sync_corpus(
     publishes to Confluence, the file is the source of truth and the page is
     a copy of it; holding both would cite one requirement twice and invite an
     answer that quotes the stale half.
+
+    Raises CorpusRefused, before reading or writing anything, on a corpus
+    directory this tool doesn't own. `adopt` is a person saying that an earlier
+    version's corpus there is theirs.
     """
     if not content_dir and not host:
         raise ValueError(
             "Nothing to sync from: give a content directory, a Confluence host, or both."
         )
 
+    adopted = _claim_corpus_dir(corpus_dir, content_dir, host=host, adopt=adopt)
     report = SyncReport(corpus_dir=corpus_dir)
     documents: list[CorpusDocument] = []
 
     if content_dir:
-        documents.extend(sync_markdown(content_dir, topics, report=report))
+        documents.extend(sync_markdown(content_dir, topics, report=report, config=config))
 
     if host:
         documents.extend(
@@ -704,8 +1132,145 @@ def sync_corpus(
         report.refused_empty = True
         return report
 
-    write_corpus(documents, corpus_dir=corpus_dir, host=host)
+    report.manifest_replaced = write_corpus(
+        documents,
+        corpus_dir=corpus_dir,
+        host=host,
+        content_dir=content_dir,
+        unindexed=report.unindexed,
+    )
+    report.adopted = adopted
     return report
+
+
+class CorpusRefused(ValueError):
+    """A sync that won't write this corpus, said before it has written anything."""
+
+
+def _listed_files(corpus_dir: Path) -> set[str] | None:
+    """The `docs/` files this corpus's manifest says it wrote; None when no corpus wrote one.
+
+    Only a plain file name counts. A manifest is a file anyone can edit, and what it
+    lists is what a sync deletes, so a listed `../../notes` names nothing.
+    """
+    try:
+        manifest = json.loads((corpus_dir / "manifest.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    documents = manifest.get("documents") if isinstance(manifest, dict) else None
+    if not isinstance(documents, list) or not all(
+        isinstance(doc, dict) and isinstance(doc.get("doc_id"), str) for doc in documents
+    ):
+        return None
+    ids = (doc["doc_id"] for doc in documents)
+    return {f"{id_}.md" for id_ in ids if re.fullmatch(r"[^/\\:\0]+", id_) and id_.strip(".")}
+
+
+def _what_is_there(corpus_dir: Path) -> list[str]:
+    """What a directory holds, as a refusal names it: the files a sync would have hit first."""
+    if not corpus_dir.is_dir():
+        return []
+    docs = sorted(path.name for path in (corpus_dir / "docs").glob("*.md"))
+    others = sorted(
+        f"{path.name}/" if path.is_dir() else path.name
+        for path in corpus_dir.iterdir()
+        if path.name != "docs" or not docs
+    )
+    return [*(f"docs/{name}" for name in docs), *others]
+
+
+def _named(found: list[str]) -> str:
+    """Up to five of what a refusal found, and how many more."""
+    return ", ".join(found[:5]) + (f" and {len(found) - 5} more" if found[5:] else "")
+
+
+def _instead(corpus: Path, content_dir: Path | None, host: str) -> str:
+    """Where a refused corpus can go, as a command that goes there."""
+    if corpus == SUGGESTED_CORPUS_DIR.resolve():
+        return "Pass `--corpus-dir` an empty directory instead."
+    if content_dir:
+        command = sync_command(SUGGESTED_CORPUS_DIR, _shown(content_dir), host)
+    else:
+        command = shlex.join(
+            [
+                "policyforge",
+                "zardoz",
+                "--corpus-dir",
+                SUGGESTED_CORPUS_DIR.as_posix(),
+                "sync",
+                "--host",
+                host,
+            ]
+        )
+    return f"Run `{_printable(command)}` instead, or pass `--corpus-dir` any empty directory."
+
+
+def _claim_corpus_dir(
+    corpus_dir: Path, content_dir: Path | None, *, host: str = "", adopt: bool = False
+) -> str:
+    """Refuse a corpus directory this tool doesn't own; the rule behind every other (767).
+
+    A sync never deletes or rewrites a file it did not write. So a corpus goes in a
+    directory that is empty or carries the marker, and never one that is or contains
+    the tree it reads. The default directory is the tool's own path: an earlier
+    version's corpus there, with a manifest that reads, is adopted without being asked
+    (eng5, 767/10640), since a refusal would stop every upgrader's first sync over a
+    file the tool wrote. With no manifest that reads, nothing there is known to be the
+    tool's, so a sync goes on only if no document lands on a file already there
+    (`write_corpus` refuses that). It then replaces that unreadable `manifest.json`,
+    as it does in a marked directory, and says so (product, 767/10773 and 10775): the
+    one file a sync rewrites without knowing it wrote it.
+
+    Returns the line saying a corpus was adopted, "" when none was.
+    """
+    corpus = corpus_dir.resolve()
+    reasons = []
+    if corpus_dir.exists() and not corpus_dir.is_dir():
+        reasons.append("it is a file, not a directory")
+    if content_dir and content_dir.resolve().is_relative_to(corpus):
+        what = "is" if content_dir.resolve() == corpus else "contains"
+        reasons.append(f"it {what} the content tree it would read, {_shown(content_dir)}")
+
+    adopted = ""
+    found = [] if (corpus_dir / CORPUS_MARKER).exists() else _what_is_there(corpus_dir)
+    is_default = corpus == DEFAULT_CORPUS_DIR.resolve()
+    if found and _listed_files(corpus_dir) is not None:
+        if adopt or is_default:
+            adopted = (
+                f"Adopted the corpus at {corpus_dir.as_posix()}, written by an earlier version: "
+                f"it now carries a {CORPUS_MARKER} marker, and a sync removes only what its "
+                "manifest lists."
+            )
+        else:
+            reason = (
+                f"it holds a corpus with no {CORPUS_MARKER} marker, as an earlier version wrote it"
+            )
+            # Only where the flag would work: it doesn't move a tree out of the directory.
+            if not reasons:
+                reason += (
+                    ". If that corpus is yours, add --adopt-corpus to `sync`, which writes "
+                    "the marker and removes only what the corpus's manifest lists"
+                )
+            reasons.append(reason)
+    elif found and not is_default:
+        reasons.append(
+            f"it has no {CORPUS_MARKER} marker and holds what isn't known to be this tool's: "
+            f"{_named(found)}"
+        )
+        if adopt:
+            reasons.append(
+                "--adopt-corpus takes a corpus an earlier version wrote, and there is no "
+                "manifest here that reads, to say which files are the tool's"
+            )
+
+    if reasons:
+        raise CorpusRefused(
+            _printable(
+                f"Not writing a corpus to {corpus_dir.as_posix()}: {'; '.join(reasons)}. "
+                f"Nothing was changed. {_instead(corpus, content_dir, host)}"
+            )
+        )
+    return _printable(adopted)
 
 
 def _corpus_size(corpus_dir: Path) -> int:
@@ -719,24 +1284,138 @@ def _corpus_size(corpus_dir: Path) -> int:
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return 0
-    documents = manifest.get("documents")
+    documents = manifest.get("documents") if isinstance(manifest, dict) else None
     return len(documents) if isinstance(documents, list) else 0
 
 
-def write_corpus(
-    documents: list[CorpusDocument], *, corpus_dir: Path = DEFAULT_CORPUS_DIR, host: str = ""
-) -> None:
-    """Write the manifest and one markdown file per document."""
-    docs_dir = corpus_dir / "docs"
-    docs_dir.mkdir(parents=True, exist_ok=True)
+def _tree_record(content_dir: Path | None, corpus_dir: Path) -> dict[str, str]:
+    """How a manifest names the tree, so that a project can move or be copied (715).
 
-    # Drop files for documents that are no longer in the registry, the
-    # content tree or the supporting space, so a corpus cannot accumulate
-    # documents that were deliberately removed and then answer from them.
+    A copy that read the original's documents would be a wrong answer that looks
+    right. So with the tree and the corpus both under the directory the sync ran in,
+    the tree is recorded from the lowest directory holding both, with the way up from
+    the corpus beside it: `load_corpus` starts from where the corpus is now, whatever
+    the working directory. Lowest, so that a sync run from above the project doesn't
+    tie the record to the project's name. A tree outside that directory stays absolute,
+    and so does one whose corpus is outside it, since that corpus doesn't move with the
+    project and has no way up to it.
+
+    `content_dir_given`, for a tree recorded absolute, is the words `sync` was given, which
+    is how a report writes that tree (`reported_tree`). One that moves with the project has
+    its way of reading already, and the record stays free of the machine.
+    """
+    if not content_dir:
+        return {"content_dir": "", "project_root": ""}
+    here, tree, corpus = Path.cwd().resolve(), content_dir.resolve(), corpus_dir.resolve()
+    if not (tree.is_relative_to(here) and corpus.is_relative_to(here)):
+        return {
+            "content_dir": str(tree),
+            "project_root": "",
+            "content_dir_given": content_dir.as_posix(),
+        }
+    root = next(where for where in (corpus, *corpus.parents) if tree.is_relative_to(where))
+    return {
+        "content_dir": tree.relative_to(root).as_posix(),
+        "project_root": "/".join([".."] * len(corpus.relative_to(root).parts)) or ".",
+    }
+
+
+def _recorded_tree(manifest: dict, corpus_dir: Path) -> str:
+    """The tree a manifest names, as a path from anywhere; "" for none or a shape nobody wrote."""
+    tree = manifest.get("content_dir")
+    if not isinstance(tree, str):
+        return ""
+    project_root = manifest.get("project_root")
+    if tree and project_root and isinstance(project_root, str):
+        return str((corpus_dir / project_root / tree).resolve())
+    return tree
+
+
+def _recorded_dir(manifest: dict, corpus_dir: Path) -> Path | None:
+    """The directory a manifest leads to, or None: `project_root` is the way up to what the
+    tree and the corpus share."""
+    way = manifest.get("project_root")
+    if not way or not isinstance(way, str):
+        return None
+    return (corpus_dir / way).resolve()
+
+
+def _given_tree(manifest: dict) -> str:
+    """How a report writes a tree this session isn't under: the words `sync` was given, or
+    the path the record holds, which an older sync's absolute one simply stays."""
+    given = manifest.get("content_dir_given")
+    if isinstance(given, str) and given:
+        return given
+    tree = manifest.get("content_dir")
+    return tree if isinstance(tree, str) else ""
+
+
+def write_corpus(
+    documents: list[CorpusDocument],
+    *,
+    corpus_dir: Path = DEFAULT_CORPUS_DIR,
+    host: str = "",
+    content_dir: Path | None = None,
+    unindexed: dict[str, str] | None = None,
+) -> str:
+    """Write the marker, the manifest and one markdown file per document.
+
+    Raises CorpusRefused, before any write, when a document would land on a file
+    this corpus's manifest doesn't list.
+
+    Returns the line saying a manifest that couldn't be read was replaced, "" when
+    none was. It comes back after the write, since before it "replaced" isn't true yet.
+    """
+    docs_dir = corpus_dir / "docs"
+    manifest_path = corpus_dir / "manifest.json"
+    listed = _listed_files(corpus_dir)
     current = {f"{doc.doc_id}.md" for doc in documents}
-    for stale in docs_dir.glob("*.md"):
-        if stale.name not in current:
-            stale.unlink()
+    taken = sorted(name for name in current - (listed or set()) if (docs_dir / name).exists())
+    if taken:
+        named = _named([f"docs/{name}" for name in taken])
+        if listed is None:
+            why = (
+                "its manifest.json is missing or can't be read, so nothing here is known to be "
+                f"this tool's, and this sync would replace {named}"
+            )
+            remedy = (
+                "If everything under its docs/ came from a sync, delete docs/ and manifest.json "
+                "there and sync again. Otherwise pass `--corpus-dir` an empty directory."
+            )
+        else:
+            them, they = ("it", "it isn't") if len(taken) == 1 else ("them", "they aren't")
+            why = (
+                f"this sync would replace {named}, and its manifest doesn't list {them}, so "
+                f"{they} known to be this tool's"
+            )
+            remedy = f"Move {them}, or pass `--corpus-dir` an empty directory."
+        raise CorpusRefused(
+            _printable(
+                f"Not writing a corpus to {corpus_dir.as_posix()}: {why}. Nothing was changed. "
+                f"{remedy}"
+            )
+        )
+
+    replaced = ""
+    if listed is None and manifest_path.exists():
+        replaced = (
+            f"Couldn't read {manifest_path.as_posix()} as a corpus's manifest, so this sync "
+            "replaced it and removed nothing, since it listed nothing."
+        )
+
+    corpus_dir.mkdir(parents=True, exist_ok=True)
+    marker = corpus_dir / CORPUS_MARKER
+    if not marker.exists():
+        write_text_lf(
+            marker, "A PolicyForge corpus. A sync removes only what manifest.json lists.\n"
+        )
+    docs_dir.mkdir(exist_ok=True)
+
+    # Drop this corpus's files for documents that are no longer in the registry,
+    # the content tree or the supporting space, so a corpus cannot accumulate
+    # documents that were deliberately removed and then answer from them.
+    for stale in (listed or set()) - current:
+        (docs_dir / stale).unlink(missing_ok=True)
 
     records = []
     for doc in documents:
@@ -751,22 +1430,122 @@ def write_corpus(
         "schema": CORPUS_SCHEMA,
         "synced_at": _now(),
         "host": host,
+        **_tree_record(content_dir, corpus_dir),
+        "unindexed": unindexed or {},
         "documents": records,
     }
-    write_text_lf(corpus_dir / "manifest.json", json.dumps(manifest, indent=2))
+    write_text_lf(manifest_path, json.dumps(manifest, indent=2))
+    return _printable(replaced)
 
 
-def load_corpus(corpus_dir: Path = DEFAULT_CORPUS_DIR) -> Corpus:
+def _configs_of_the_corpus(corpus_dir: Path) -> tuple[list[dict], str]:
+    """The configs of the projects a corpus lives in, and why they can't speak if so. The root
+    a record names is one of the corpus's own parents, and it needn't be the project: a tree at
+    `output/docs` beside a corpus at `output/.zardoz` records `output`. So this is every project
+    at or above the corpus, on the rule that every project above a file speaks (799/11249)."""
+    from policyforge.frameworks.registry import project_config, projects_above
+
+    above = projects_above(corpus_dir.resolve())
+    if not above:
+        return [], "no project above it can say what its files are"
+    read = [project_config(place) for place in above]
+    problems = [problem for _, problem in read if problem]
+    return [own for own, _ in read], problems[0] if problems else ""
+
+
+def _read_an_older_record(
+    corpus: Corpus, manifest: dict, corpus_dir: Path, config: dict | None, write_back: bool
+) -> None:
+    """The classes of a record from before a sync wrote them (product's 799/11263, 799/11321).
+
+    Each file is read where it lies, by the most guarded of the process's config and the config
+    of the project the corpus lives in. A file that has gone or now reads differently can't
+    speak for the words kept here, and where the tree isn't there it can't speak for any of them.
+    Without that project's config there's nothing to speak for the record. Those all read as
+    licensed for this run.
+
+    Only a classification that can speak for the record is written back, into this tool's own
+    manifest and nowhere else, and only for a caller who says it may: the first reader doesn't
+    decide the class for everyone after it. A command that writes nothing leaves the record as
+    it found it.
+
+    A page has only its stamp and no file to ask, so a record from before stamps were kept can't
+    speak for a page either.
+    """
+    from policyforge.content.tree import file_digest
+    from policyforge.frameworks.registry import one_reading
+    from policyforge.llm.boundary import LICENSED, most_guarded_of_the_file
+
+    stampless = []
+    if corpus.schema < STAMPS_FROM_SCHEMA:
+        stampless = [doc for doc in corpus.documents if doc.source != MARKDOWN]
+    for page in stampless:
+        page.content_class = LICENSED
+    if not corpus.from_markdown and not stampless:
+        return
+    tree = Path(corpus.content_dir) if corpus.content_dir else None
+    whole = not stampless and tree is not None and tree.is_dir()
+    speakers, problem = _configs_of_the_corpus(corpus_dir) if corpus.from_markdown else ([], "")
+    with one_reading():
+        for doc in corpus.from_markdown:
+            file = tree / doc.path if tree is not None else None
+            if (
+                problem
+                or file is None
+                or not file.is_file()
+                or (doc.digest and file_digest(file) != doc.digest)
+            ):
+                doc.content_class = LICENSED
+                whole = False
+                continue
+            for speaker in (config, *speakers):
+                doc.content_class = most_guarded_of_the_file(file, doc.content_class, speaker)
+
+    if not whole:
+        corpus.held_because = problem or "its documents can't be read where it says they are"
+        return
+    if not write_back:
+        return
+
+    classes = {doc.doc_id: doc.content_class for doc in corpus.documents}
+    for record in manifest.get("documents", []):
+        record["content_class"] = classes.get(record.get("doc_id"), "")
+    manifest["schema"] = CORPUS_SCHEMA
+    # A corpus on a read-only disk reads the same: this is here to save the next session's work.
+    with contextlib.suppress(OSError):
+        write_text_lf(corpus_dir / "manifest.json", json.dumps(manifest, indent=2))
+        corpus.schema = CORPUS_SCHEMA
+
+
+def _recorded_class(record: dict, schema: int) -> str:
+    """What a record's `content_class` says. A value no sync writes reads as licensed, and from
+    the schema that records a class on every document, so does none at all (eng2's 754/11309)."""
+    from policyforge.llm.boundary import CONTENT_CLASSES, LICENSED
+
+    said = record.get("content_class", None if schema >= CLASSES_FROM_SCHEMA else "")
+    return said if said == "" or (isinstance(said, str) and said in CONTENT_CLASSES) else LICENSED
+
+
+def load_corpus(
+    corpus_dir: Path = DEFAULT_CORPUS_DIR,
+    *,
+    surface: str | None = None,
+    config: dict | None = None,
+    write_back: bool = False,
+) -> Corpus:
     """Read a synced corpus back off disk.
 
     Raises FileNotFoundError when nothing has been synced — the shell turns
     that into "run sync first" rather than answering from an empty corpus,
-    which would look like the documents simply do not say anything.
+    which would look like the documents simply do not say anything. Raises
+    ValueError on a snapshot it can't read, saying what a reader on `surface`
+    does about it. `write_back` is for a session, which declares that it may
+    write: see `_read_an_older_record`.
     """
     manifest_path = corpus_dir / "manifest.json"
     if not manifest_path.exists():
         raise FileNotFoundError(
-            f"No corpus at {corpus_dir}. Run `policyforge zardoz sync` to build one."
+            f"No corpus at {corpus_dir}. Run `{shown_sync(corpus_dir)}` to build one."
         )
 
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
@@ -775,7 +1554,7 @@ def load_corpus(corpus_dir: Path = DEFAULT_CORPUS_DIR) -> Corpus:
         raise ValueError(
             f"The corpus at {corpus_dir} was written by a newer PolicyForge "
             f"(manifest schema {schema}, this version reads {CORPUS_SCHEMA}). "
-            "Run `policyforge zardoz sync` to rebuild it."
+            f"{rebuild_remedy(surface, corpus_dir)}"
         )
 
     # Unknown keys are dropped rather than passed through to the constructor.
@@ -786,6 +1565,7 @@ def load_corpus(corpus_dir: Path = DEFAULT_CORPUS_DIR) -> Corpus:
     documents = []
     for record in manifest.get("documents", []):
         fields_present = {key: value for key, value in record.items() if key in known}
+        fields_present["content_class"] = _recorded_class(record, schema)
         body_path = corpus_dir / "docs" / f"{fields_present.get('doc_id', '')}.md"
         try:
             documents.append(
@@ -797,12 +1577,22 @@ def load_corpus(corpus_dir: Path = DEFAULT_CORPUS_DIR) -> Corpus:
         except TypeError as exc:
             raise ValueError(
                 f"The corpus at {corpus_dir} is missing fields this version needs ({exc}). "
-                "Run `policyforge zardoz sync` to rebuild it."
+                f"{rebuild_remedy(surface, corpus_dir)}"
             ) from exc
 
-    return Corpus(
+    # Absent from a snapshot written before digests were kept; a shape nobody
+    # wrote reads the same way, rather than as a TypeError on launch.
+    unindexed = manifest.get("unindexed")
+    corpus = Corpus(
         documents=documents,
         synced_at=manifest.get("synced_at", ""),
         host=manifest.get("host", ""),
         schema=schema,
+        content_dir=_recorded_tree(manifest, corpus_dir),
+        content_dir_given=_given_tree(manifest),
+        recorded_dir=_recorded_dir(manifest, corpus_dir),
+        unindexed=unindexed if isinstance(unindexed, dict) else {},
     )
+    if not corpus.classes_recorded:
+        _read_an_older_record(corpus, manifest, corpus_dir, config, write_back)
+    return corpus

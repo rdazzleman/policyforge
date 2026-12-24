@@ -2,126 +2,33 @@
 
 from __future__ import annotations
 
+import re
 import shlex
 from contextlib import contextmanager
 from pathlib import Path
 
 import click
 
-from policyforge.cli import cli
+from policyforge.cli import cli, declares
 from policyforge.cli._common import (
     _DEFAULT_HISTORY_DIR,
-    _checked_slug,
     _content_dir,
     _zardoz_setting,
+    budgeted,
+    carried,
+    controls_option,
     get_provider,
+    load_catalogs,
     load_config,
     load_config_or_empty,
+    max_cost_option,
+    plan_spend,
+    report_out_option,
+    resolve_catalogs,
     retired_force,
+    say,
 )
 from policyforge.textfile import write_text_lf
-
-
-def history_hint(*, tier: str, name: str, previous: int | str, current: int | str) -> str:
-    """The `history` invocation that shows what changed, as printed.
-
-    **Extracted so the quoting is reachable from a test.** It was inline
-    in a `click.echo`, and reverting its `shlex.quote` left the suite
-    green -- the site was covered by neither the publisher test, which
-    reaches publishers, nor the source-level scan, whose population is
-    backtick-quoted strings.
-
-    A document name is user-authored: `Ryan's Access Policy` inside
-    hand-written quotes produces a valid command naming a different
-    document, silently. Same defect as a page title, different caller.
-
-    **The versions arrive as ints** (`VersionRecord.version`) and
-    `shlex.quote` takes only strings, so they are `str()`ed here. Without
-    that, every import that differed from a recorded version crashed after
-    it had written its file (#310). The first test of this helper passed
-    `"v1"`, a value no caller sends.
-    """
-    # Converted before the f-string, so the quoted expressions keep the text
-    # `test_printed_commands_run` pins them by.
-    previous, current = str(previous), str(current)
-    return (
-        f"Run `policyforge history "
-        f"--tier {shlex.quote(tier)} --name {shlex.quote(name)} "
-        f"--diff {shlex.quote(previous)}:{shlex.quote(current)}` to see what changed."
-    )
-
-
-@cli.command("export-confluence")
-@click.option(
-    "--doc",
-    "doc_path",
-    required=True,
-    type=click.Path(exists=True, path_type=Path),
-    help="Path to a generated markdown document (from `policyforge generate`).",
-)
-@click.option("--space", required=True, help="Confluence space key to publish into.")
-@click.option("--title", required=True, help="Page title.")
-@click.option(
-    "--host",
-    required=True,
-    help="Confluence base URL, e.g. https://yourorg.atlassian.net/wiki.",
-)
-@click.option(
-    "--parent-id", default=None, help="Parent page ID, if nesting under an existing page."
-)
-@click.option(
-    "--dry-run",
-    is_flag=True,
-    help="Print the converted Confluence storage format instead of publishing.",
-)
-@click.option(
-    "--allow-secret-findings",
-    is_flag=True,
-    help="Allow publishing documents that contain secret findings.",
-)
-def export_confluence_cmd(
-    doc_path: Path,
-    space: str,
-    title: str,
-    host: str,
-    parent_id: str | None,
-    dry_run: bool,
-    allow_secret_findings: bool,
-):
-    """Convert a generated markdown document to Confluence storage format and publish it."""
-    from policyforge.export.confluence_exporter import export_to_confluence, markdown_to_confluence
-    from policyforge.secrets import scan_text
-
-    markdown_text = doc_path.read_text(encoding="utf-8")
-    findings = scan_text(markdown_text, filename=str(doc_path))
-    if findings:
-        if not allow_secret_findings:
-            detail = "\n".join(f"  {f}" for f in findings)
-            raise click.UsageError(
-                f"Refusing to export {doc_path}: secret findings detected:\n{detail}\n"
-                "Re-run with --allow-secret-findings to publish anyway."
-            )
-        click.echo(f"Allowed {len(findings)} secret finding(s).")
-
-    # Only the body goes to the page. The whole file used to, so a generated
-    # document's frontmatter (`generated_by` and the rest) showed on the page
-    # as a rule and a heading above the title (#390). Split by the reader
-    # `publish` builds its documents with, so the two commands send the same
-    # thing for the same file.
-    from policyforge.content.tree import ContentError, parse_document
-
-    try:
-        body = parse_document(markdown_text, path=doc_path, root=doc_path.parent).body
-    except ContentError as exc:
-        raise click.ClickException(f"{doc_path}: {exc}") from None
-
-    if dry_run:
-        click.echo(markdown_to_confluence(body))
-        return
-
-    url = export_to_confluence(body, space=space, title=title, host=host, parent_id=parent_id)
-    click.echo(f"Published to Confluence -> {url}")
-
 
 #: Diff lines shown in the terminal before pointing at the file. The cap is
 #: for readability only — the whole diff is written to `<slug>.diff` next to
@@ -170,14 +77,36 @@ def _refuse_reader_directed(targets, allow_reader_directed: bool) -> None:
             "page. Re-run with --allow-reader-directed once you have."
         )
     for target, findings in directed:
-        click.echo(f"WARNING: {target.label} contains reader-directed text:")
+        say(f"WARNING: {target.label} contains reader-directed text:")
         for finding in findings[:5]:
-            click.echo(f"  {finding}")
+            say(f"  {finding}")
         if len(findings) > 5:
-            click.echo(f"  ... {len(findings) - 5} more")
+            say(f"  ... {len(findings) - 5} more")
 
 
-def _review_edits(targets, instruction, provider, *, out_dir: Path, slugs: dict, words=None):
+def _plan_review(targets, instruction: str, config: dict) -> None:
+    """Refuse a review the spend ceiling can't hold, before the first call (828), and say what
+    the estimate covers, since a review's rewrites aren't known until its plans are back."""
+    from policyforge.edit.plan import EDIT_TOKENS
+    from policyforge.edit.session import review_estimate
+    from policyforge.llm import spend
+    from policyforge.llm.boundary import classify_provider
+
+    calls, input_tokens = review_estimate(targets, instruction)
+    plan = plan_spend(config, calls=calls, input_tokens=input_tokens, max_tokens=EDIT_TOKENS)
+    if plan:
+        say(plan)
+        # A model with no per-token charge has no estimate to qualify (eng1 on PR 856).
+        if not spend.rates_of(classify_provider(config.get("llm") or {})).free:
+            say(
+                "That is one plan and one rewrite a page. A plan that changes more sections costs "
+                "more, and the run stops at the ceiling."
+            )
+
+
+def _review_edits(
+    targets, instruction, provider, *, config: dict, out_dir: Path, slugs: dict, words=None
+):
     """Plan, rewrite, show and check every target. Returns what is writable.
 
     Nothing is written to the destination here. What is written is the
@@ -188,41 +117,52 @@ def _review_edits(targets, instruction, provider, *, out_dir: Path, slugs: dict,
     import difflib
     import json
 
-    from policyforge.edit.session import apply_targets, plan_targets
+    from policyforge.edit.plan import EDIT_TOKENS
+    from policyforge.edit.session import apply_targets, plan_targets, rewrite_estimate
 
     words = words or _WIKI
 
     outcomes = plan_targets(targets, instruction, provider)
     for outcome in outcomes:
-        click.echo("")
-        click.echo("=" * 60)
-        click.echo(outcome.plan.render())
+        say("")
+        say("=" * 60)
+        say(outcome.plan.render())
 
     if all(o.plan.is_empty for o in outcomes):
-        click.echo("\nNo edits proposed for any page. Nothing to apply.")
+        say("\nNo edits proposed for any page. Nothing to apply.")
         return []
 
-    from policyforge.edit.apply import EchoedFenceError
+    from policyforge.edit.apply import CLOSING, EchoedFenceError, UnscopedEditError
 
     # Refused before anything is written, to the wiki or to the tree: every
     # target is rewritten before any is published, so one refusal leaves the
-    # whole set untouched.
+    # whole set untouched. A step no one section holds is refused before any
+    # model call (608). The plans say how many rewrites there are, so spend is
+    # planned again against what they left, before the first one (828).
     try:
+        calls, input_tokens = rewrite_estimate(outcomes)
+        plan = (
+            plan_spend(config, calls=calls, input_tokens=input_tokens, max_tokens=EDIT_TOKENS)
+            if calls
+            else None
+        )
+        if plan:
+            say(f"\n{plan}")
         apply_targets(outcomes, provider)
-    except EchoedFenceError as exc:
+    except (EchoedFenceError, UnscopedEditError) as exc:
         raise click.ClickException(str(exc)) from exc
     out_dir.mkdir(parents=True, exist_ok=True)
 
     publishable = []
     for outcome in outcomes:
         if outcome.plan.is_empty:
-            click.echo(f"\n{outcome.target.label}: no edits planned — leaving unchanged.")
+            say(f"\n{outcome.target.label}: no edits planned — leaving unchanged.")
             continue
         check = outcome.check
         slug = slugs[id(outcome.target)]
-        click.echo("")
-        click.echo("=" * 60)
-        click.echo(f"{outcome.target.label} (+{check.lines_added}/-{check.lines_removed})")
+        say("")
+        say("=" * 60)
+        say(f"{outcome.target.label} (+{check.lines_added}/-{check.lines_removed})")
         diff = list(
             difflib.unified_diff(
                 outcome.target.original.splitlines(),
@@ -238,46 +178,52 @@ def _review_edits(targets, instruction, provider, *, out_dir: Path, slugs: dict,
         # a long insertion past the cut and out of sight.
         write_text_lf(out_dir / f"{slug}.diff", "\n".join(diff) + "\n")
         for line in diff[:_DIFF_LINES]:
-            click.echo("  " + line)
+            say("  " + line)
         if len(diff) > _DIFF_LINES:
-            click.echo(
+            say(
                 f"  ... {len(diff) - _DIFF_LINES} more diff lines — full diff: "
                 f"{out_dir / f'{slug}.diff'}"
             )
 
         if check.unchanged:
-            click.echo(
+            say(
                 f"  (rewrite is identical to the {words['original']} — "
                 f"nothing to {words['nothing']})"
             )
             continue
         if not check.is_clean:
+            named = {"": "the text before the first heading", CLOSING: "the page's closing matter"}
             if check.dropped_source_tags:
-                click.echo(
+                say(
                     "  WARNING: framework citations present before are missing after: "
                     + ", ".join(check.dropped_source_tags)
                 )
             if check.removed_headings:
-                click.echo(
+                say(
                     "  WARNING: sections removed that the plan did not ask to remove: "
                     + ", ".join(check.removed_headings)
                 )
+            if check.removed_separators:
+                say(
+                    "  WARNING: rule lines (---) present before are missing after, in or "
+                    "just above: " + ", ".join(named.get(h, h) for h in check.removed_separators)
+                )
             if check.dropped_source_tags or check.removed_headings:
-                click.echo(f"  These are traceability losses — review before {words['before']}.")
+                say(f"  These are traceability losses — review before {words['before']}.")
             if check.changed_sections:
-                click.echo(
+                say(
                     "  WARNING: sections changed that no plan step named: "
-                    + ", ".join(check.changed_sections)
+                    + ", ".join(named.get(h, h) for h in check.changed_sections)
                 )
             if check.unplanned_headings:
                 # Named one by one (issue 258): one planned addition no longer
                 # approves every new heading, so this can fire beside one.
-                click.echo(
+                say(
                     "  WARNING: sections added that the plan did not ask for: "
                     + ", ".join(check.unplanned_headings)
                 )
             if check.changed_sections or check.unplanned_headings:
-                click.echo(
+                say(
                     "  Text moved outside the approved plan. Read it in the diff "
                     f"before {words['before']} — this is what an instruction planted "
                     "in the page would look like."
@@ -287,36 +233,40 @@ def _review_edits(targets, instruction, provider, *, out_dir: Path, slugs: dict,
         # The plan is written next to the revision, so a dry run leaves a
         # reviewable artifact rather than only terminal output that scrolls away.
         write_text_lf(out_dir / f"{slug}.plan.json", json.dumps(outcome.plan.as_record(), indent=2))
-        click.echo(f"  -> {out_dir / f'{slug}.md'} (plan: {slug}.plan.json)")
+        say(f"  -> {out_dir / f'{slug}.md'} (plan: {slug}.plan.json)")
         publishable.append(outcome)
 
     if not publishable:
-        click.echo(f"\nNothing to {words['nothing']}.")
+        say(f"\nNothing to {words['nothing']}.")
     return publishable
 
 
 def _confirm_edits(publishable, *, do_apply: bool, yes: bool, dry_run: str, prompt: str) -> bool:
     """True when the edits should be written; False for a dry run.
 
-    `--yes` is for the routine case. A check that came back dirty is the case
-    it is not for: something changed that nobody planned, and the whole point
-    of the check is that a person sees it before it lands.
+    `--yes` is for the routine case, and it reads nothing from the terminal. A
+    check that came back dirty is the case it is not for: something changed
+    that nobody planned, and the whole point of the check is that a person sees
+    it before it lands. So with `--yes` a dirty check stops the run, with
+    nothing written back, instead of asking.
     """
     if not do_apply:
-        click.echo(dry_run)
+        say(dry_run)
         return False
 
     unreviewed = [o for o in publishable if not o.check.is_clean]
     if unreviewed and yes:
-        click.echo(
+        say(
             "\n--yes does not cover these pages — their checks found changes the "
             "plan did not call for:"
         )
         for outcome in unreviewed:
-            click.echo(f"  {outcome.target.label}")
-    if not yes or unreviewed:
+            say(f"  {outcome.target.label}")
+        say("Nothing was written back; re-run without --yes to review and confirm.")
+        raise SystemExit(1)
+    if not yes:
         names = ", ".join(o.target.label for o in publishable)
-        click.confirm(f"{prompt} {names}?", abort=True)
+        click.confirm(carried(f"{prompt} {names}?"), abort=True)
     return True
 
 
@@ -333,7 +283,7 @@ def _edit_run(
     history_dir: Path,
     config: dict,
 ):
-    """Shared body of `edit-confluence` and `edit-topic`.
+    """The body of `edit-topic --host` (and of `edit-confluence`, until 1.9).
 
     Fetch everything, refuse anything unsafe, plan, rewrite, show, then
     publish only on explicit approval. Nothing is written back until every
@@ -350,9 +300,9 @@ def _edit_run(
 
     from policyforge.edit.session import fetch_targets
     from policyforge.export.confluence_exporter import ConcurrentEditError, update_page_body
-    from policyforge.history.version_store import record_version
+    from policyforge.history.version_store import record_version, stream_slug
+    from policyforge.llm import ledger
 
-    provider = get_provider(config)
     model = (config.get("llm") or {}).get("model", "")
 
     # A page too deep to convert fails the run here, before anything is
@@ -360,7 +310,7 @@ def _edit_run(
     # `cli._Group`.
     fetch_targets(targets, host=host)
     for target in targets:
-        click.echo(f"Fetched {target.label!r} (version {target.version}) — {target.webui_url}")
+        say(f"Fetched {target.label!r} (version {target.version}) — {target.webui_url}")
 
     # storage -> markdown -> storage is lossless only for what this project's
     # own exporter emits. Check every page before spending anything on the
@@ -376,12 +326,14 @@ def _edit_run(
             "that losing them is acceptable."
         )
     for target in unsafe:
-        click.echo(
+        say(
             f"WARNING: {target.label} has unsupported macros: "
             f"{', '.join(target.unsupported_macros)}"
         )
 
     _refuse_reader_directed(targets, allow_reader_directed)
+    _plan_review(targets, instruction, config)
+    provider = get_provider(config)
 
     slugs = {id(t): re.sub(r"[^a-z0-9]+", "-", t.title.lower()).strip("-") for t in targets}
 
@@ -390,7 +342,7 @@ def _edit_run(
     for target in targets:
         record_version(
             history_dir,
-            f"confluence/{slugs[id(target)]}",
+            stream_slug("confluence", slugs[id(target)]),
             target.original,
             source="confluence-edit-before",
             metadata={
@@ -420,9 +372,9 @@ def _edit_run(
         )
     }
     klass, why = _most_guarded(classes)
-    with _edit_scope(f"edit/{', '.join(t.title for t in targets)}", klass, why):
+    with _edit_scope(f"edit/{', '.join(t.title for t in targets)}", klass, why), ledger.run():
         publishable = _review_edits(
-            targets, instruction, provider, out_dir=out_dir, slugs=slugs, words=_WIKI
+            targets, instruction, provider, config=config, out_dir=out_dir, slugs=slugs, words=_WIKI
         )
     if not publishable:
         return
@@ -455,7 +407,7 @@ def _edit_run(
 
         record_version(
             history_dir,
-            f"confluence/{slugs[id(target)]}",
+            stream_slug("confluence", slugs[id(target)]),
             outcome.revised,
             source="confluence-edit-after",
             metadata={
@@ -468,39 +420,39 @@ def _edit_run(
             },
         )
         published.append((target, url))
-        click.echo(f"Published {target.label} version {target.version + 1} -> {url}")
+        say(f"Published {target.label} version {target.version + 1} -> {url}")
         # The edit is on the wiki only, so the next `publish` refuses this
         # page until it is pulled in (#383). Say so where it happened. The
         # tier decides where `pull` files the page, so it is printed only
         # when known: guessing `standard` would file a live-edited Policy as
         # a Standard.
-        click.echo(
+        say(
             "  The repository doesn't have this edit yet, and `publish` will refuse the "
             "page until it does. Bring it in with:"
         )
         if target.tier:
-            click.echo(
+            say(
                 f"    policyforge pull --target confluence --host {shlex.quote(host)} "
                 f"--space {shlex.quote(target.space)} --title {shlex.quote(target.title)} "
                 f"--tier {shlex.quote(target.tier)} --apply"
             )
         else:
-            click.echo(
+            say(
                 f"    policyforge pull --target confluence --host {shlex.quote(host)} "
                 f"--space {shlex.quote(target.space)} --title {shlex.quote(target.title)} "
                 "--apply"
             )
-            click.echo(
+            say(
                 "  Add --tier policy, standard or procedure to that command: without "
                 "it, pull files the page as a standard."
             )
 
     if failed:
-        click.echo("")
+        say("")
         for target, message in failed:
-            click.echo(f"FAILED {target.label}: {message}")
+            say(f"FAILED {target.label}: {message}")
         if published:
-            click.echo(
+            say(
                 f"\n{len(published)} page(s) were published before this failed. The set is "
                 "now partly updated — re-run for the remaining pages once the conflict "
                 "is resolved."
@@ -508,89 +460,12 @@ def _edit_run(
         raise SystemExit(1)
 
 
-@cli.command("edit-confluence")
-@click.option("--instruction", required=True, help="What to change, in plain language.")
-@click.option("--space", required=True, help="Confluence space key.")
-@click.option("--title", required=True, help="Exact page title to edit.")
-@click.option(
-    "--host", required=True, help="Confluence base URL, e.g. https://x.atlassian.net/wiki."
+@declares(
+    calls_model=True,
+    writes=("output", "content", "confluence"),
+    interactive=True,
+    unattended_by=("--yes",),
 )
-@click.option(
-    "--tier",
-    type=click.Choice(["policy", "standard", "procedure"]),
-    default=None,
-    help="Which document tier this page is. Tells the planner what altitude to "
-    "edit at - a threshold change belongs in a Standard, not a Policy.",
-)
-@click.option(
-    "--apply",
-    "do_apply",
-    is_flag=True,
-    help="Actually publish the edit. Without this the command plans, rewrites and "
-    "shows you the diff, but changes nothing in Confluence.",
-)
-@click.option("--yes", is_flag=True, help="Skip the confirmation prompt before publishing.")
-@click.option(
-    "--allow-macros",
-    is_flag=True,
-    help="Proceed even though the page uses Confluence macros this tool cannot "
-    "round-trip. They will be degraded or lost. Read the warning first.",
-)
-@click.option(
-    "--allow-reader-directed",
-    is_flag=True,
-    help="Proceed even though the page contains text addressed to the reader of a "
-    "prompt rather than to the organization. Look at the page first.",
-)
-@click.option(
-    "--out-dir",
-    default=Path("output/edits"),
-    type=click.Path(path_type=Path),
-    help="Where the revised markdown and its plan are written.",
-)
-@click.option(
-    "--history-dir",
-    default=_DEFAULT_HISTORY_DIR,
-    type=click.Path(path_type=Path),
-    help="Where local version history is recorded (default: output/.history).",
-)
-def edit_confluence_cmd(
-    instruction: str,
-    space: str,
-    title: str,
-    host: str,
-    tier: str | None,
-    do_apply: bool,
-    yes: bool,
-    allow_macros: bool,
-    allow_reader_directed: bool,
-    out_dir: Path,
-    history_dir: Path,
-):
-    """Edit one live Confluence page from a plain-language instruction.
-
-    Fetches the page, plans the edits, shows you the plan and the resulting
-    diff, and publishes only if you pass --apply and confirm. The page's
-    "before" state is recorded to local version history either way, and the
-    plan is saved alongside the revision, so there is always something to
-    diff against and a record of why it changed.
-    """
-    from policyforge.edit.session import EditTarget
-
-    _edit_run(
-        targets=[EditTarget(space=space, title=title, tier=tier or "")],
-        instruction=instruction,
-        host=host,
-        do_apply=do_apply,
-        yes=yes,
-        allow_macros=allow_macros,
-        allow_reader_directed=allow_reader_directed,
-        out_dir=out_dir,
-        history_dir=history_dir,
-        config=load_config(),
-    )
-
-
 @cli.command("edit-topic")
 @click.option("--instruction", required=True, help="What to change, in plain language.")
 @click.option("--topic-name", required=True, help="Topic in the registry whose documents to edit.")
@@ -627,7 +502,12 @@ def edit_confluence_cmd(
     is_flag=True,
     help="Actually publish. Without this nothing in Confluence changes.",
 )
-@click.option("--yes", is_flag=True, help="Skip the confirmation prompt before publishing.")
+@click.option(
+    "--yes",
+    is_flag=True,
+    help="Skip the confirmation prompt before publishing. A check that came back dirty "
+    "stops the run instead of asking, with nothing written back.",
+)
 @click.option(
     "--allow-macros",
     is_flag=True,
@@ -651,6 +531,7 @@ def edit_confluence_cmd(
     type=click.Path(path_type=Path),
     help="Where local version history is recorded (default: output/.history).",
 )
+@max_cost_option
 def edit_topic_cmd(
     instruction: str,
     topic_name: str,
@@ -664,6 +545,7 @@ def edit_topic_cmd(
     allow_reader_directed: bool,
     out_dir: Path,
     history_dir: Path,
+    max_cost: float | None,
 ):
     """Apply one instruction across a topic's whole document set.
 
@@ -684,7 +566,8 @@ def edit_topic_cmd(
             "pull request)."
         )
 
-    full_registry = load_registry(topics_path)
+    # The plan says `owner: unassigned` for a topic nobody owns, and writes no owner (761).
+    full_registry = load_registry(topics_path, require_owner=False)
     registry = full_registry.topics
     topic = next((t for t in registry if t.name.lower() == topic_name.lower()), None)
     if topic is None:
@@ -708,7 +591,7 @@ def edit_topic_cmd(
             yes=yes,
             allow_reader_directed=allow_reader_directed,
             out_dir=out_dir,
-            config=load_config(),
+            config=budgeted(load_config(), max_cost),
             policy=parent,
         )
         return
@@ -743,7 +626,7 @@ def edit_topic_cmd(
     if policy_target is not None and (not tiers or "policy" in wanted):
         # In front, so the set reads Policy, Standard, Procedure.
         wiki_targets.insert(0, policy_target)
-    click.echo(
+    say(
         f"Topic {topic.name!r} (owner: {topic.owner or 'unassigned'}) — "
         f"{len(wiki_targets)} page(s) in {space}"
         + (f" and {policy_target.space}" if policy_target and policy_target.space != space else "")
@@ -758,8 +641,299 @@ def edit_topic_cmd(
         allow_reader_directed=allow_reader_directed,
         out_dir=out_dir,
         history_dir=history_dir,
-        config=load_config(),
+        config=budgeted(load_config(), max_cost),
     )
+
+
+def _sha256(data: bytes) -> str:
+    import hashlib
+
+    return hashlib.sha256(data).hexdigest()
+
+
+def _as_written(body: str, *, below: bool) -> str:
+    """A body as `edit-body` writes it: LF endings and one final newline and,
+    `below` a frontmatter, no leading blank line, since a blank line there
+    reads back as the frontmatter's (eng3, 15754)."""
+    from policyforge.textfile import normalize_newlines
+
+    body = normalize_newlines(body)
+    if below:
+        body = re.sub(r"\A(?:[^\S\n]*\n)+", "", body)
+    return body.rstrip("\n") + "\n"
+
+
+def _split_frontmatter(text: str) -> tuple[str, str]:
+    """`(frontmatter, body)` of `text`, cut where the block that
+    `textfile.loads_frontmatter` reads ends, so this command and every reader
+    of the file agree on what its frontmatter is (a `----` fence, a space after
+    one, a closing fence that ends the file: eng3, 15754). The blank lines
+    after the block go with it. `("", text)` when there is no block, as
+    `loads_frontmatter` reads an opening fence that is never closed (which
+    `edit-body` refuses: `_unclosed`)."""
+    from policyforge.textfile import frontmatter_body
+
+    try:
+        body = frontmatter_body(text)
+    except ValueError:
+        return "", text
+    if len(body) == len(text):
+        return "", text
+    body = body.lstrip("\r\n")
+    return text[: len(text) - len(body)], body
+
+
+def _fence(text: str) -> str:
+    """The line a reader of frontmatter takes as `text`'s opening fence, as
+    written: `---`, `----`, or the `{` that python-frontmatter reads as the
+    start of JSON frontmatter (eng3, 1061/16864)."""
+    from policyforge.textfile import without_bom
+
+    return without_bom(text).lstrip().split("\n", 1)[0].rstrip()
+
+
+def _unclosed(text: str) -> str:
+    return (
+        f"it opens with a frontmatter fence (a `{_fence(text)}` line) that no line "
+        "closes, so no reader finds its keys and a new body would be written over "
+        "them; close the block or remove the fence."
+    )
+
+
+def _canned(body: str) -> tuple[list[str], int]:
+    """A body's canned blocks as written, in order, and how many opens have no
+    close: what `edit-body` must find unchanged."""
+    from policyforge.content.canned import canned_spans, unclosed_canned_blocks
+
+    lines = body.split("\n")
+    return (
+        ["\n".join(lines[s.start : s.end + 1]) for s in canned_spans(body)],
+        len(unclosed_canned_blocks(body)),
+    )
+
+
+@declares(calls_model=False, writes=("content", "output"))
+@cli.command("edit-body")
+@click.argument("document")
+@click.option(
+    "--show",
+    is_flag=True,
+    help="Print the document's body and the sha256 of its bytes, from one read, "
+    "and write nothing: what to edit and what to pass as --expect-sha256.",
+)
+@click.option(
+    "--body-file",
+    type=click.Path(exists=True, dir_okay=False, path_type=Path),
+    help="A UTF-8 file holding the new body: everything below the frontmatter. "
+    "Required unless --show.",
+)
+@click.option(
+    "--expect-sha256",
+    help="The sha256 of the document's bytes as they were read. A file that no "
+    "longer has them is refused and nothing is written. Required unless --show.",
+)
+@click.option(
+    "--content-dir",
+    type=click.Path(file_okay=False, path_type=Path),
+    default=None,
+    help="The content tree. Defaults to `content_dir` in config, then docs/.",
+)
+@click.option(
+    "--history-dir",
+    type=click.Path(file_okay=False, path_type=Path),
+    default=_DEFAULT_HISTORY_DIR,
+    help="Where the body before the edit and the body saved are recorded "
+    "(default: output/.history).",
+)
+@click.option("--json", "as_json", is_flag=True, help="Print the outcome as JSON.")
+def edit_body_cmd(
+    document: str,
+    show: bool,
+    body_file: Path | None,
+    expect_sha256: str | None,
+    content_dir: Path | None,
+    history_dir: Path,
+    as_json: bool,
+) -> None:
+    """Replace one document's body with a person's own text. No model call.
+
+    DOCUMENT is a path inside the content tree, as `standards/access.md`. The
+    frontmatter is the block every engine reader of frontmatter reads, with
+    the blank lines after it, and is written back byte for byte; only what is
+    below it changes, with LF line endings and no leading blank line. A body
+    that is already the file's writes nothing,
+    whatever the file's line endings and however many newlines end it. A
+    body whose canned blocks (`content.canned`: written from config and the
+    registry, and replaced by every build) differ from the file's is refused,
+    since the next build would undo that edit, and so is a body the file
+    would read back as frontmatter (one that opens with a fenced block, on
+    a file with none). The body before the edit,
+    unless it is already the latest recorded, and the body saved are recorded
+    as the file's body, without those blocks, in the document's history
+    stream, as `generate` records its drafts (1020): the saved one read back
+    from the file. A document that `generate` wrote is, after an edit,
+    one that `build` and `plan` hold as edited by hand: nothing regenerates
+    over it unasked. With --show, the body as this command reads it and the
+    file's sha256 are printed instead, and nothing is written.
+    """
+    import json
+
+    from policyforge.cli.program import _history_slug
+    from policyforge.history.version_store import record_document, record_written
+    from policyforge.textfile import BOM, replace_bytes, unclosed_frontmatter
+
+    if show and (body_file is not None or expect_sha256 is not None):
+        raise click.UsageError(
+            "--show writes nothing, so it takes no --body-file or --expect-sha256."
+        )
+    if not show and (body_file is None or expect_sha256 is None):
+        raise click.UsageError("--body-file and --expect-sha256 are both required unless --show.")
+    if expect_sha256 is not None and not re.fullmatch(
+        r"[0-9a-f]{64}", expect_sha256.strip().lower()
+    ):
+        raise click.UsageError(
+            f"--expect-sha256 {expect_sha256!r} is not a sha256 (64 hex digits)."
+        )
+    root = _content_dir(content_dir).resolve()
+    path = (root / document).resolve()
+
+    def refuse(line: str) -> None:
+        say(f"Refused: {document}: {line} Nothing was written.", err=True)
+        raise SystemExit(1)
+
+    if not path.is_relative_to(root):
+        refuse(f"not inside the content tree {root}.")
+    relative = path.relative_to(root).as_posix()
+    if path.suffix != ".md":
+        refuse("not a Markdown (.md) document.")
+    if not path.is_file():
+        refuse(f"no such document in {root}.")
+    held = path.read_bytes()
+    if show:
+        try:
+            shown = _split_frontmatter(held.decode("utf-8"))[1]
+        except UnicodeDecodeError as caught:
+            say(f"{document}: not UTF-8 ({caught.reason} at byte {caught.start}).", err=True)
+            raise SystemExit(1) from None
+        if unclosed_frontmatter(held.decode("utf-8")):
+            refuse(_unclosed(held.decode("utf-8")))
+        if as_json:
+            say(json.dumps({"document": relative, "sha256": _sha256(held), "body": shown}))
+        else:
+            say(shown, nl=False)
+        return
+    if _sha256(held) != expect_sha256.strip().lower():
+        refuse("the file changed since it was read; read it again and make the edit there.")
+    try:
+        text = held.decode("utf-8")
+        given = body_file.read_bytes().decode("utf-8").removeprefix(BOM)
+    except UnicodeDecodeError as caught:
+        refuse(f"not UTF-8 ({caught.reason} at byte {caught.start}).")
+    if unclosed_frontmatter(text):
+        # The reader finds no block, so the split would call the whole file
+        # body and write the new one over the keys (1052, product's ruling).
+        refuse(_unclosed(text))
+    frontmatter, body = _split_frontmatter(text)
+    # Compared with their line endings folded and one final newline, the
+    # form this command writes: a body given back unchanged writes nothing
+    # whatever the file's endings (a CRLF checkout), and a body that differs
+    # only so is no edit (quality, 15751).
+    new_body, old_body = (_as_written(b, below=bool(frontmatter)) for b in (given, body))
+    written = new_body != old_body
+    if written and _canned(new_body) != _canned(old_body):
+        # A canned block is code's: `build` writes it again and `body_digest`
+        # leaves it out, so an edit inside one is never held and never kept.
+        refuse(
+            "the text changes, adds or removes a block written from config and the "
+            'registry (a `data-policyforge="canned:..."` block), which the next build '
+            "replaces; change the text outside those blocks."
+        )
+    # The file as it would be written. A closing fence that ends the file gets
+    # the newline that ends its line.
+    gap = "\n" if frontmatter and not frontmatter.endswith("\n") else ""
+    composed = frontmatter + gap + new_body
+    if written:
+        # Read back as every reader reads it, the file must give this
+        # frontmatter and this body: a body that opens with a fenced block, on
+        # a file with none, would become the file's frontmatter (eng3, 15771).
+        again, again_body = _split_frontmatter(composed)
+        if (
+            again.rstrip("\r\n") != (frontmatter + gap).rstrip("\r\n")
+            or _as_written(again_body, below=bool(again)) != new_body
+        ):
+            refuse(
+                "the text opens with a block every reader takes as the file's "
+                f"frontmatter (a `{_fence(new_body)}` line, lines, then a line that "
+                "closes it); start it with another line."
+            )
+        if unclosed_frontmatter(composed):
+            # The file would open with a fence no line closes: refused on the
+            # next read, by this command too (1052).
+            refuse(
+                f"the text opens with a `{_fence(new_body)}` line that no line closes, "
+                "which every reader takes as a frontmatter fence left open; start it "
+                "with another line."
+            )
+    saved = None
+    if written:
+        stream = _history_slug(path, text, nothing="Nothing was written.", root=root)
+        # The file's bodies without their canned blocks, as `generate` records
+        # its drafts in the same stream (1020): the diff `history` shows is the
+        # person's change and nothing else, and a body still the latest
+        # recorded records nothing.
+        record_document(
+            history_dir,
+            stream,
+            text,
+            source="replaced-by-edit-body",
+            metadata={"path": relative, "replaced_by": "edit-body"},
+        )
+        # The frontmatter as its bytes were read, then the body; written as a
+        # new file moved over the old, so a failed write leaves what was there.
+        replace_bytes(path, composed.encode("utf-8"))
+        saved = record_written(
+            history_dir,
+            stream,
+            path,
+            source="edit-body",
+            metadata={"path": relative},
+        )
+    after = path.read_bytes()
+    recorded = (
+        f"; recorded as {stream!r} v{saved.version} in {history_dir.as_posix()}"
+        if saved is not None
+        else ""
+    )
+    if as_json:
+        say(
+            json.dumps(
+                {
+                    "document": relative,
+                    "written": written,
+                    "sha256_before": _sha256(held),
+                    "sha256": _sha256(after),
+                    "history": (
+                        {"stream": stream, "version": saved.version} if saved is not None else None
+                    ),
+                }
+            )
+        )
+    elif written:
+        # Measured from the bytes written back, not assumed (1052): the file
+        # read again must open with the frontmatter's bytes as they were read,
+        # and every reader must cut its frontmatter there.
+        again_text = after.decode("utf-8")
+        kept = frontmatter + gap
+        cut = _split_frontmatter(again_text)[0]
+        if not frontmatter:
+            said = "it has no frontmatter"
+        elif again_text.startswith(kept) and cut.rstrip("\r\n") == kept.rstrip("\r\n"):
+            said = "its frontmatter is as it was"
+        else:
+            said = "its frontmatter does not read back as it was; compare it with the history"
+        say(f"Wrote the body of {relative}; {said}{recorded}.")
+    else:
+        say(f"{relative}: the body given is the body the file holds; nothing was written.")
 
 
 def _edit_tree_run(
@@ -793,6 +967,7 @@ def _edit_tree_run(
 
     from policyforge.edit import tree
     from policyforge.edit.session import EditTarget
+    from policyforge.llm import ledger
 
     if not content_dir.exists():
         raise click.UsageError(f"No content tree at {content_dir}.")
@@ -824,19 +999,24 @@ def _edit_tree_run(
         text = tree_file.path.read_text(encoding="utf-8")
         classes[tree_file.relative] = _declared_class(text)
         _frontmatter, body = tree.split_frontmatter(text)
+        # A segment Procedure is edited at the Procedure's altitude (#200).
         target = EditTarget(
-            space="", title=tree_file.title or tree_file.relative, tier=tier, original=body
+            space="",
+            title=tree_file.title or tree_file.relative,
+            tier=tree.base_tier(tier),
+            original=body,
         )
         files_by_target[id(target)] = tree_file
         targets.append(target)
-        click.echo(f"Read {tree_file.relative} ({tier}; matched by {tree_file.matched_by})")
+        say(f"Read {tree_file.relative} ({tier}; matched by {tree_file.matched_by})")
 
-    click.echo(
+    say(
         f"Topic {topic.name!r} (owner: {topic.owner or 'unassigned'}) — "
         f"{len(targets)} file(s) in {content_dir}"
     )
 
     _refuse_reader_directed(targets, allow_reader_directed)
+    _plan_review(targets, instruction, config)
 
     slugs = {id(t): re.sub(r"[^a-z0-9]+", "-", t.title.lower()).strip("-") for t in targets}
     # One scope for the run's model calls, carrying the most guarded class of
@@ -844,10 +1024,10 @@ def _edit_tree_run(
     # view, so a call can carry any of them (#327). The wrapper decides every
     # call against it, before anything is written.
     klass, why = _most_guarded(classes)
-    with _edit_scope(f"edit/{topic.name}", klass, why):
+    with _edit_scope(f"edit/{topic.name}", klass, why), ledger.run():
         provider = get_provider(config)
         publishable = _review_edits(
-            targets, instruction, provider, out_dir=out_dir, slugs=slugs, words=_TREE
+            targets, instruction, provider, config=config, out_dir=out_dir, slugs=slugs, words=_TREE
         )
     if not publishable:
         return
@@ -856,7 +1036,7 @@ def _edit_tree_run(
         paths = [files_by_target[id(o.target)].path for o in publishable]
         dirty = tree.uncommitted(paths, cwd=content_dir)
         if dirty is None:
-            click.echo(
+            say(
                 "WARNING: could not ask git whether these files have uncommitted "
                 "changes. If they do, the model's edit and yours will land in one "
                 "diff and a reviewer cannot tell them apart."
@@ -898,11 +1078,11 @@ def _edit_tree_run(
         plan_path = tree_file.path.with_suffix(".plan.json")
         write_text_lf(plan_path, json.dumps(outcome.plan.as_record(), indent=2) + "\n")
         written.append((tree_file, plan_path))
-        click.echo(f"Wrote {tree_file.relative} (plan: {plan_path.name})")
+        say(f"Wrote {tree_file.relative} (plan: {plan_path.name})")
 
     if written:
-        click.echo("")
-        click.echo(
+        say("")
+        say(
             tree.git_instructions(
                 branch=tree.suggest_branch(topic.name, instruction),
                 files=[tree.display_path(f.path, cwd=content_dir) for f, _ in written],
@@ -913,191 +1093,64 @@ def _edit_tree_run(
         )
 
     if failed:
-        click.echo("")
+        say("")
         for tree_file, message in failed:
-            click.echo(f"FAILED {tree_file.relative}: {message}")
+            say(f"FAILED {tree_file.relative}: {message}")
         raise SystemExit(1)
 
 
-@cli.command("import-confluence")
-@click.option(
-    "--tier",
-    type=click.Choice(["standard", "policy", "procedure"]),
-    required=True,
-    help="Which document tier this Confluence page corresponds to - determines which "
-    "local version-history stream the import is recorded into.",
-)
-@click.option(
-    "--name",
-    required=True,
-    help="Document slug/filename stem, matching what `policyforge generate` used, "
-    "e.g. 'authenticator-mgmt'. Determines the version-history stream and the "
-    "default --out path.",
-)
-@click.option("--space", required=True, help="Confluence space key to read from.")
-@click.option("--title", required=True, help="Page title to look up.")
-@click.option(
-    "--host",
-    required=True,
-    help="Confluence base URL, e.g. https://yourorg.atlassian.net/wiki.",
-)
-@click.option(
-    "--out",
-    default=None,
-    type=click.Path(path_type=Path),
-    help="Where to write the imported markdown "
-    "(default: output/<tier>s/<name>.imported.md - deliberately not the same "
-    "filename `generate` writes, so an import never silently overwrites a fresh draft).",
-)
-@click.option(
-    "--history-dir",
-    default=_DEFAULT_HISTORY_DIR,
-    type=click.Path(path_type=Path),
-    help="Where local version history is recorded (default: output/.history).",
-)
-def import_confluence_cmd(
-    tier: str, name: str, space: str, title: str, host: str, out: Path | None, history_dir: Path
-):
-    """Pull a page's current content back out of Confluence, converting it to
-    markdown, and record it into the same local version-history stream
-    `generate` uses for --tier/--name - so you can diff what this tool last
-    generated against what's actually live (e.g. after a manual edit)."""
-    from datetime import datetime, timezone
-
-    from policyforge.content.provenance import (
-        PREVIOUSLY_GENERATED_BY,
-        carried_content_class,
-        declared_content_class,
-        import_metadata,
-        read_generated_by,
-        unknown_stamp,
+def check_inputs(root: Path, *, synthesis_dir: Path, topics_path: Path | None) -> dict[str, str]:
+    """What `check --out` records and `plan` compares (984), each whole:
+    - the content tree, the synthesis directory, and the registry
+      (`DEFAULT_TOPICS_PATH` where none is named, as `check_project` reads it);
+    - every catalog on disk, since the citation, quote and license checks read
+      them all (`reports.catalogs_on_disk_digest`);
+    - what the boundary reads around the content tree, which is where
+      `public_manifests_where_no_catalog_can_be` looks;
+    - each `controls.json` the unmarked-catalog scan reads under the working
+      directory (`project_catalog_files`), with what the boundary reads around it;
+    - the breakdown files (`frameworks.elements.DEFAULT_ELEMENTS_DIR`), since a
+      statement with an accepted set is measured element by element (983);
+      accepting, withdrawing or editing a set changes the findings;
+    - and the rest `reports.report_inputs` takes for every report."""
+    from policyforge.content.checks.boundary import project_catalog_files
+    from policyforge.content.inputs import digest
+    from policyforge.frameworks.elements import DEFAULT_ELEMENTS_DIR
+    from policyforge.reports import (
+        catalogs_on_disk_digest,
+        path_digest,
+        report_inputs,
+        surroundings_digest,
     )
-    from policyforge.content.tree import (
-        LEGACY_TIER_DIRS,
-        TIER_DIRECTORY,
-        ContentError,
-        parse_document,
-        render_document,
-    )
-    from policyforge.export.confluence_importer import (
-        convert_page,
-        fetch_confluence_page,
-    )
-    from policyforge.history.version_store import load_history, record_version
+    from policyforge.topics.registry import DEFAULT_TOPICS_PATH
 
-    # Checked before the network call, not after: a name that cannot be
-    # stored is not worth fetching a page for.
-    name = _checked_slug(name)
-
-    page = fetch_confluence_page(space=space, title=title, host=host)
-    # Too deep to convert: one line and exit 2, from `cli._Group` (#273).
-    markdown_text = convert_page(page.storage_body, title=page.title)
-
-    directory = TIER_DIRECTORY[tier]  # the one table, as `generate` reads it (#411)
-    out_path = out or Path("output") / directory / f"{name}.imported.md"
-    slug = f"{tier}/{name}"
-    previous = load_history(history_dir, slug)
-
-    # What the local predecessors said about this document, read BEFORE
-    # anything is written, because --out may be one of them (#197). The
-    # generated file, and whatever sits at --out already (usually the last
-    # import), then every recorded version.
-    classes: list[str] = []
-    earlier_generation: dict = {}
-    # The generated file is read where `generate` writes it now, and where it
-    # wrote it before #411 (`policys/`), so a tree generated earlier still
-    # hands its content class to the import. Missing it would drop a
-    # licensed class silently, the direction #197 exists to prevent.
-    legacy = [old for old, new in LEGACY_TIER_DIRS.items() if new == directory]
-    generated = [_content_dir(None) / d / f"{name}.md" for d in (directory, *legacy)] + [
-        Path("output") / d / f"{name}.md" for d in (directory, *legacy)
-    ]
-    for candidate in (*generated, out_path):
-        try:
-            metadata = parse_document(
-                candidate.read_text(encoding="utf-8"), path=candidate, root=candidate.parent
-            ).metadata
-        except (OSError, UnicodeDecodeError, ContentError):
-            continue
-        classes.append(declared_content_class(metadata))
-        earlier_generation = earlier_generation or (
-            read_generated_by(metadata) or dict(metadata.get(PREVIOUSLY_GENERATED_BY) or {})
-        )
-    # Through the one reading (#339): a version that carried a stamp too can't
-    # diverge from what every other reader says.
-    classes += [declared_content_class(v.metadata) for v in previous]
-    content_class = carried_content_class(classes)
-    # A predecessor's value that isn't a known class is carried as licensed
-    # (#336), and said once for this document, so a typo is visible.
-    unknown = sorted({u for u in (unknown_stamp(c) for c in classes) if u})
-    if unknown:
-        click.echo(
-            f"Warning: a predecessor of {slug} says content_class: "
-            f"{', '.join(repr(u) for u in unknown)}, which isn't a known class, so the "
-            "import is carried as licensed.",
-            err=True,
-        )
-
-    imported_from = {
-        "space": space,
-        "title": title,
-        "page_version": page.version,
-        "date": datetime.now(timezone.utc).date().isoformat(),
-    }
-    # No `generated_by` block, ever: the page may have been edited by a
-    # person. The earlier generation is kept whole under
-    # `previously_generated_by`, which attribution does not read, so it is
-    # history rather than a claim about this text.
-    metadata = import_metadata(
-        imported_from=imported_from,
-        content_class=content_class,
-        previously_generated_by=earlier_generation,
-    )
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    write_text_lf(out_path, render_document(metadata, markdown_text))
-    click.echo(f"Imported {title!r} from Confluence -> {out_path}")
-    if content_class:
-        click.echo(f"Content class {content_class!r}, carried from the local predecessor.")
-    else:
-        click.echo(
-            "Content class unknown: this document is governed by the wiki's visibility "
-            "rule until one is set. No local predecessor says what it was drawn from, "
-            "and the import does not guess."
-        )
-
-    record = record_version(
-        history_dir,
-        slug,
-        markdown_text,
-        source="confluence-import",
-        metadata={
-            "space": space,
-            "title": title,
-            "page_version": page.version,
-            **({"content_class": content_class} if content_class else {}),
+    config = load_config_or_empty()
+    project = Path.cwd()
+    found = report_inputs(
+        "check",
+        config=config,
+        files={
+            "content": root,
+            "synthesis": synthesis_dir,
+            "topics": topics_path or DEFAULT_TOPICS_PATH,
         },
     )
-
-    if record is None:
-        latest = previous[-1].version if previous else None
-        click.echo(
-            f"Matches the last recorded version of {slug!r} (v{latest}) — no drift detected."
-        )
-    elif previous:
-        click.echo(
-            f"Differs from the last recorded version (v{previous[-1].version}) — recorded as "
-            f"{slug!r} v{record.version}. "
-            + history_hint(
-                tier=tier,
-                name=name,
-                previous=previous[-1].version,
-                current=record.version,
-            )
-        )
-    else:
-        click.echo(f"Recorded as {slug!r} v{record.version} (first version in this stream).")
+    found["catalogs-on-disk"] = catalogs_on_disk_digest(config)
+    found["elements"] = path_digest(DEFAULT_ELEMENTS_DIR)
+    found["content-surroundings"] = surroundings_digest(root)
+    found["project-catalogs"] = digest(
+        {
+            relative.as_posix(): [
+                path_digest(project / relative),
+                surroundings_digest(project / relative),
+            ]
+            for relative in project_catalog_files(project)
+        }
+    )
+    return dict(sorted(found.items()))
 
 
+@declares(calls_model=True, writes=("output",))
 @cli.command("check")
 @click.option(
     "--content-dir",
@@ -1132,12 +1185,21 @@ def import_confluence_cmd(
     "the synthesis requirements it cites. Costs one call per cited obligation, "
     "printed before anything runs. Reported only -- never changes the exit code.",
 )
+@click.option(
+    "--json",
+    "as_json",
+    is_flag=True,
+    help="Emit the findings and summary as JSON instead of a text report.",
+)
+@report_out_option("check")
 def check_cmd(
     content_dir: Path | None,
     synthesis_dir: Path,
     topics_path: Path | None,
     strict: bool,
     entail: bool,
+    as_json: bool,
+    out: Path | None,
 ):
     """Check the content tree before anything is published.
 
@@ -1146,62 +1208,51 @@ def check_cmd(
     survive review and fail later: two files claiming one Confluence page,
     a link to a document somebody renamed, a rewrite that dropped the
     framework citations a document exists to carry.
-    """
-    from policyforge.content.check import check_tree
 
-    root = _content_dir(content_dir)
-    if not root.exists():
+    With --out, the findings go to that file as JSON, under a header naming
+    what they were made from (`policyforge plan` compares it); the exit code
+    is the same as without it.
+    """
+    import json as json_mod
+
+    from policyforge.content.check import CheckRefused, check_project
+
+    if (as_json or out is not None) and entail:
+        given = "--json" if as_json else "--out"
         raise click.UsageError(
-            f"No content directory at {root}. Pass --content-dir, or set "
-            "`zardoz.content_dir` in config/config.yaml."
+            f"--entail prints its own report, not JSON; drop --entail or {given}."
         )
 
-    from policyforge.org.context import org_actors
+    root = _content_dir(content_dir)
+    try:
+        report, licenses = check_project(
+            root,
+            config=load_config_or_empty(),
+            named=content_dir is not None,
+            synthesis_dir=synthesis_dir,
+            topics_path=topics_path,
+        )
+    except CheckRefused as exc:
+        raise click.UsageError(str(exc)) from exc
+    if out is not None:
+        from policyforge.reports import write_report
 
-    # The organization's own names, so the Playbook check catches "..., and
-    # <Org> will adopt it" for THIS organization (#323). The config also
-    # tells the licensed-catalog scan where this project holds licensed
-    # content (9b on #10).
-    config = load_config_or_empty()
-    from policyforge.topics.registry import DEFAULT_TOPICS_PATH, TopicRegistryError, load_registry
+        write_report(
+            out,
+            "check",
+            json_mod.loads(report.as_json()),
+            check_inputs(root, synthesis_dir=synthesis_dir, topics_path=topics_path),
+        )
+        say(f"Wrote the check report -> {out.as_posix()}")
+    if licenses is None:
+        if out is None and as_json:
+            say(report.as_json())
+        elif out is None:
+            say("0 documents, nothing drafted yet: run build or generate")
+        return
 
-    registry = None
-    registry_error = ""
-    registry_file = topics_path or DEFAULT_TOPICS_PATH
-    if topics_path is not None and not topics_path.exists():
-        raise click.UsageError(f"--topics {topics_path} doesn't exist.")
-    if registry_file.exists():
-        try:
-            registry = load_registry(registry_file)
-        except TopicRegistryError as exc:
-            registry_error = str(exc)
-    report = check_tree(
-        root,
-        synthesis_dir=synthesis_dir,
-        org_actors=org_actors(config),
-        config=config,
-        registry=registry,
-        registry_path=registry_file.as_posix(),
-    )
-    if registry_error:
-        from policyforge.content.check import Finding
-
-        report.findings.append(Finding(registry_file.as_posix(), registry_error))
-    click.echo(report.format_report())
-
-    # Licensed catalog content committed to a repository that has not
-    # declared the right to hold it is a licence breach, not a lint. It
-    # belongs in the same gate as everything else that must not reach a
-    # merge, and it needs no credentials to check.
-    from policyforge.frameworks.registry import check_licences
-
-    licences = check_licences(config)
-    if licences.findings:
-        click.echo("")
-        click.echo("Framework licences:")
-        for finding in licences.findings:
-            mark = "ERROR" if finding.severity == "error" else "warn "
-            click.echo(f"  {mark}  {finding.framework.id}: {finding.message}")
+    if out is None:
+        say(report.as_json() if as_json else report.format_report())
 
     if entail:
         _report_entailment(root, synthesis_dir)
@@ -1212,24 +1263,20 @@ def check_cmd(
     # change what a non-zero exit means for every caller already relying on
     # it -- including `--strict`, which promotes warnings to a failure and so
     # would promote an opinion too.
-    if not report.ok or not licences.ok or (strict and report.warnings):
+    if not report.ok or not licenses.ok or (strict and report.warnings):
         raise SystemExit(1)
 
 
 @contextmanager
 def _edit_scope(subject: str, klass: str | None, why: str):
     """The edit commands' ledger scope (#327, CR-02): rows name `site=edit`
-    and the subject, and carry the class. A refusal from the wrapper comes
-    out as the command's one-line error, before anything is written."""
+    and the subject, and carry the class. A refusal from the wrapper leaves
+    as itself, before anything is written, for the CLI group to report."""
     from policyforge.llm import ledger
-    from policyforge.llm.boundary import BoundaryViolation
 
     with ledger.about(subject, site="edit", content_class=klass) as scope:
         scope.content_reason = why
-        try:
-            yield scope
-        except BoundaryViolation as exc:
-            raise click.ClickException(str(exc)) from exc
+        yield scope
 
 
 def _declared_class(text: str) -> str:
@@ -1258,7 +1305,7 @@ def _most_guarded(said: dict[str, str]) -> tuple[str | None, str]:
 
     for what, value in said.items():
         if unknown := unknown_stamp(value):
-            click.echo(
+            say(
                 f"Warning: {what} says content_class: {unknown!r}, which isn't a known class, "
                 "so it is read as licensed.",
                 err=True,
@@ -1307,12 +1354,12 @@ def _report_entailment(root: Path, synthesis_dir: Path) -> None:
     config = load_config_or_empty()
     entailer = get_entailer(config)
     if entailer is None:
-        click.echo("")
-        click.echo("Entailment: no judge configured — set `entail.provider` and `entail.model`.")
+        say("")
+        say("Entailment: no judge configured — set `entail.provider` and `entail.model`.")
         return
     if not synthesis_dir.exists():
-        click.echo("")
-        click.echo(f"Entailment: no synthesis at {synthesis_dir}, so nothing to judge against.")
+        say("")
+        say(f"Entailment: no synthesis at {synthesis_dir}, so nothing to judge against.")
         return
 
     documents, _ = load_content_tree(root)
@@ -1325,8 +1372,8 @@ def _report_entailment(root: Path, synthesis_dir: Path) -> None:
         work.append((doc, synthesis, len(judgeable(doc.body, synthesis))))
 
     total = sum(count for _, _, count in work)
-    click.echo("")
-    click.echo(f"Entailment: {total} cited obligation(s) to judge, one model call each.")
+    say("")
+    say(f"Entailment: {total} cited obligation(s) to judge, one model call each.")
     if not total:
         return
 
@@ -1347,14 +1394,14 @@ def _report_entailment(root: Path, synthesis_dir: Path) -> None:
             try:
                 for finding in ungrounded(doc.body, synthesis, entailer):
                     findings += 1
-                    click.echo(f"  {doc.relative_path}: {finding}")
+                    say(f"  {doc.relative_path}: {finding}")
             except BoundaryViolation as exc:
-                raise click.ClickException(
+                raise BoundaryViolation(
                     f"Entailment stopped at {doc.relative_path}:\n{exc}"
                 ) from exc
     if not findings:
-        click.echo("  Every cited obligation is carried by what it cites.")
-    click.echo("  These are opinions, and do not affect the exit code.")
+        say("  Every cited obligation is carried by what it cites.")
+    say("  These are opinions, and do not affect the exit code.")
 
 
 #: The two stores `publish`, `wiki-drift` and `pull` can talk to. Spelled
@@ -1395,6 +1442,10 @@ def _wiki_publisher(config: dict, *, repository: str, allow_public: bool, token_
     # names its secret on the command line — the variable *name*, never the
     # token, which stays in the environment.
     token_env = token_env or str(block.get("token_env") or "")
+    # A --token-env name is one config didn't know when it loaded `.env`.
+    from policyforge.config import load_project_dotenv
+
+    load_project_dotenv(config, also=(token_env,))
     owner, repo = name.split("/")
     return GitHubWikiPublisher(
         name,
@@ -1415,8 +1466,11 @@ def _publisher_for(
     repository: str = "",
     allow_public: bool = False,
     token_env: str = "",
+    parent: str = "",
 ):
-    """The adapter for this run, or a usage error naming what is missing."""
+    """The adapter for this run, or a usage error naming what is missing.
+    `parent` is the Confluence page new pages go under, which only `publish`
+    passes."""
     if kind == "github-wiki":
         return _wiki_publisher(
             config, repository=repository, allow_public=allow_public, token_env=token_env
@@ -1430,7 +1484,25 @@ def _publisher_for(
             "    zardoz:\n"
             "      host: https://yourorg.atlassian.net/wiki"
         )
-    return ConfluencePublisher(host=host)
+    return ConfluencePublisher(host=host, parent=parent, config=config)
+
+
+def _confluence_parent(config: dict) -> str:
+    """`publish.confluence.parent`: the page new pages are created under, as
+    a page id or a title; "" when config names none."""
+    block = (config.get("publish") or {}).get("confluence") or {}
+    if not isinstance(block, dict):
+        raise click.UsageError("publish.confluence is a mapping, such as `parent: <page>`.")
+    parent = block.get("parent")
+    if parent is None:
+        return ""
+    # YAML reads `parent: 12345` as an int and `parent: yes` as a bool.
+    if isinstance(parent, bool) or not isinstance(parent, (str, int)):
+        raise click.UsageError(
+            "publish.confluence.parent is a page id or a page title, not "
+            f"{type(parent).__name__} {parent!r}."
+        )
+    return str(parent).strip()
 
 
 def _refuse_public_wiki(publisher) -> None:
@@ -1442,7 +1514,7 @@ def _refuse_public_wiki(publisher) -> None:
     if publisher.public is False or publisher.allow_public:
         return
 
-    click.echo(publisher.plan_header())
+    say(publisher.plan_header())
     raise click.UsageError(
         "This wiki is public, or its visibility could not be determined, and "
         "publishing would put your documents where anyone can read them. Pass "
@@ -1452,6 +1524,39 @@ def _refuse_public_wiki(publisher) -> None:
     )
 
 
+def _record_published(kind: str, doc, result, live) -> None:
+    """`published.<kind>` in the file just published (product's ruling on
+    984, Q2): where the page is, the id and version the fetch before the
+    write saw (none for a page this run created; the stores' writers return
+    only the page's URL, so the version the write made is not known here),
+    the sha256 of the body this run published from, and when. A file the record can't be
+    written to is named, and the page stays published."""
+    from datetime import UTC, datetime
+
+    from policyforge.content.provenance import body_published_digest, record_published
+
+    try:
+        record_published(
+            doc.path,
+            kind,
+            {
+                "location": result.space,
+                "title": result.title,
+                "url": result.url,
+                "page_id": live.page_id if live is not None else "",
+                "replaced_version": live.version if live is not None else "",
+                "body_sha256": body_published_digest(doc.body),
+                "published_at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            },
+        )
+    except (OSError, UnicodeDecodeError, ValueError) as exc:
+        say(
+            f"WARNING: {doc.relative_path} was published, and the record of it was not "
+            f"written to the file: {exc}"
+        )
+
+
+@declares(calls_model=False, writes=("content", "confluence", "wiki"))
 @cli.command("publish")
 @click.option(
     "--content-dir",
@@ -1536,6 +1641,12 @@ def publish_cmd(
     overwritten: it is reported as moved and the run exits non-zero, so a CI
     job fails where it would otherwise have destroyed the edit in silence.
 
+    On Confluence, a new page goes under the page `publish.confluence.parent`
+    names in config (a page id, or a title in the document's space), or at
+    the space root when it names none. A page that already exists is not
+    moved. If a new page's space has no such page, or more than one, the
+    run is refused before anything is written, and exits non-zero.
+
     Plans by default and writes nothing; pass --apply once you have read it.
     """
     from policyforge.content.tree import load_content_tree
@@ -1554,6 +1665,7 @@ def publish_cmd(
         repository=repository,
         allow_public=allow_public,
         token_env=token_env,
+        parent=_confluence_parent(config) if kind == "confluence" else "",
     )
     _refuse_public_wiki(publisher)
 
@@ -1580,7 +1692,7 @@ def publish_cmd(
                 f"Refusing to publish: secret findings detected:\n{detail}\n"
                 "Re-run with --allow-secret-findings to publish anyway."
             )
-        click.echo(f"Allowed {len(secret_findings)} secret finding(s).")
+        say(f"Allowed {len(secret_findings)} secret finding(s).")
 
     report = publish_documents(
         publisher,
@@ -1590,15 +1702,18 @@ def publish_cmd(
         allow_unsupported=allow_macros,
         only=only,
         force=overwrite_wiki_changes,
+        on_written=lambda doc, result, live: _record_published(kind, doc, result, live),
     )
-    click.echo(report.format_report())
+    say(report.format_report())
     # A moved page fails the run even when others published. Exiting 0 would
     # let a CI job go green while an edit sat on the wiki unpulled — the
-    # silent case this check exists to end.
-    if report.moved or (report.skipped and not report.published):
+    # silent case this check exists to end. An unplaced new page refuses the
+    # run for the same reason: green while the page never appears.
+    if report.moved or report.unplaced or (report.skipped and not report.published):
         raise SystemExit(1)
 
 
+@declares(calls_model=False, writes=("nothing",))
 @cli.command("wiki-drift")
 @click.option(
     "--content-dir",
@@ -1672,11 +1787,12 @@ def wiki_drift_cmd(
 
     documents, _ = load_content_tree(root)
     report = drift_documents(publisher, documents, only=only)
-    click.echo(report.format_report())
+    say(report.format_report())
     if fail_on_change and report.moved:
         raise SystemExit(1)
 
 
+@declares(calls_model=False, writes=("content",))
 @cli.command("pull")
 @click.option(
     "--content-dir",
@@ -1714,7 +1830,7 @@ def wiki_drift_cmd(
 @click.option(
     "--tier",
     default="standard",
-    type=click.Choice(["policy", "standard", "procedure"]),
+    type=click.Choice(["policy", "standard", "procedure", "plan"]),
     show_default=True,
     help="Tier for a single --title pull, which decides where it lands.",
 )
@@ -1776,7 +1892,9 @@ def pull_cmd(
         targets = [(space or publisher.repository, title, tier)]
     else:
         try:
-            targets = pages_from_registry(load_registry(topics_path), kind=kind)
+            targets = pages_from_registry(
+                load_registry(topics_path, require_owner=False), kind=kind
+            )
         except FileNotFoundError:
             raise click.UsageError(
                 f"No topic registry at {topics_path}, and no --title given, so there is "
@@ -1788,7 +1906,7 @@ def pull_cmd(
                 f"No topic or Policy declares a `{kind}:` block, so there are no pages to pull."
             )
 
-    click.echo(f"Pulling {len(targets)} page(s) into {root}")
+    say(f"Pulling {len(targets)} page(s) into {root}")
     report = pull_documents(
         publisher,
         targets,
@@ -1797,7 +1915,121 @@ def pull_cmd(
         dry_run=not apply_,
         allow_unsupported=allow_macros,
     )
-    click.echo("")
-    click.echo(report.format_report())
+    say("")
+    say(report.format_report())
     if report.refused:
         raise SystemExit(1)
+
+
+@declares(calls_model=False, writes=("output",))
+@cli.command("attest")
+@click.argument("target", required=False, type=click.Path(exists=True, path_type=Path))
+@click.option(
+    "--content-dir",
+    default=None,
+    type=click.Path(path_type=Path),
+    help="Markdown content tree the documents belong to. Defaults to "
+    "`zardoz.content_dir`, else docs/. A directory TARGET is its own tree.",
+)
+@controls_option("Path to a controls.json the citations are resolved against. Repeatable.")
+@click.option(
+    "--synthesis-dir",
+    default=Path("output/synthesis"),
+    type=click.Path(path_type=Path),
+    help="Where the synthesis files live, for the dropped-citation line.",
+)
+@click.option(
+    "--out-dir",
+    default=None,
+    type=click.Path(file_okay=False, path_type=Path),
+    help="Where the pages are written (default: output/attestations).",
+)
+@click.option(
+    "--allow-unstamped",
+    is_flag=True,
+    help="Write a page for a document with no provenance stamp; its first line says so.",
+)
+def attest_cmd(
+    target: Path | None,
+    content_dir: Path | None,
+    controls_paths,
+    synthesis_dir: Path,
+    out_dir: Path | None,
+    allow_unstamped: bool,
+):
+    """Write one page per document saying what made it: the models and
+    provider its stamp records, the ledger rows of that generation, the
+    catalogs it cites and their provenance, its citations resolved, what
+    `check` finds dropped or weakened, and its edits since generation.
+
+    TARGET is a document or a directory of them; without it, the whole
+    content tree. No model is called and nothing leaves this machine. Pages
+    go under output/attestations/<tier>/<slug>.md and each is recorded in
+    .history. A document with no stamp, or a citation no loaded catalog
+    resolves, refuses the run before anything is written.
+    """
+    from policyforge.content import attestation
+    from policyforge.llm import boundary, ledger
+    from policyforge.topics.satisfies import documents_evidence, selected_documents
+
+    config = load_config_or_empty()
+    if target is not None and target.is_dir():
+        root, paths = target, ()
+    else:
+        root, paths = _content_dir(content_dir), ((target,) if target is not None else ())
+    unread: list = []
+    try:
+        selected = selected_documents(root, paths=paths, every=not paths, on_problem=unread.append)
+    except ValueError as exc:
+        raise click.UsageError(str(exc)) from exc
+    if unread:
+        for path, reason in unread:
+            say(f"Could not read {path}: {reason}", err=True)
+        raise click.ClickException(
+            f"{len(unread)} document(s) in {root} could not be read, so they can't be "
+            "attested. Nothing was written."
+        )
+
+    controls_paths = resolve_catalogs(controls_paths)
+    catalogs = attestation.loaded_catalogs(controls_paths)
+    evidences = documents_evidence(selected, load_catalogs(controls_paths), [])
+    log = ledger.ledger_path(config)
+    records = ledger.load(log) if log.exists() else None
+    try:
+        ceilings = boundary.ceilings(config)
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
+
+    pages, refused = [], []
+    for doc, evidence in zip(selected, evidences, strict=True):
+        try:
+            pages.append(
+                (
+                    doc,
+                    attestation.page(
+                        doc,
+                        evidence=evidence,
+                        catalogs=catalogs,
+                        records=records,
+                        ledger_path=log,
+                        ceilings=ceilings,
+                        synthesis_dir=synthesis_dir,
+                        history_dir=_DEFAULT_HISTORY_DIR,
+                        allow_unstamped=allow_unstamped,
+                    ),
+                )
+            )
+        except attestation.AttestRefusal as exc:
+            refused.append(str(exc))
+    if refused:
+        for line in refused:
+            say(line, err=True)
+        raise click.ClickException(
+            f"{len(refused)} of {len(selected)} document(s) refused. Nothing was written."
+        )
+
+    out = out_dir or attestation.DEFAULT_OUT_DIR
+    for doc, text in pages:
+        written = attestation.write(doc, text, out, _DEFAULT_HISTORY_DIR)
+        say(f"Wrote {written}")
+    say(f"{len(pages)} attestation(s) under {out}, each recorded in {_DEFAULT_HISTORY_DIR}.")

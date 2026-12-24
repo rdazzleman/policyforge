@@ -27,18 +27,23 @@ import os
 import time
 
 from ..config import ProviderSetupError
-from . import ceiling, escalation
-from ._inline_thinking import answer_and_stripped, exhausted, needs_more_room, retry_budget
+from . import ceiling, escalation, tiktoken_files
+from ._inline_thinking import answer_and_stripped
 from .base import (
     COST_ESTIMATE,
     COST_PROVIDER,
     LLMProvider,
     LLMResponse,
     ProviderRejected,
+    RequestAbandoned,
+    RequestNotSent,
     SchemaReplyError,
-    combined_source,
     recordable_endpoint,
+    schema_json,
+    schema_misfit,
+    unread_schema_keywords,
 )
+from .resend import Attempt, resend_if_cut
 
 #: Where LiteLLM carries a cost the VENDOR reported, as opposed to one it
 #: priced from its model map (#87). Its cost calculator reads this first
@@ -65,6 +70,33 @@ def _bad_request_error() -> type[BaseException]:
         return _NeverRaised
 
 
+def _transport_errors() -> tuple[type[BaseException], tuple[type[BaseException], ...]]:
+    """(the timeout error, the errors worth sending again) in LiteLLM's names.
+
+    A timeout is the one failure the vendor may have billed: the request was
+    generating when it was given up on. The others are a refusal or a dead
+    connection before a token was generated.
+    """
+    try:
+        from .litellm_map import load
+
+        litellm = load()
+        again = tuple(
+            getattr(litellm, name)
+            for name in (
+                "RateLimitError",
+                "InternalServerError",
+                "ServiceUnavailableError",
+                "APIConnectionError",
+            )
+            if hasattr(litellm, name)
+        )
+        # A stand-in module (the tests') may name none of them.
+        return getattr(litellm, "Timeout", _NeverRaised), again or (_NeverRaised,)
+    except ImportError:
+        return _NeverRaised, (_NeverRaised,)
+
+
 class LiteLLMProvider(LLMProvider):
     """Calls a model through LiteLLM's unified completion interface.
 
@@ -86,16 +118,29 @@ class LiteLLMProvider(LLMProvider):
         completion=None,
         sleep=time.sleep,
         clock=time.monotonic,
+        classification=None,
     ):
         self.model = model
         self.api_base = api_base
         self.api_key_env = api_key_env
-        #: Handed to LiteLLM, which retries 429s and 5xx with exponential
-        #: backoff. Worth having because a refused request is not a result:
-        #: `evals/runner.py` correctly grades a rate limit as "this says
-        #: nothing about the prompt", so without retries a busy vendor
-        #: silently shrinks the sample a comparison is drawn from. A new
-        #: account's per-minute cap did exactly that to three models.
+        #: The boundary class `_build_provider` gave this provider, said in an
+        #: empty-reply re-send's warning (#510). None when built by hand: the
+        #: wrapping `RecordingProvider`'s class is used then.
+        self.classification = classification
+        #: How many times THIS provider sends a request again (`_attempt`),
+        #: after a timeout or a 429 or 5xx. Worth having because a refused
+        #: request is not a result: `evals/runner.py` correctly grades a rate
+        #: limit as "this says nothing about the prompt", so without retries a
+        #: busy vendor silently shrinks the sample a comparison is drawn from.
+        #: A new account's per-minute cap did exactly that to three models.
+        #:
+        #: Not handed to LiteLLM (#465). LiteLLM re-sends a timed-out request
+        #: inside `completion`, and so does the OpenAI client under it, so one
+        #: call could be 4 to 5 requests the engine never saw, each billed for
+        #: what it generated: measured against a server that never answers,
+        #: num_retries=2 sent 5 requests for one call, and 0 sent 1. The
+        #: engine owns the loop so each timed-out request is an event the
+        #: ledger row records.
         self.num_retries = num_retries
 
         #: Shortest gap between requests, in seconds. Zero means no
@@ -142,6 +187,7 @@ class LiteLLMProvider(LLMProvider):
         #: VertexProvider reach for their SDK only when building a real
         #: client, and this now matches them.
         self._bad_request = _bad_request_error()
+        self._timeout_error, self._send_again = _transport_errors()
 
         if completion is not None:
             # Dependency injection point for tests, matching the other
@@ -168,7 +214,7 @@ class LiteLLMProvider(LLMProvider):
         """Hold off until `min_interval_seconds` has passed since the last send.
 
         Measured from the moment the previous request *started*, so time the
-        request itself spent counts towards the gap. Sleeping a full interval
+        request itself spent counts toward the gap. Sleeping a full interval
         on top of a slow call would halve the throughput of exactly the
         endpoint that can least afford it.
         """
@@ -180,7 +226,49 @@ class LiteLLMProvider(LLMProvider):
                 self._sleep(overdue)
         self._last_request_at = self._clock()
 
-    def _create(self, payload: dict, temperature: float):
+    def _attempt(self, call, abandoned: list):
+        """`call()`, sent again after a timeout or a 429 or 5xx, up to `num_retries`.
+
+        A timed-out attempt is appended to `abandoned` with its seconds: the
+        vendor may have billed what it generated, and nothing came back to say
+        what, so the call's cost cannot be known (#465). Every attempt is one
+        request, because LiteLLM's own retries are off (`generate`'s payload).
+        Under `escalation.one_attempt` there is one, whatever comes back (800).
+        """
+        for attempt in range(self.num_retries + 1):
+            began = self._clock()
+            last = attempt == self.num_retries or not escalation.may_resend()
+            try:
+                return call()
+            except self._timeout_error:
+                abandoned.append(round(self._clock() - began, 1))
+                if last:
+                    # The timeout said is the one each attempt had, which a limit shortens.
+                    each = None if escalation.limited() else self.timeout
+                    raise RequestAbandoned(self.model, abandoned, each) from None
+            except self._send_again:
+                if last:
+                    raise
+                self._sleep(min(2.0**attempt, 30.0))
+        raise AssertionError("unreachable")  # pragma: no cover
+
+    def _send(self, payload: dict, **more):
+        """One request, given what is left of a limit at the moment it goes (800).
+
+        A tokenizer fetch refused while LiteLLM counted the prompt (1092)
+        reaches here wrapped in LiteLLM's own error, which `_attempt` would
+        send again; it is raised in that error's place, so it is said in one
+        line and not resent."""
+        refused = tiktoken_files.refused_count()
+        try:
+            return self._completion(**payload, **more, timeout=escalation.time_left(self.timeout))
+        except Exception:
+            stopped = tiktoken_files.refused_since(refused)
+            if stopped is None:
+                raise
+            raise stopped from None
+
+    def _create(self, payload: dict, temperature: float, abandoned: list):
         """One request, remembering whether this model tolerates temperature."""
         # Before the request, and inside `_create` rather than `generate`, so
         # that a truncation retry is spaced too — both halves go to the same
@@ -189,9 +277,11 @@ class LiteLLMProvider(LLMProvider):
 
         try:
             if not self._send_temperature:
-                return self._completion(**payload)
+                return self._attempt(lambda: self._send(payload), abandoned)
             try:
-                return self._completion(temperature=temperature, **payload)
+                return self._attempt(
+                    lambda: self._send(payload, temperature=temperature), abandoned
+                )
             except self._bad_request as exc:
                 # Belt to `drop_params`' braces. LiteLLM refuses a parameter it
                 # knows the model rejects before sending anything, and
@@ -208,7 +298,9 @@ class LiteLLMProvider(LLMProvider):
                     "deprecated" in message or "does not support" in message
                 ):
                     self._send_temperature = False
-                    return self._completion(**payload)
+                    if not escalation.may_resend():
+                        raise
+                    return self._attempt(lambda: self._send(payload), abandoned)
                 raise
         except self._bad_request as exc:
             # Every other 400 — a max_tokens above the model's cap being the
@@ -237,9 +329,9 @@ class LiteLLMProvider(LLMProvider):
     def _read(response) -> tuple[str, str | None, float | None, int]:
         """Text, finish reason, and cost from a LiteLLM ModelResponse.
 
-        `answer_of` still runs even though LiteLLM normalises reasoning into
-        a separate `reasoning_content` field: normalisation depends on
-        LiteLLM recognising the model, and an unrecognised one falls back to
+        `answer_of` still runs even though LiteLLM normalizes reasoning into
+        a separate `reasoning_content` field: normalization depends on
+        LiteLLM recognizing the model, and an unrecognized one falls back to
         whatever the endpoint sent — which for a local reasoning model is an
         inline <think> block.
         """
@@ -273,7 +365,6 @@ class LiteLLMProvider(LLMProvider):
                 {"role": "user", "content": prompt},
             ],
             "max_tokens": max_tokens,
-            "timeout": self.timeout,
             # Let LiteLLM strip parameters the target model does not accept,
             # rather than hard-failing the call. Reaching many vendors means
             # meeting many restrictions — claude-sonnet-5 permits only
@@ -289,7 +380,10 @@ class LiteLLMProvider(LLMProvider):
             # Anthropic provider has always behaved this way for the same
             # reason; this only makes it true across more vendors.
             "drop_params": True,
-            "num_retries": self.num_retries,
+            # Off in LiteLLM and in the client under it: `_attempt` retries,
+            # so every request is seen (#465).
+            "num_retries": 0,
+            "max_retries": 0,
         }
         if effort is not None:
             # LiteLLM's own spelling of the same lever, mapped per provider.
@@ -304,86 +398,41 @@ class LiteLLMProvider(LLMProvider):
         if self._api_key:
             payload["api_key"] = self._api_key
 
-        response = self._create(payload, temperature)
-        text, finish_reason, cost, stripped = self._read(response)
-        source = self._cost_source(response, cost)
-        last_cost = cost
+        abandoned: list[float] = []
 
-        if needs_more_room(text, finish_reason):
-            # Eight times the first budget, clamped to the model's ceiling
-            # (#3). If the clamp leaves no more room than the first attempt
-            # had, re-sending would bill the same empty reply again, so it
-            # is refused now, with the one attempt it cost.
-            cap = self.max_output_tokens()
-            second = ceiling.clamp(retry_budget(max_tokens), cap)
-            if second <= max_tokens:
-                usage = getattr(response, "usage", None)
-                raise exhausted(
-                    self.model,
-                    max_tokens,
-                    second,
-                    cost_usd=cost,
-                    last_cost_usd=cost,
-                    request_id=getattr(response, "id", None),
-                    input_tokens=getattr(usage, "prompt_tokens", None),
-                    output_tokens=getattr(usage, "completion_tokens", None),
-                    ceiling=cap,
-                    cost_source=source,
-                )
-            first_usage = getattr(response, "usage", None)
-            # Said before it is sent, and kept for this call's ledger row (#361).
-            escalation.announce(
-                model=self.model,
-                first_max_tokens=max_tokens,
-                max_tokens=second,
-                input_tokens=getattr(first_usage, "prompt_tokens", None),
-                first_request_id=getattr(response, "id", None),
-                first_cost_usd=cost,
-                first_cost_source=source,
-                first_output_tokens=getattr(first_usage, "completion_tokens", None),
-                first_stop_reason=finish_reason,
+        def _attempt(response) -> Attempt:
+            text, finish_reason, cost, stripped = self._read(response)
+            usage = getattr(response, "usage", None)
+            return Attempt(
+                text=text,
+                cut=finish_reason == "length",
+                stop_reason=finish_reason,
+                reply=(response, stripped),
+                request_id=getattr(response, "id", None),
+                input_tokens=getattr(usage, "prompt_tokens", None),
+                output_tokens=getattr(usage, "completion_tokens", None),
+                cost_usd=cost,
+                cost_source=self._cost_source(response, cost),
             )
-            response = self._create({**payload, "max_tokens": second}, temperature)
-            text, finish_reason, retry_cost, stripped = self._read(response)
-            retry_source = self._cost_source(response, retry_cost)
-            last_cost = retry_cost
-            # Both calls are billed, so both are reported. Charging a
-            # comparison only for the successful attempt would make a model
-            # that needs the retry look cheaper than one that does not,
-            # which inverts the thing being measured.
-            #
-            # Summed over what was actually *reported* rather than over what
-            # is truthy: a local model prices both attempts at 0.0, and
-            # `0.0 or None` is None — which would turn "this was free" into
-            # "nobody knows", the one distinction cost_usd exists to keep.
-            #
-            # And None if either attempt's cost is unknown: the sum of the
-            # known part alone would read as the whole bill (9b on #378, the
-            # rule the cascade follows). The first attempt's cost is kept in
-            # the row's `escalations`, and the re-send's own cost travels as
-            # `last_cost_usd`, which the row keeps when its total is None
-            # (#382). LiteLLM prices by model, so both attempts are normally
-            # known or both unknown.
-            known = cost is not None and retry_cost is not None
-            cost = cost + retry_cost if known else None
-            # The sum is a bill only if both attempts were (#87); with the
-            # total unknown, the known part is the re-send's own cost.
-            source = combined_source(source, retry_source) if known else retry_source
-            if needs_more_room(text, finish_reason):
-                # Empty again: both attempts were still billed, and this
-                # exception is the only way that reaches the ledger (#343).
-                usage = getattr(response, "usage", None)
-                raise exhausted(
-                    self.model,
-                    max_tokens,
-                    second,
-                    cost_usd=cost,
-                    last_cost_usd=retry_cost,
-                    request_id=getattr(response, "id", None),
-                    input_tokens=getattr(usage, "prompt_tokens", None),
-                    output_tokens=getattr(usage, "completion_tokens", None),
-                    cost_source=source,
-                )
+
+        # An empty reply cut at its budget is sent again at eight times it,
+        # clamped to the model's ceiling (#3), and refused when the clamp
+        # leaves no more room than the first attempt had (`resend`). The
+        # answer's cost is both attempts' where both are known.
+        answer, resent_at = resend_if_cut(
+            _attempt(self._create(payload, temperature, abandoned)),
+            lambda budget: _attempt(
+                self._create({**payload, "max_tokens": budget}, temperature, abandoned)
+            ),
+            model=self.model,
+            max_tokens=max_tokens,
+            cap=self.max_output_tokens(),
+            classification=self.classification,
+            abandoned=abandoned,
+        )
+        text, finish_reason = answer.text, answer.stop_reason
+        cost, source, last_cost = answer.cost_usd, answer.cost_source, answer.last_cost_usd
+        response, stripped = answer.reply
 
         usage = getattr(response, "usage", None)
         return LLMResponse(
@@ -391,8 +440,12 @@ class LiteLLMProvider(LLMProvider):
             model=getattr(response, "model", None) or self.model,
             input_tokens=getattr(usage, "prompt_tokens", None),
             output_tokens=getattr(usage, "completion_tokens", None),
-            cost_usd=cost,
+            # An abandoned attempt may have been billed and has no figure, so
+            # the total is unknown and the answered request's own cost is
+            # the known part (#465, the rule of #343 and #382).
+            cost_usd=None if abandoned else cost,
             cost_source=source,
+            abandoned_attempts=tuple(abandoned),
             stripped_reasoning_chars=stripped,
             # LiteLLM's own spelling of the three facts the SDK providers
             # now carry. `finish_reason` is already read above to decide
@@ -412,6 +465,11 @@ class LiteLLMProvider(LLMProvider):
             # never went to. With no api_base, where it went is the route's
             # own environment's to say, and the row says nothing.
             endpoint=recordable_endpoint(self.api_base),
+            # Every prompt token read (601). Cached tokens are in it: OpenAI's
+            # own count includes them, and LiteLLM 1.103.0's Anthropic route
+            # adds the cache reads and writes in (read in its source).
+            prompt_tokens_read=getattr(usage, "prompt_tokens", None),
+            resent_at=resent_at,
         )
 
     def max_output_tokens(self) -> int | None:
@@ -441,8 +499,9 @@ class LiteLLMProvider(LLMProvider):
 
         A belief, not a guarantee — LiteLLM's metadata claimed
         claude-sonnet-5 accepted `temperature`, which it does not. So
-        `generate_json` still verifies that what came back parses, rather
-        than trusting the capability table that said it would.
+        `generate_json` still verifies that what came back parses and fits
+        the schema (1013), rather than trusting the capability table that
+        said it would.
         """
         try:
             from .litellm_map import load
@@ -466,37 +525,118 @@ class LiteLLMProvider(LLMProvider):
         `max_tokens` matters more here than anywhere else. A reasoning
         model spends the budget deliberating and emits its JSON last, so a
         tight ceiling returns truncated prose that is not JSON at all —
-        measured three separate times while building this. The same
-        truncation retry as `generate` applies, and the parse failure below
-        says which of the two went wrong.
+        measured three separate times while building this. `generate`
+        re-sends a reply that is empty at its budget; a reply with JSON cut
+        part-way is returned as it is, not parsed, so `effort._complete`
+        sees it and re-sends once at a larger budget (659). The parse
+        failure below is for a reply that finished and is still not JSON.
+
+        The route is asked for the schema as `response_format` in its
+        `json_schema` wrapper (`route_format`). A schema given bare is wrapped:
+        until 1013 the elements schema went out bare, which is no valid
+        `response_format`, so the 983 pilot's route was never asked for it.
+        Whether a route enforces the wrapped form is not measured here, and
+        nothing below relies on it.
+
+        A model can wrap its JSON in a Markdown fence (1007): the JSON in one
+        fenced block is the reply, returned unwrapped. `schema_json` says what
+        else is refused. Then the JSON is checked against the schema it was
+        asked for (`schema_misfit`, 1013), and a reply that does not fit is
+        refused too, naming where by path, kind and count: neither its reason
+        nor its message quotes the reply. (The parse refusal's message, 1007's,
+        still ends with an excerpt.) Either refusal is a `SchemaReplyError`
+        that carries the reason and the whole reply, so a ledger that records
+        keeps the reply (1007) and counts the call as refused before any caller
+        reads it. With the ledger off, the reply is only in the error's `text`.
+        A reply that fits is returned exactly as before. A schema with a
+        keyword the check does not read, or one in a shape it does not read
+        (`unread_schema_keywords`), is refused before anything is sent.
         """
+        import dataclasses
         import json
 
+        try:
+            asked = route_format(schema)
+        except ValueError as exc:
+            raise RequestNotSent(str(exc), model=self.model) from exc
+        inner = asked["json_schema"]["schema"]
+        unread = unread_schema_keywords(inner)
+        if unread:
+            raise RequestNotSent(
+                f"the schema has {len(unread)} part(s) the reply check does not read, "
+                f"first {unread[0]} (1013)",
+                model=self.model,
+            )
         response = self.generate(
             system=system,
             prompt=prompt,
             max_tokens=max_tokens,
             temperature=temperature,
             effort=effort,
-            _response_format=schema,
+            _response_format=asked,
         )
+        if response.truncated:
+            return response
         try:
-            json.loads(response.text)
-        except (TypeError, ValueError) as exc:
+            text = schema_json(response.text)
+        except ValueError as exc:
             raise SchemaReplyError(
                 f"{self.model} was asked for JSON matching a schema and returned "
-                f"something else: {response.text[:160]!r}",
+                f"something else ({exc}): {response.text[:160]!r}",
                 text=response.text,
                 response=response,
+                reason=str(exc),
             ) from exc
-        return response
+        misfit = schema_misfit(json.loads(text), inner)
+        if misfit is not None:
+            raise SchemaReplyError(
+                f"{self.model} was asked for JSON matching a schema and returned JSON "
+                f"that does not fit it ({misfit}). The reply is not quoted here",
+                text=response.text,
+                response=response,
+                reason=misfit,
+            )
+        return response if text == response.text else dataclasses.replace(response, text=text)
 
-    def check(self) -> bool:
-        """Cheap round-trip to confirm credentials + model actually work."""
-        result = self.generate(
-            system="Reply with exactly one word.",
-            prompt="Reply with the word: ok",
-            max_tokens=8,
-            temperature=0,
-        )
-        return "ok" in result.text.lower()
+
+def route_format(schema: dict) -> dict:
+    """The `response_format` a schema call asks the route for (1013).
+
+    A schema already in the `json_schema` wrapper, as most callers write it,
+    goes as it is. A bare JSON schema is wrapped, named `reply`, and marked
+    `strict` only when its root is an object and every object in it lists
+    all its properties as required and allows no others, the form a strict
+    route accepts (an array root is not; eng4 on 1016). A wrapper
+    with no schema in it is a `ValueError`, since there would be nothing to
+    ask for or to check.
+    """
+    if not isinstance(schema, dict):
+        raise ValueError("the schema is not a mapping")
+    if schema.get("type") != "json_schema":
+        return {
+            "type": "json_schema",
+            "json_schema": {
+                "name": "reply",
+                "strict": schema.get("type") == "object" and _strict_ready(schema),
+                "schema": schema,
+            },
+        }
+    block = schema.get("json_schema")
+    if not isinstance(block, dict) or not isinstance(block.get("schema"), dict):
+        raise ValueError("a json_schema response format with no schema in it")
+    return schema
+
+
+def _strict_ready(schema) -> bool:
+    if not isinstance(schema, dict):
+        return False
+    properties = schema.get("properties") or {}
+    if schema.get("type") == "object" and (
+        schema.get("additionalProperties") is not False
+        or set(schema.get("required") or []) != set(properties)
+    ):
+        return False
+    below = list(properties.values())
+    if "items" in schema:
+        below.append(schema["items"])
+    return all(_strict_ready(part) for part in below)

@@ -70,7 +70,7 @@ paragraph ids.
   requirement and is not emitted.
 
 The counts are pinned in `policyforge/ingest/hipaa_privacy.py` and checked
-by `tests/test_hipaa_privacy.py`.
+by the private test suite.
 
 ## No published mapping to 800-53
 
@@ -91,7 +91,7 @@ it is reached by `drift` through its own ids, with the section as the unit
 | Text     | eCFR renderer, Title 45 Part 164 Subpart E, point-in-time **2026-09-17**                     |
 | Guard    | eCFR versioner XML for the same date: each section's words must equal the renderer's         |
 | Pre-rule | eCFR renderer, Subpart E, point-in-time **2024-04-25**, quoted for the 14 revised units only |
-| Licence  | Public domain (a US federal regulation)                                                      |
+| License  | Public domain (a US federal regulation)                                                      |
 | Command  | `policyforge etl-hipaa-privacy` (writes this catalog and the Breach Notification Rule's)     |
 
 eCFR is an editorial compilation of the CFR, not its official legal

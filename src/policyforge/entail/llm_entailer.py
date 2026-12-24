@@ -2,7 +2,7 @@
 an enum.
 
 Structured output is what makes this tolerable rather than merely
-plausible. The judgement is three labels and a sentence of reasoning, and a
+plausible. The judgment is three labels and a sentence of reasoning, and a
 schema guarantees the label is one of the three — so the parsing failures
 that make LLM-as-judge flaky ("Entailed.", "I'd say entailed", a paragraph
 of hedging) cannot occur. `route()` uses the same mechanism for the same
@@ -125,6 +125,18 @@ def entailment_provider(block: dict, config: dict | None = None):
     return wrap(LiteLLMProvider(model=model, api_base=block.get("api_base")), wrapped)
 
 
+def verdict_shape(text: str) -> None:
+    """Refuse a reply `entails` can't read a label from (1013): one that isn't
+    a JSON object, or has no `label`. The reply is then kept, its ledger row
+    names this check, and `entails` raises `ReplyRefused` where it used to
+    raise the parse's `ValueError`, `KeyError` or `TypeError`, with the same
+    words for a reply that isn't JSON. A label outside the three is not refused
+    here: it was read before, as a verdict that does not support, and still is."""
+    parsed = json.loads(text)
+    if not isinstance(parsed, dict) or "label" not in parsed:
+        raise ValueError("the reply has no `label`")
+
+
 class LLMEntailer(Entailer):
     """Judges entailment with a schema-constrained model call."""
 
@@ -169,12 +181,13 @@ class LLMEntailer(Entailer):
             schema=SCHEMA,
             max_tokens=self.max_tokens,
             temperature=0.0,
+            reply_check=verdict_shape,
         )
         parsed = json.loads(response.text)
         return Verdict(label=parsed["label"], reason=parsed.get("reason", ""))
 
     def check(self) -> bool:
-        """A judgement whose right answer is not in doubt."""
+        """A judgment whose right answer is not in doubt."""
         verdict = self.entails(
             "IT Asset Management shall retain records for six years.",
             "Records are retained for six years.",

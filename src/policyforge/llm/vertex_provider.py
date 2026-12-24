@@ -14,6 +14,7 @@ provider only needs a GCP project ID, region, and model ID.
 from __future__ import annotations
 
 from ..config import ProviderSetupError
+from . import ceiling
 from .base import LLMProvider, LLMResponse
 
 
@@ -25,6 +26,13 @@ class VertexProvider(LLMProvider):
     configured through Application Default Credentials, never a literal
     key in config.yaml.
     """
+
+    #: Read by the ledger wrapper for the line a refused credential prints: there
+    #: is no `api_key_env` here to point at.
+    refused_credential_advice = (
+        "Check the Google Cloud credentials (Application Default Credentials), and that "
+        "the account has access to the model."
+    )
 
     def __init__(self, *, model: str, project_id: str, region: str = "us-central1", client=None):
         self.model = model
@@ -133,12 +141,10 @@ class VertexProvider(LLMProvider):
         """Same request shape as the direct API, so the same lever."""
         return True
 
-    def check(self) -> bool:
-        """Cheap round-trip to confirm credentials + model actually work."""
-        result = self.generate(
-            system="Reply with exactly one word.",
-            prompt="Reply with the word: ok",
-            max_tokens=8,
-            temperature=0,
-        )
-        return "ok" in result.text.lower()
+    def max_output_tokens(self) -> int | None:
+        """The model's published output ceiling, or None if none is published.
+
+        `effort` re-sends a cut answer to it (801). Not on `LLMProvider`, for the
+        reason `LiteLLMProvider` gives.
+        """
+        return ceiling.published_output_ceiling(self.model)

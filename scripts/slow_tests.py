@@ -4,7 +4,7 @@
 
 A test is slow when one serial run measured it at `THRESHOLD` seconds or
 more, and not within `MARGIN` of that line: one run's time is good to about
-20%, so a test near the line stays unmarked and the list errs towards
+20%, so a test near the line stays unmarked and the list errs toward
 running (80 on #292). The time is junit's: setup, call and teardown together. This script
 writes `tests/slow_tests.txt` from that run's junit XML, each test beside its
 measured time, and conftest marks exactly what the list names. Nothing is

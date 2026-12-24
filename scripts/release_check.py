@@ -7,7 +7,7 @@ were published — and for roughly three hours `brew install
 rdazzlebot/tap/policyforge`, the first command in this project's own README
 (the tap has since moved to `rdazzleman`),
 installed **1.3.0**. Every individual check passed. None of them looked at
-the artefact a user receives.
+the artifact a user receives.
 
 That release was the one adding the `etl-hipaa` guard, so anyone installing
 in that window got the build where running `etl-hipaa` on its own silently
@@ -68,12 +68,13 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import os
 import posixpath
 import re
 import shlex
 import sys
 import urllib.request
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -147,6 +148,51 @@ _RESOURCE_RE = re.compile(
 #: `name==1.2.3` at the start of a line, before any `\` continuation.
 _PIN_RE = re.compile(r"^([A-Za-z0-9._-]+)==([^\s\\;]+)", re.MULTILINE)
 
+#: The website's repository on Forgejo, and the branch the user pushes to
+#: publish it (the cut prints the push; no session runs it). The site is
+#: never read here: the record below is a string.
+SITE_REPOSITORY = "policyforge/zardoz-site"
+SITE_PUBLISH_BRANCH = "main"
+
+#: The site record: `<site commit>@<engine tip>`, each 40 lowercase hex. It
+#: says the site commit was checked against that engine tip; the check itself
+#: is product's content review, which this tooling records and does not do.
+_SITE_RECORD_RE = re.compile(r"([0-9a-f]{40})@([0-9a-f]{40})")
+
+
+def parse_site_record(value: str | None) -> tuple[str, str] | None:
+    """(site commit, engine tip) from a record, or None when it is not one.
+
+    Shape only: exactly two full 40-hex shas joined by `@`. A short sha, an
+    uppercase one, a stray space or a missing half is not a record, so a
+    mistyped value can never pass for a check that was never recorded."""
+    match = _SITE_RECORD_RE.fullmatch(value) if value else None
+    return (match.group(1), match.group(2)) if match else None
+
+
+def site_refusal(value: str | None, tip: str) -> str | None:
+    """Why the cut may not go on without a site check against `tip`, or None.
+
+    `tip` is the engine commit being released (the release PR's head). The
+    record must be given, be shaped, and name exactly that commit: a check
+    against another tip is a check of a different release."""
+    if not value:
+        return "no site record (--site <site commit>@<engine tip>): the site was not checked"
+    record = parse_site_record(value)
+    if record is None:
+        return (
+            f"the site record {value!r} is not <site commit>@<engine tip>, "
+            "each a full 40-hex sha in lowercase"
+        )
+    if not re.fullmatch(r"[0-9a-f]{40}", tip or ""):
+        return "the engine tip being released is not known, so the site record names nothing"
+    if record[1] != tip:
+        return (
+            f"the site record names engine tip {record[1][:12]}, "
+            f"but the tip being released is {tip[:12]}: re-check the site against this one"
+        )
+    return None
+
 
 def fetch_formula(url: str = FORMULA_URL) -> str:
     """The formula as published, not as it sits in a local clone."""
@@ -156,7 +202,7 @@ def fetch_formula(url: str = FORMULA_URL) -> str:
     # reachable from any user-facing command, and this script is a release
     # step run by hand rather than anything `policyforge` invokes.
     #
-    # Both suppressions sit on the offending line: semgrep honours
+    # Both suppressions sit on the offending line: semgrep honors
     # `nosemgrep` only on that line or the one directly above, so a comment
     # a few lines up reads as documentation and suppresses nothing.
     with urllib.request.urlopen(url, timeout=30) as response:  # nosec B310  # nosemgrep
@@ -330,6 +376,7 @@ def install_steps(version: str) -> tuple[tuple[str, str], ...]:
 #: archive for are the same set.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import publish_guard  # noqa: E402  (#237: its content layers, not a copy of them)
+import pypi_dists  # noqa: E402  (182: the filtered-file rules, read from the snapshot tooling)
 
 # LICENSED_MODULES is re-exported: release.py reads release_check.LICENSED_MODULES.
 from licensed_modules import LICENSED_MODULES, LICENSED_PATHS  # noqa: E402, F401  (#48: one list)
@@ -343,7 +390,7 @@ SOURCE_ROOT = REPO_ROOT
 def _path_key(name: str) -> str:
     """A member name or an entry as `licensed_in_archive` compares them: `\\`
     as `/` (#239); a `:<stream>` suffix off the last component, and trailing
-    dots and spaces off every component (#306); then normalised and
+    dots and spaces off every component (#306); then normalized and
     casefolded. A `.` or `..` segment is left for `normpath`, or `x/../` would
     become `x//`."""
     parts = name.replace("\\", "/").split("/")
@@ -370,12 +417,12 @@ def licensed_in_archive(names: list[str]) -> list[str]:
 
     **Case-insensitive** (80's ruling on PR 238, from ba's question): both
     sides are casefolded, because on the filesystems most users unpack onto
-    (Windows, and macOS by default) a differently capitalised path IS the
+    (Windows, and macOS by default) a differently capitalized path IS the
     same file, and this check is about publishing those bytes. (Not because
     Python imports it: 1d measured that the importer checks case on 3.14,
     win32.) A finding keeps the archive's own spelling.
 
-    **Normalised first** (1d on PR 238): a member is matched on
+    **Normalized first** (1d on PR 238): a member is matched on
     `posixpath.normpath` of its name, so `src//…`, `src/./…` and
     `src/x/../…` (which `tarfile` extracts to the plain path) are the entry
     too. That also makes `<entry>/` match, which errs toward failing, and is
@@ -398,7 +445,7 @@ def licensed_in_archive(names: list[str]) -> list[str]:
     the last loses a `:<stream>` suffix, before matching. **Not claimed:** 8.3
     short names (`STAND_~1.PY`) and any other Windows aliasing are the content
     layer's to find (#237), not this path rule's."""
-    # The entries go through the same normalisation as a member (1d on PR 238).
+    # The entries go through the same normalization as a member (1d on PR 238).
     licensed = tuple(_path_key(path) for path in LICENSED_PATHS)
 
     def matches(name: str) -> bool:
@@ -447,7 +494,57 @@ def content_findings(files: list[tuple[str, bytes]], tag: str) -> list:
     return publish_guard.check_files(files, publish_guard.reference(tag, SOURCE_ROOT))
 
 
-def _run(cmd: list[str], *, timeout: int):
+def dists_from_archive(
+    members: list[tuple[str, bytes | None]], version: str
+) -> tuple[bool, list[str]]:
+    """Build the sdist and wheel from the released archive's files and read their
+    member lists (182): none may hold a path the public snapshot removes, a
+    licensed parser's path, or anything under `tests/` or `licensed/`; the name and
+    the version are the project's and the tag's. The rules are
+    `pypi_dists.filtered_reason`'s, read from `publish_public.PUBLIC_DROPPED`
+    and `LICENSED_PATHS`, not restated here. `(False, [...])` when the
+    archive holds no project to build: a check that did not run is not a pass.
+
+    Offline: it builds with the running environment's setuptools, runs no
+    `twine` and asks PyPI nothing (`scripts/publish_public.py`'s `pypi-dists`
+    does the upload checks before the tag; this is the same file list read
+    from what a user's archive holds)."""
+    import tempfile
+
+    files = [(n, d) for n, d in members if d is not None and "/" in n.replace("\\", "/")]
+    if not any(n.replace("\\", "/").split("/", 1)[1] == "pyproject.toml" for n, _ in files):
+        return False, ["the archive holds no pyproject.toml at its root: nothing to build"]
+    with tempfile.TemporaryDirectory() as scratch:
+        tree = Path(scratch) / "tree"
+        placed: list[tuple[Path, bytes]] = []
+        root = os.path.realpath(tree)
+        # Every member is placed and checked before any is written: a member
+        # that leaves the root must not be written while the others are read.
+        for name, data in files:
+            rel = posixpath.normpath(name.replace("\\", "/").split("/", 1)[1])
+            anchored = any(
+                kind(rel).anchor or kind(rel).drive for kind in (PurePosixPath, PureWindowsPath)
+            )
+            target = tree / rel
+            if (
+                anchored
+                or rel.startswith("..")
+                or rel == "."
+                or os.path.commonpath([root, os.path.realpath(target)]) != root
+            ):
+                return False, [f"refusing an archive member that leaves its root: {name!r}"]
+            placed.append((target, data or b""))
+        for target, data in placed:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(data)
+        try:
+            built = pypi_dists.build_from_tree(tree, Path(scratch) / "dist")
+        except (RuntimeError, OSError) as exc:
+            return False, [f"the build failed: {exc}"]
+        return pypi_dists.inspect_dists(built, version)
+
+
+def _run(cmd: list[str], *, timeout: int, cwd: Path | None = None):
     """`subprocess.run`, decoding output as UTF-8 and never failing to decode.
 
     **Both docker calls go through here so the fix cannot land on one and not
@@ -470,12 +567,55 @@ def _run(cmd: list[str], *, timeout: int):
 
     return subprocess.run(
         cmd,
+        cwd=cwd,
         capture_output=True,
         text=True,
         encoding="utf-8",
         errors="replace",
         timeout=timeout,
     )
+
+
+def _git(args: list[str], *, root: Path | None = None):
+    """Run `git` in `root` (defaulting to `SOURCE_ROOT`) through `_run`."""
+    return _run(["git", *args], timeout=60, cwd=root if root is not None else SOURCE_ROOT)
+
+
+def lock_at_tag(tag: str, root: Path | None = None) -> str:
+    """`LOCK`'s text at `tag` in `SOURCE_ROOT`, never from the working tree (#483)."""
+    proc = _git(["show", f"{tag}:{LOCK}"], root=root)
+    if proc.returncode != 0:
+        detail = (proc.stderr or proc.stdout or "").strip() or f"exit {proc.returncode}"
+        raise RuntimeError(f"could not read {tag}:{LOCK}: {detail}")
+    return proc.stdout
+
+
+def fragments_at_tag(tag: str, root: Path | None = None) -> list[str]:
+    """`changelog.d/*.md` (excluding `README.md`) in `tag`'s tree (#483).
+
+    Reads `git ls-tree -r -z --name-only <tag> -- changelog.d/` through
+    `_git`, never the working tree, so a publish run from a train checkout
+    where post-tag fragments have already landed answers about the tag that
+    was cut. `-z`, because without it git quotes a name holding a non-ASCII
+    byte (`core.quotePath`), a control character, a double quote or a
+    backslash, and a quoted `"changelog.d/caf\303\251.md"` doesn't end in
+    `.md`: the fragment went uncounted and the check passed (1d and b5 on
+    PR 506).
+    """
+    verify = _git(["rev-parse", "--verify", f"{tag}^{{tree}}"], root=root)
+    if verify.returncode != 0:
+        detail = (verify.stderr or verify.stdout or "").strip() or f"exit {verify.returncode}"
+        raise RuntimeError(f"could not read {tag}'s tree: {detail}")
+    proc = _git(["ls-tree", "-r", "-z", "--name-only", tag, "--", "changelog.d/"], root=root)
+    if proc.returncode != 0:
+        detail = (proc.stderr or proc.stdout or "").strip() or f"exit {proc.returncode}"
+        raise RuntimeError(f"git ls-tree -r {tag} -- changelog.d/ failed: {detail}")
+    names: list[str] = []
+    for path in (proc.stdout or "").split("\0"):
+        name = posixpath.basename(path)
+        if name.endswith(".md") and name != "README.md":
+            names.append(name)
+    return sorted(names)
 
 
 def run_install_check(version: str, image: str = CONTAINER_IMAGE) -> tuple[bool, list[str]]:
@@ -547,7 +687,7 @@ def run_install_check(version: str, image: str = CONTAINER_IMAGE) -> tuple[bool,
         ["docker", "run", "--rm", image, "bash", "-lc", f"mkdir -p /tmp/pf && {script}"],
         timeout=3600,
     )
-    # `or ""` as a second line of defence behind `_run`: an absent stream is
+    # `or ""` as a second line of defense behind `_run`: an absent stream is
     # shown as absent, and the exit status below is reported either way.
     tail = ((proc.stdout or "") + (proc.stderr or "")).strip().splitlines()[-12:]
     lines.extend(tail)
@@ -620,6 +760,7 @@ def main(argv: list[str] | None = None) -> int:
     print("=" * 62)
     print(f"1. The published formula installs {expected_tag}")
     print("=" * 62)
+    print(f"  formula read from : {args.formula_url}")
     # Recorded rather than returned. An unreachable formula is a transient;
     # a leftover fragment is deterministic and needs no network. Returning
     # here let the transient mask it, so an operator fixed the network, re-ran,
@@ -684,6 +825,7 @@ def main(argv: list[str] | None = None) -> int:
         print("=" * 62)
         stated = sha256_in_formula(formula)
         source = source_url_in_formula(formula)
+        print(f"  archive read from : {source}")
         if not stated or not source:
             print(f"  could not read url/sha256 from the formula (url={source}, sha256={stated})")
             print("  -> CANNOT ANSWER")
@@ -715,6 +857,7 @@ def main(argv: list[str] | None = None) -> int:
     print("=" * 62)
     print("2. The formula's resources match the lock")
     print("=" * 62)
+    print(f"  lock read from    : {expected_tag}:{LOCK}")
     if formula is None:
         # Skipped with a stated reason rather than silently absent. A check
         # that did not run and does not say so is the gate defect #112 fixed.
@@ -722,58 +865,74 @@ def main(argv: list[str] | None = None) -> int:
         print("  SKIPPED — the formula could not be fetched (see 1 above)")
         print("  -> not answered")
     else:
-        resources = formula_resources(formula)
-        pins = lock_pins((REPO_ROOT / LOCK).read_text(encoding="utf-8"))
-        overlap = sorted(set(resources) & set(pins))
-        mismatched = [(n, resources[n], pins[n]) for n in overlap if resources[n] != pins[n]]
-        unlocked = sorted(set(resources) - set(pins))
-
-        print(f"  formula resources : {len(resources)}")
-        print(f"  lock pins         : {len(pins)}")
-        print(f"  overlapping       : {len(overlap)}")
-        print(f"  version mismatches: {len(mismatched)}")
-        print(f"  in formula, not in lock: {len(unlocked)}")
-        for name, got, want in mismatched:
-            print(f"    {name}: formula {got}, lock {want}")
-        for name in unlocked:
-            print(f"    {name}: pinned by the formula and in no lock")
-        if mismatched or unlocked:
+        try:
+            lock_text = lock_at_tag(expected_tag)
+        except RuntimeError as exc:
+            print(f"  {exc}")
+            print("  -> CANNOT ANSWER")
             failures.append(
-                f"{len(mismatched)} resource(s) disagree with {LOCK} and "
-                f"{len(unlocked)} are unlocked — the lock decides"
+                f"could not read {expected_tag}:{LOCK} ({exc}) — cannot compare the "
+                "formula's resources against the release tag's lock"
             )
-            print("  -> MISMATCH")
         else:
-            print("  -> match")
+            resources = formula_resources(formula)
+            pins = lock_pins(lock_text)
+            overlap = sorted(set(resources) & set(pins))
+            mismatched = [(n, resources[n], pins[n]) for n in overlap if resources[n] != pins[n]]
+            unlocked = sorted(set(resources) - set(pins))
+
+            print(f"  formula resources : {len(resources)}")
+            print(f"  lock pins         : {len(pins)}")
+            print(f"  overlapping       : {len(overlap)}")
+            print(f"  version mismatches: {len(mismatched)}")
+            print(f"  in formula, not in lock: {len(unlocked)}")
+            for name, got, want in mismatched:
+                print(f"    {name}: formula {got}, lock {want}")
+            for name in unlocked:
+                print(f"    {name}: pinned by the formula and in no lock")
+            if mismatched or unlocked:
+                failures.append(
+                    f"{len(mismatched)} resource(s) disagree with {expected_tag}:{LOCK} and "
+                    f"{len(unlocked)} are unlocked — the lock decides"
+                )
+                print("  -> MISMATCH")
+            else:
+                print("  -> match")
 
     # ---------------------------------------------------------------- 3
     print()
     print("=" * 62)
     print("3. No changelog fragment survived the release")
     print("=" * 62)
-    fragment_dir = REPO_ROOT / "changelog.d"
-    leftover = (
-        sorted(p.name for p in fragment_dir.glob("*.md") if p.name != "README.md")
-        if fragment_dir.is_dir()
-        else []
-    )
-    print(f"  changelog.d/ entries: {len(leftover)}")
-    for name in leftover:
-        print(f"    {name}")
-    if leftover:
+    print(f"  tree read from      : {expected_tag} (git ls-tree -r {expected_tag} -- changelog.d/)")
+    try:
+        leftover = fragments_at_tag(expected_tag)
+    except RuntimeError as exc:
+        print(f"  {exc}")
+        print("  -> CANNOT ANSWER")
         failures.append(
-            f"{len(leftover)} fragment(s) still in changelog.d/ — their entries "
-            f"missed {args.version} and nothing else will say so"
+            f"could not read changelog.d/ at {expected_tag} ({exc}) — cannot tell "
+            f"whether fragments survived {args.version}"
         )
-        print("  -> LEFTOVER")
     else:
-        print("  -> empty")
+        print(f"  changelog.d/ entries: {len(leftover)}")
+        for name in leftover:
+            print(f"    {name}")
+        if leftover:
+            failures.append(
+                f"{len(leftover)} fragment(s) still in changelog.d/ at {expected_tag} — "
+                f"their entries missed {args.version} and nothing else will say so"
+            )
+            print("  -> LEFTOVER")
+        else:
+            print("  -> empty")
 
     # ---------------------------------------------------------------- 4
     print()
     print("=" * 62)
     print("4. A user can actually install it")
     print("=" * 62)
+    print(f"  install target    : {OWNER}/tap/policyforge (expected {expected_tag})")
     ran, lines = run_install_check(args.version)
     for line in lines:
         print(f"    {line}")
@@ -805,6 +964,7 @@ def main(argv: list[str] | None = None) -> int:
     # From 1.7 the licensed-framework parsers are private (#32, #33). The
     # archive the formula names is exactly what `brew` fetches, so it is the
     # one to ask, not a tree on disk.
+    members: list[tuple[str, bytes | None]] | None = None
     source = source_url_in_formula(formula) if formula is not None else None
     if not source:
         print("  SKIPPED — no formula url to read (see 1 above)")
@@ -861,6 +1021,28 @@ def main(argv: list[str] | None = None) -> int:
                 else:
                     print("  -> none")
 
+    # ---------------------------------------------------------------- 6
+    print()
+    print("=" * 62)
+    print("6. The files built from the released archive carry no filtered path")
+    print("=" * 62)
+    if members is None:
+        print("  SKIPPED: no archive was read (see 5 above)")
+        print("  -> not answered")
+    else:
+        built_ok, built_lines = dists_from_archive(members, args.version.removeprefix("v"))
+        for line in built_lines:
+            print(f"  {line}")
+        if built_ok:
+            print("  -> clean")
+        else:
+            failures.append(
+                "the sdist or wheel built from the released archive carries a path the "
+                "public snapshot removes, a licensed parser, a tests/ or licensed/ path, or "
+                "the wrong name or version (182), or could not be built to find out"
+            )
+            print("  -> FILTERED PATH, OR NOT BUILT")
+
     # ----------------------------------------------------------------
     print()
     print("=" * 62)
@@ -873,7 +1055,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  FAILED: {line}")
         print("=" * 62)
         return 1
-    print(f"  All five hold for {expected_tag}.")
+    print(f"  All six hold for {expected_tag}.")
     print("=" * 62)
     return 0
 

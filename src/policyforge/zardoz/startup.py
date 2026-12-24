@@ -46,19 +46,34 @@ def load_registry(topics_path: Path) -> tuple[list, str]:
     `discover` need the registry without opening a shell, and loading it twice
     would be two chances to disagree about why it failed.
     """
-    from policyforge.topics.registry import TopicRegistryError, load_topics
+    from policyforge.topics.registry import TopicRegistryError
+    from policyforge.topics.registry import load_registry as load_topic_registry
 
     # A missing or broken registry is not fatal: the shell is still useful
     # without it, and starting up to say what's wrong beats a traceback.
+    # One topic with no owner doesn't cost the others theirs: its documents read as supporting.
     try:
-        return load_topics(topics_path), ""
+        return load_topic_registry(topics_path, require_owner=False).topics, ""
     except FileNotFoundError:
         return [], (
             f"  (no topic registry at {topics_path} — /topics will be empty. "
             "Copy config/topics.example.yaml to start one.)"
         )
     except TopicRegistryError as exc:
-        return [], f"  (topic registry at {topics_path} could not be read: {exc})"
+        return [], f"  ({exc.refusal})"
+
+
+def _session_config(config: dict, corpus) -> dict:
+    """`config` as a session on `corpus` reads it: its search paths against the project the
+    corpus was synced in, which beats the working directory because a client's own repository
+    can hold a `config/` of its own (product's ruling on 799). This is for the catalogs: what a
+    document is, the record says, whatever this process can see from here (799/11263)."""
+    from policyforge.frameworks.registry import anchored_config
+
+    root = corpus.project_dir if corpus is not None else None
+    if root is None or root == Path.cwd().resolve():
+        return config
+    return anchored_config(config, root)
 
 
 def open_session(
@@ -82,8 +97,9 @@ def open_session(
     `registry` takes an already-loaded `(topics, note)` from `load_registry`,
     for a caller that needed the topics before deciding to open a session.
     """
-    from .corpus import load_corpus
+    from .corpus import after_sync, load_corpus, no_corpus_remedy, session_tree
 
+    then = after_sync(surface)
     topics, registry_note = registry if registry is not None else load_registry(topics_path)
 
     # An unsynced corpus is a normal state to open the shell in, not an
@@ -91,11 +107,12 @@ def open_session(
     # explanation of what to do about it lives.
     corpus, corpus_note = None, ""
     try:
-        corpus = load_corpus(corpus_dir)
+        corpus = load_corpus(corpus_dir, surface=surface, config=config, write_back=True)
     except FileNotFoundError:
-        corpus_note = "  (no documents synced yet — run `policyforge zardoz sync`)"
+        corpus_note = f"  (no documents synced yet. {no_corpus_remedy(surface, corpus_dir)})"
     except ValueError as exc:
         corpus_note = f"  ({exc})"
+    config = _session_config(config, corpus)
 
     # An LLM is optional. Without one the shell still finds and shows the
     # passages a question is about — retrieval is entirely offline — so a
@@ -124,15 +141,6 @@ def open_session(
         except (KeyError, ValueError, RuntimeError) as exc:
             entail_note = f"entailment is on but its judge could not be built ({exc})"
 
-    # A tree the config NAMES stays the configured path whether or not it
-    # exists, so a typo says "No content tree at custm" rather than being read
-    # as unset and answered from `docs/`. Only the default is asked whether
-    # it is there.
-    from .corpus import content_tree
-
-    content_named = bool((config.get("zardoz") or {}).get("content_dir"))
-    configured_content = content_tree(config)
-
     notes = [note for note in (registry_note, corpus_note) if note]
     if provider_note:
         notes.append(f"  ({provider_note} — questions will return passages, not prose)")
@@ -141,14 +149,18 @@ def open_session(
     elif entailer is not None:
         notes.append("  (entailment checking on — one extra model call per cited sentence)")
     if corpus is not None and corpus.is_stale:
-        notes.append(f"  (this snapshot is {corpus.age_days:.0f} days old — re-sync, then /reload)")
-    if corpus is not None and not corpus.classes_recorded:
-        # #327: a snapshot synced before content classes were kept reads every
-        # document as the organization's own, so a licensed-stamped one could
-        # reach a model its class would refuse. Said until it is re-synced.
         notes.append(
-            "  (this snapshot predates content classes: a document stamped licensed is "
-            "read as the organization's own until you re-sync, then /reload)"
+            f"  (this snapshot is {corpus.age_days:.0f} days old — "
+            f"{corpus.resync(corpus_dir)}, {then})"
+        )
+    if corpus is not None and (tree := corpus.tree_note(corpus_dir=corpus_dir, surface=surface)):
+        notes.append(f"  ({tree})")
+    if corpus is not None and corpus.held_because:
+        # 799/11263, 11321: a snapshot from before a sync wrote each document's class, which
+        # nothing can speak for, reads as licensed. Said until it is re-synced.
+        notes.append(
+            f"  (this snapshot predates content classes and {corpus.held_because}, so they "
+            f"read as licensed until you {corpus.resync(corpus_dir)} from its project, {then})"
         )
 
     state = ShellState(
@@ -170,7 +182,7 @@ def open_session(
         config=config,
         parameters_path=Path("config/parameters.yaml"),
         history_dir=history_dir,
-        content_dir=configured_content if content_named or configured_content.exists() else None,
+        content_dir=session_tree(config, corpus),
         surface=surface,
         startup_notes=list(notes),
     )

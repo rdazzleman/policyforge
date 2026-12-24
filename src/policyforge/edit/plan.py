@@ -29,6 +29,8 @@ import json
 import re
 from dataclasses import dataclass, field
 
+from markdown_it import MarkdownIt
+
 from policyforge.edit.fencing import fence_contract, fenced_document, one_line
 from policyforge.llm.base import LLMProvider
 from policyforge.llm.prompts import Prompt, register
@@ -134,7 +136,7 @@ class EditPlan:
         else:
             lines.append("No edits proposed.")
         if self.risks:
-            lines += ["", "Needs your judgement:"] + [f"  - {r}" for r in self.risks]
+            lines += ["", "Needs your judgment:"] + [f"  - {r}" for r in self.risks]
         if self.out_of_scope:
             lines += ["", "Not attempted:"] + [f"  - {o}" for o in self.out_of_scope]
         return "\n".join(lines)
@@ -143,7 +145,7 @@ class EditPlan:
 _SYSTEM_PROMPT = register(
     Prompt(
         name="edit.plan",
-        version=2,
+        version=5,
         text="""You are planning edits to a published information \
 security governance document (a policy, standard, or procedure). You are \
 NOT writing the edits yet — only deciding what should change.
@@ -154,7 +156,7 @@ Return ONLY a JSON object, no prose and no code fence, of this shape:
   "steps": [
     {
       "kind": "add" | "modify" | "remove" | "rewrite",
-      "target": "exact section heading this applies to, or 'document' for a whole-document change",
+      "target": "one heading from the document's heading list, exactly as written there",
       "summary": "what specifically changes, in one sentence",
       "rationale": "which part of the instruction this satisfies"
     }
@@ -164,9 +166,16 @@ Return ONLY a JSON object, no prose and no code fence, of this shape:
 }
 
 Rules:
-- Ground every step in the document you are given. `target` must name a
-  heading that actually appears in it, or the literal string "document".
-  Never plan an edit to a section that isn't there — plan an "add" instead.
+- Ground every step in the document you are given. `target` names ONE
+  heading from the document's heading list, exactly as written there; each
+  step changes that one section only, and a change touching several
+  sections is one step per section. A section runs from its heading through
+  its subsections; where the plan also names one of those subsections, it
+  stops at its first subsection instead. A change made throughout names
+  each section it touches, and the title heading too when the text before
+  its first subsection is affected. Never target the whole document.
+  Never plan an edit to a section that isn't there — plan an "add" instead,
+  naming the existing section it goes under, or the new heading itself.
 - Only plan what the instruction asks for. Do not opportunistically improve,
   reformat, restructure or "tidy" anything you were not asked to change.
 - These documents carry inline source tags like `[NIST AC-2 | HIPAA
@@ -213,10 +222,45 @@ def _extract_json(text: str) -> dict:
         return json.loads(stripped[start : end + 1])
 
 
+#: The page's block structure (release and quality on PR 661): CommonMark,
+#: as markdown-it reads it, the parser `content.deontic` uses. The splice,
+#: the planner's heading list and `check_edit` all read headings and code
+#: from this one reading, so the check can't agree with a wrong splice.
+_MD = MarkdownIt("commonmark")
+
+
+def _blocks(lines: list[str]) -> tuple[list[int], list[bool]]:
+    """Each top-level ATX heading's line, and whether each line is part of a
+    code or HTML block."""
+    headings: list[int] = []
+    code = [False] * len(lines)
+    for token in _MD.parse("\n".join(lines)):
+        if token.type == "heading_open" and token.level == 0 and token.markup.startswith("#"):
+            headings.append(token.map[0])
+        elif token.type in ("fence", "code_block", "html_block") and token.map:
+            for line in range(*token.map):
+                code[line] = True
+    return headings, code
+
+
+def in_code(lines: list[str]) -> list[bool]:
+    """Whether each line is part of a code block (fenced, its fence lines
+    included, or indented) or an HTML block: a `---` there is no rule line."""
+    return _blocks(lines)[1]
+
+
+def heading_lines(lines: list[str]) -> list[int]:
+    """The index of each heading line: an ATX heading (`#` to `######`, then a
+    space, a tab or the line's end, indented at most three spaces) outside a
+    list, a quote, a code block or an HTML block, as CommonMark reads it. A
+    `#` comment in a fenced block is code, and `#1 priority` is prose.
+    Setext headings (a line over `===`) are not sections here."""
+    return _blocks(lines)[0]
+
+
 def _headings(document: str) -> set[str]:
-    return {
-        line.lstrip("#").strip() for line in document.splitlines() if line.lstrip().startswith("#")
-    }
+    lines = document.splitlines()
+    return {lines[i].lstrip("#").strip() for i in heading_lines(lines)}
 
 
 #: How each document tier should absorb a change, so one instruction applied
@@ -242,6 +286,73 @@ TIER_GUIDANCE = {
         "which lives in the Standard."
     ),
 }
+
+
+#: The reply limit of a plan and of a rewrite (`apply._ask`), which a review's estimate prices.
+EDIT_TOKENS = 8192
+
+
+def _plan_prompt(
+    instruction: str,
+    document: str,
+    *,
+    page_title: str,
+    tier: str,
+    sibling_titles: list[str] | None,
+    fence: str | None,
+) -> str:
+    context = ""
+    guidance = TIER_GUIDANCE.get(tier.lower().strip())
+    if guidance:
+        context += f"\n{guidance}\n"
+    if sibling_titles:
+        context += (
+            "\nThis document is one of a set covering the same topic; the others "
+            f"are: {', '.join(one_line(t) for t in sibling_titles)}. They are being "
+            "edited in the same "
+            "run, so do not duplicate here a change that belongs in one of them.\n"
+        )
+
+    fence, block = fenced_document(document, fence=fence)
+    # The targets a step may name (608): each heading line, in order. Page
+    # text, so fenced with the same token as the page.
+    lines = document.splitlines()
+    _, headings = fenced_document(
+        "\n".join(one_line(lines[i].strip()) for i in heading_lines(lines)),
+        fence=fence,
+    )
+    return (
+        f"{fence_contract(fence)}\n\n"
+        f"Page title: {one_line(page_title) or '(untitled)'}\n"
+        f"{context}\n"
+        f"Instruction:\n{instruction.strip()}\n\n"
+        f"Current document:\n\n{block}\n\n"
+        f"The document's heading list; each step's target is one of these, "
+        f"without its leading #:\n\n{headings}\n\n"
+        f"Return the JSON plan now. {fence_contract(fence)}"
+    )
+
+
+def plan_input_tokens(
+    instruction: str,
+    document: str,
+    *,
+    page_title: str = "",
+    tier: str = "",
+    sibling_titles: list[str] | None = None,
+) -> int:
+    """The estimated input tokens of the request `build_edit_plan` sends."""
+    from policyforge.llm import spend
+
+    prompt = _plan_prompt(
+        instruction,
+        document,
+        page_title=page_title,
+        tier=tier,
+        sibling_titles=sibling_titles,
+        fence=None,
+    )
+    return spend.input_tokens_of(_SYSTEM_PROMPT, prompt)
 
 
 def build_edit_plan(
@@ -272,26 +383,13 @@ def build_edit_plan(
     if not document.strip():
         raise ValueError("document is empty — nothing to edit.")
 
-    context = ""
-    guidance = TIER_GUIDANCE.get(tier.lower().strip())
-    if guidance:
-        context += f"\n{guidance}\n"
-    if sibling_titles:
-        context += (
-            "\nThis document is one of a set covering the same topic; the others "
-            f"are: {', '.join(one_line(t) for t in sibling_titles)}. They are being "
-            "edited in the same "
-            "run, so do not duplicate here a change that belongs in one of them.\n"
-        )
-
-    fence, block = fenced_document(document, fence=fence)
-    prompt = (
-        f"{fence_contract(fence)}\n\n"
-        f"Page title: {one_line(page_title) or '(untitled)'}\n"
-        f"{context}\n"
-        f"Instruction:\n{instruction.strip()}\n\n"
-        f"Current document:\n\n{block}\n\n"
-        f"Return the JSON plan now. {fence_contract(fence)}"
+    prompt = _plan_prompt(
+        instruction,
+        document,
+        page_title=page_title,
+        tier=tier,
+        sibling_titles=sibling_titles,
+        fence=fence,
     )
     from policyforge.llm import effort
 
@@ -302,7 +400,7 @@ def build_edit_plan(
         system=_SYSTEM_PROMPT,
         prompt=prompt,
         temperature=0.0,
-        max_tokens=2048,
+        max_tokens=EDIT_TOKENS,
     )
     data = _extract_json(response.text)
 

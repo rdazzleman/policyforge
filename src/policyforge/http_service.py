@@ -8,7 +8,7 @@ wrong credential (9b, on PR 412). So the code that MADE the request says what
 it was talking to, by tagging the exception on its way out, and the one line is
 built from that tag. An exception nobody tagged is described without a guess.
 
-Two sites tag today: the provider wrapper (`llm/ledger.py`, for the model
+Two sites tag today: the provider wrapper (`llm/ledger/recording.py`, for the model
 provider and the variable `llm.api_key_env` names) and the Confluence
 functions (`export/_confluence_auth.reports_as_confluence`, for Confluence and
 the token variable the call was given).
@@ -34,6 +34,9 @@ class Service:
     kind: str
     name: str
     credential: str = ""
+    #: What to check when the credential is refused, for a provider that has no
+    #: variable to name. Vertex finds its own in Google Cloud.
+    refused_advice: str = ""
 
 
 def tag(exc: BaseException, service: Service) -> None:

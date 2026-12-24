@@ -47,7 +47,7 @@ class Embedder(ABC):
 def cosine(a: list[float], b: list[float]) -> float:
     """Similarity of two vectors, 0.0 when either has no magnitude.
 
-    Not normalised away into a dot product: whether a given embedding model
+    Not normalized away into a dot product: whether a given embedding model
     returns unit vectors is a property of that model, and assuming it would
     make this silently wrong for the first one that does not.
     """

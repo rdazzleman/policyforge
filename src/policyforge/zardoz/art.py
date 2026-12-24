@@ -1,14 +1,14 @@
-"""The floating head, and every other line of Zardoz-flavoured chrome.
+"""The floating head, and every other line of Zardoz-flavored chrome.
 
 All of the persona lives in this one module, deliberately. Zardoz answers
 questions about what an organization's security documents actually require,
 and those answers have to read as plainly as the documents themselves — a
 requirement someone pastes into a ticket or shows an assessor cannot arrive
-wrapped in theatre. So the voice is confined to the *shell chrome*: the
+wrapped in theater. So the voice is confined to the *shell chrome*: the
 launch banner, the help header, the goodbye, and the "I don't know that
 word" line. Nothing here is ever mixed into a substantive answer.
 
-Keeping it in one file is what makes that hold. If flavour strings were
+Keeping it in one file is what makes that hold. If flavor strings were
 sprinkled through the shell and the answering code, the line between chrome
 and content would blur within a few commits; here the boundary is a module
 import, and turning the persona off is one flag rather than a scavenger hunt.
@@ -76,7 +76,7 @@ VOICE = {
     "command_failed": "That command failed. Zardoz remains; the session continues.",
 }
 
-#: The same keys with the theatre removed. A peer table rather than
+#: The same keys with the theater removed. A peer table rather than
 #: conditionals scattered through the shell, so that turning the persona off
 #: is a single lookup and cannot half-apply.
 PLAIN_VOICE = {

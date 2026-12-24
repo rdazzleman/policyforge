@@ -173,9 +173,9 @@ def main(argv: list[str] | None = None) -> int:
         print(
             "This environment is not CI's, so the gate would measure other libraries.\n"
             "Re-install from the lock when no run depends on this environment:\n"
-            "  pip install --require-hashes -r requirements/ci.txt"
-            " && pip install --require-hashes -r requirements/build.txt"
-            " && pip install --no-deps --no-build-isolation -e ."
+            "  python -m pip install --require-hashes -r requirements/ci.txt"
+            " && python -m pip install --require-hashes -r requirements/build.txt"
+            " && python -m pip install --no-deps --no-build-isolation -e ."
         )
         if report.unallowed:
             # An install can't remove a package, so name the command that does.

@@ -49,7 +49,7 @@ an explanation rather than writing a catalog of empty controls.
 Two controls (IA-5, SA-9(5)) read differently depending on FedRAMP's
 **Certification Class** — A through D, increasing assurance. That is the
 2026 successor to the Low/Moderate/High axis and it is not the same thing:
-a class is a category of assurance, not a FIPS 199 categorisation. It is
+a class is a category of assurance, not a FIPS 199 categorization. It is
 also not a selection — it varies what a control *says*, not whether it
 applies — so it is rendered into the guidance and parameter values under a
 heading naming the class, rather than into `baseline`.

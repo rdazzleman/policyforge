@@ -9,7 +9,6 @@ build or test it.
 
 `etl-soc2-tsc` is part of the licensed-framework plugin, which is distributed
 separately from the public PolicyForge (to ask for it, email [info@zardoz.io](mailto:info@zardoz.io?subject=PolicyForge%20licensed-framework%20plugin)). Without it, the command says so.
-`generate-parser` doesn't draft SOC 2 loaders.
 
 ## The AICPA's terms govern your copy
 
@@ -41,8 +40,8 @@ read. The AICPA's permissions address, as its site gives it:
 ## Which models it reaches
 
 The catalog is written as `licensed` content, in `local_content/` with a
-`framework.yaml` saying `licence: licensed`, and the file itself carries
-`"licence": "licensed"`, so it stays licensed if it's moved or copied
+`framework.yaml` saying `license: licensed`, and the file itself carries
+`"license": "licensed"`, so it stays licensed if it's moved or copied
 elsewhere. Under the default boundary,
 licensed content reaches only local models, and `synthesize` refuses a
 hosted provider for it. Your boundary configuration governs what happens

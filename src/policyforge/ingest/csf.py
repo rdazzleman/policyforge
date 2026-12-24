@@ -3,7 +3,7 @@
 **Two sources, both pinned by their bytes.**
 
 - The Core: `oscal_loader.CATALOG_URL_CSF_2_0`, the `usnistgov/oscal-content`
-  file at tag `v1.5.0`, the same tag the 800-53 catalog is pinned to.
+  file at tag `v1.6.0`, the same tag the 800-53 catalog is pinned to.
 - The mapping: OLIR 186, "Cybersecurity-Framework-v2.0-to-SP-800-53-Rev-5-2-0",
   a workbook NIST publishes separately (the OSCAL catalog carries no 800-53
   links). **NIST marks it `comprehensive: No`**, its file name says `draft`,
@@ -23,7 +23,7 @@
   catalog's `framework.yaml`, not into any `Control`, so no control-level
   count can include it (80's ruling: by construction, not by filter). A field
   on `Control` would have done the same and changed every shipped catalog's
-  serialised form, since each is `dataclasses.asdict` of the schema; a
+  serialized form, since each is `dataclasses.asdict` of the schema; a
   fourth file would need `init` to learn to ship it.
 - A target that resolves to nothing is refused BY NAME. The one NIST's file
   carries today, `DE.AE-06 -> RA-4` (RA-4 is withdrawn in rev 5), is listed
@@ -47,8 +47,9 @@ OLIR_186_URL = (
 #: Our SHA-256 of that file, measured by f8 and ba on 2026-09-26. NOT the
 #: hash OLIR publishes (FD71716B...), which matches no file NIST serves.
 OLIR_186_SHA256 = "5521fa73ace64d8a3014a7b1e971f0f20d32df5ff5e174632723bda09e7e908f"
-#: Our SHA-256 of the pinned OSCAL catalog (the file, not the parsed output).
-CATALOG_SHA256 = "4836943f21d393f2821df85ada4e6f3c0617243b4ddf44263fe68205400210b4"
+#: Our SHA-256 of the pinned OSCAL catalog (the file, not the parsed output):
+#: oscal-content `v1.6.0`, catalog version 1.2.1, 341,930 bytes (eng2, on 962).
+CATALOG_SHA256 = "0ac12904a4bcd877ec91be8e7ddc27278c88b0088c7db77d60ee24918e2563e2"
 
 #: The one target in OLIR 186 that names no control of rev 5: RA-4 was
 #: withdrawn. Refused and reported, never carried. A second one stops the run.
@@ -72,7 +73,7 @@ def require_sha256(raw: bytes, expected: str, what: str) -> None:
         )
 
 
-def normalise_control(target: str) -> str | None:
+def normalize_control(target: str) -> str | None:
     """`IR-04` -> `IR-4`, `CM-7(02)` -> `CM-7(2)`; None when not control-shaped."""
     match = _CONTROL.match(target.strip())
     if not match:
@@ -101,7 +102,7 @@ def parse_olir_186(raw: bytes, catalog_ids: set[str]):
         if _FAMILY.match(target):
             families.setdefault(focal, []).append(target)
             continue
-        control = normalise_control(target)
+        control = normalize_control(target)
         if control is None or control not in catalog_ids:
             refused.append((focal, control or target))
             continue

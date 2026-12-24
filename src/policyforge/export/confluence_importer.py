@@ -7,10 +7,8 @@ Two things this exists for:
 - Bootstrapping: bring a policy that already lives in Confluence (written
   by hand before this tool existed) into the pipeline so it can be tracked
   going forward — see history/version_store.py.
-- Drift detection: the `import-confluence` command (cli/content.py) records the
-  imported content into the *same* version stream as `generate` for that
-  tier/name, so you can diff "what this tool last generated" against
-  "what's actually live" in case someone hand-edited the published page.
+- Drift detection: `pull` brings a live page into the tree, and `wiki-drift`
+  says which pages changed on the wiki since they were last published.
 
 Conversion is not guaranteed lossless for Confluence-native macros beyond
 the `code` macro this project's own exporter emits (see
@@ -36,7 +34,19 @@ reads as an answer.
 from __future__ import annotations
 
 import re
+from collections.abc import Collection
 from dataclasses import dataclass, field
+from itertools import pairwise
+
+from policyforge.content.canned import (
+    BACK,
+    CLOSE,
+    FRONT,
+    anchor_name,
+    escape_div_lines,
+    open_line,
+    unclosed_canned_blocks,
+)
 
 from ._confluence_auth import API_CONTENT_PATH, confluence_auth, reports_as_confluence
 
@@ -286,6 +296,9 @@ def confluence_to_markdown(storage_html: str, *, user_names: dict[str, str] | No
 
     storage_html, blocks = _lift_source_blocks(storage_html, user_names)
     prepared = _restore_links(_restore_code_fences(storage_html), user_names)
+    # After the code fences: a code example that shows the anchor is escaped
+    # by then, and stays a code example.
+    prepared, stem, marks = _lift_canned(prepared)
     markdown = (
         markdownify(
             prepared,
@@ -295,6 +308,10 @@ def confluence_to_markdown(storage_html: str, *, user_names: dict[str, str] | No
         ).strip()
         + "\n"
     )
+    # A line of words reading `</div>` is `&lt;/div&gt;` on the page, and the
+    # converter has just unescaped it. Before the anchors, which alone write a
+    # marker line, or those words would end a block in the file.
+    markdown = _restore_canned(escape_div_lines(markdown), stem, marks)
     for placeholder, block in blocks.items():
         markdown = markdown.replace(placeholder, block)
     return markdown
@@ -367,6 +384,144 @@ def _lift_source_blocks(storage_html: str, user_names) -> tuple[str, dict[str, s
     return _EXPAND_RE.sub(lift, storage_html), blocks
 
 
+#: The `anchor` macro `confluence_exporter` writes for a canned block's open
+#: or close (537), by **the one rule** for which anchor is the exporter's own:
+#: a name `canned.anchor_name` gives a block `canned` writes. Any other anchor
+#: is a person's, and stays reported. A server may stamp the macro's attributes
+#: and wrap it in a paragraph; a paragraph holding anything else stays.
+_CANNED_ANCHOR_RE = re.compile(
+    r"(<p\b[^<>]*>\s*)?"
+    r'<ac:structured-macro\b[^<>]*\bac:name="anchor"[^<>]*>\s*'
+    r"<ac:parameter\b[^<>]*>"
+    rf"{anchor_name('(?P<name>' + '|'.join(FRONT + BACK) + ')')}(?P<end>-end)?"
+    r"</ac:parameter>\s*"
+    r"</ac:structured-macro>"
+    r"(?(1)\s*</p>)"
+)
+_CDATA_RE = re.compile(r"<!\[CDATA\[.*?\]\]>", re.DOTALL)
+#: A paragraph tag: `/` first closes one, `/` last closes itself, neither opens.
+_PARAGRAPH_TAG_RE = re.compile(r"<(/?)p\b[^<>]*?(/?)>")
+#: What a block's own content never holds past its one heading (`canned._blocks`).
+_STORAGE_HEADING_RE = re.compile(r"<h[1-6]\b")
+
+
+def without_canned_anchors(storage_html: str) -> str:
+    """`storage_html` with the anchors of the canned blocks taken out, and what
+    was between them left, as `unwrap_source_blocks` leaves a block's body: the
+    macro check reads a block like the rest of the page."""
+    return _CANNED_ANCHOR_RE.sub("", storage_html)
+
+
+def strip_canned_storage(storage_html: str, names: Collection[str]) -> str:
+    """`storage_html` without the canned blocks in `names`, anchors included,
+    for telling a page that differs only inside one the file holds
+    (`Publisher.same_outside_canned`).
+
+    A block goes only where the next anchor after its open is its own close,
+    and what is between them is what a block can hold, as `canned._blocks`
+    reads it: at most one heading, no `<div`. A section a person typed inside a
+    block would otherwise read as an edit in the block and be written over, so
+    such a pair stays, and the page reads as changed. An anchor spelled inside
+    a code macro is not one."""
+    kept: list[str] = []
+    at = 0
+    for first, second in _canned_storage_pairs(storage_html):
+        if first.group("name") not in names:
+            continue
+        kept.append(storage_html[at : first.start()])
+        at = second.end()
+    kept.append(storage_html[at:])
+    return "".join(kept)
+
+
+def canned_storage_blocks(storage_html: str) -> list[tuple[str, str]]:
+    """(name, the storage between its anchors) for each block of `storage_html`
+    that `strip_canned_storage` would take out."""
+    return [
+        (first.group("name"), storage_html[first.end() : second.start()])
+        for first, second in _canned_storage_pairs(storage_html)
+    ]
+
+
+def _canned_storage_pairs(storage_html: str) -> list[tuple[re.Match[str], re.Match[str]]]:
+    """Each open anchor and the close that ends it, by the rule in
+    `strip_canned_storage`."""
+    coded = [match.span() for match in _CDATA_RE.finditer(storage_html)]
+    anchors = [
+        match
+        for match in _CANNED_ANCHOR_RE.finditer(storage_html)
+        if not any(start <= match.start() < end for start, end in coded)
+    ]
+    pairs = []
+    for first, second in pairwise(anchors):
+        if first.group("end") or not second.group("end"):
+            continue
+        if first.group("name") != second.group("name"):
+            continue
+        between = _CDATA_RE.sub("", storage_html[first.end() : second.start()])
+        if len(_STORAGE_HEADING_RE.findall(between)) > 1 or "<div" in between:
+            continue
+        pairs.append((first, second))
+    return pairs
+
+
+def _lift_canned(prepared: str) -> tuple[str, str, list[tuple[str, bool]]]:
+    """(`prepared` with each canned anchor made a placeholder paragraph, the
+    placeholder's prefix, each anchor's name and whether it is a close)."""
+    marks: list[tuple[str, bool]] = []
+    stem = "PFCANNEDANCHOR"
+    while stem in prepared:
+        stem += "X"
+
+    def lift(match: re.Match[str]) -> str:
+        # In a person's paragraph it marks nothing, whatever line a `<br/>` left
+        # it on, so it goes here.
+        tags = _PARAGRAPH_TAG_RE.findall(prepared, 0, match.start())
+        if tags and tags[-1] == ("", ""):
+            return ""
+        marks.append((match.group("name"), bool(match.group("end"))))
+        return f"<p>{stem}{len(marks) - 1}Z</p>"
+
+    return _CANNED_ANCHOR_RE.sub(lift, prepared), stem, marks
+
+
+def _restore_canned(markdown: str, stem: str, marks: list[tuple[str, bool]]) -> str:
+    """The marker lines back where the placeholders landed. A placeholder
+    marks only alone on a line at column 0: an anchor moved into a list or a
+    table is no marker any more and goes, as one in a sentence already has
+    (`_lift_canned`), and so does an end
+    whose open is gone, so a lost anchor leaves that block unclosed, which
+    `check` names, or no block at all, never a stray `</div>`. So does the
+    close of a block that holds what a block can't, whose open reads as
+    unclosed (`canned._blocks`). A macro the converter unwraps, a panel say,
+    leaves its body at column 0, so an anchor in one still marks."""
+    if not marks:
+        return markdown
+    placeholder = re.compile(rf"{stem}(\d+)Z")
+    out: list[str] = []
+    #: Each open still waiting for its close, and each pair by open line.
+    waiting: tuple[str, int] | None = None
+    pairs: dict[int, int] = {}
+    for line in markdown.split("\n"):
+        whole = placeholder.fullmatch(line)
+        if whole is None:
+            left = placeholder.sub("", line)
+            out.append(left if left.strip() or not line.strip() else "")
+            continue
+        name, end = marks[int(whole.group(1))]
+        if not end:
+            waiting = (name, len(out))
+            out.append(open_line(name))
+        elif waiting and waiting[0] == name:
+            pairs[waiting[1]] = len(out)
+            waiting = None
+            out.append(CLOSE)
+    text = "\n".join(out)
+    unclosed = {line - 1 for line in unclosed_canned_blocks(text)}
+    drop = {pairs[line] for line in unclosed if line in pairs}
+    return "\n".join(line for index, line in enumerate(out) if index not in drop)
+
+
 class PageTooDeepError(ValueError):
     """A Confluence page nested too deeply to convert (#273).
 
@@ -391,21 +546,3 @@ def convert_page(storage_html: str, *, title: str, user_names: dict[str, str] | 
         return confluence_to_markdown(storage_html, user_names=user_names)
     except RecursionError:
         raise PageTooDeepError(f"page {title!r} nested too deeply to convert") from None
-
-
-@reports_as_confluence
-def import_from_confluence(
-    *,
-    space: str,
-    title: str,
-    host: str,
-    username_env: str = "CONFLUENCE_USERNAME",
-    token_env: str = "CONFLUENCE_API_TOKEN",
-) -> str:
-    """Fetch a page from Confluence and convert it to markdown — the
-    reverse of confluence_exporter.py's `export_to_confluence`. A page too
-    deep to convert raises `PageTooDeepError` (#273)."""
-    page = fetch_confluence_page(
-        space=space, title=title, host=host, username_env=username_env, token_env=token_env
-    )
-    return convert_page(page.storage_body, title=page.title)

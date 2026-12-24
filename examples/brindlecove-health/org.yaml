@@ -1,0 +1,71 @@
+# Brindlecove Health, Inc.: an example organization profile, the `org:` and
+# `system:` blocks of a PolicyForge config. Brindlecove Health is fictional; the
+# tools it names are real products. The documents generated from it are not
+# published.
+
+org:
+  name: "Brindlecove Health, Inc."
+  industry: "Virtual care and remote patient monitoring SaaS for health systems (HIPAA business associate), about 400 staff"
+
+  teams:
+    executive: Executive Leadership Team
+    grc: Security Governance & Compliance
+    security_engineering: Security Engineering
+    security_operations: Security Operations Center
+    identity_access: Identity Engineering
+    it_operations: Corporate IT
+    platform_engineering: Cloud Platform
+    application_engineering: Product Engineering
+    data_engineering: Data Platform
+    people_operations: People Team
+    legal: Legal
+    privacy: Privacy Office
+    facilities: Workplace Services
+    procurement: Procurement & Vendor Risk
+
+  vendors:
+    identity_provider: Okta
+    sso: Okta
+    mfa: Okta Verify
+    privileged_access: CyberArk Privilege Cloud
+    password_manager: 1Password
+    secrets_manager: HashiCorp Vault
+    endpoint_protection: CrowdStrike Falcon
+    mdm: Microsoft Intune and Jamf Pro
+    disk_encryption: BitLocker and FileVault
+    siem: Splunk Enterprise Security
+    monitoring: Datadog
+    on_call: PagerDuty
+    vulnerability_scanner: Rapid7 InsightVM
+    cspm: Wiz
+    patch_management: Microsoft Intune and Jamf Pro
+    code_scanning: Snyk
+    code_repository: GitHub
+    ci_cd: GitHub Actions
+    container_platform: Amazon EKS
+    cloud_provider: Amazon Web Services
+    firewall: Palo Alto Networks
+    backup: AWS Backup
+    key_management: AWS KMS
+    remote_access: Zscaler Private Access
+    email_security: Proofpoint
+    dlp: Microsoft Purview
+    ticketing: Jira Service Management
+    hris: Workday
+    asset_inventory: ServiceNow
+    grc_platform: Vanta
+    vendor_risk: Vanta
+    training: KnowBe4
+    documentation: Confluence
+    other: [Microsoft 365, Slack, Zoom]
+
+  exceptions:
+    approver: the CISO
+    process: |
+      Raise an exception request in Jira Service Management under the Security Exceptions
+      queue, naming the requirement, the compensating control and an end date. The CISO
+      decides within ten business days; an exception lasts at most twelve months and is
+      reviewed before it is renewed.
+
+system:
+  overall_categorization: moderate

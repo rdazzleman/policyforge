@@ -24,7 +24,7 @@ Three fields, written into the framework's own `framework.yaml`:
   where you meant to look, not what you got.
 
 Deliberately additive. The file is read and rewritten with these keys set
-and everything else preserved, because `framework.yaml` carries a licence
+and everything else preserved, because `framework.yaml` carries a license
 and a redistribution note that a person wrote and an ETL run must not
 quietly restate.
 """
@@ -32,26 +32,43 @@ quietly restate.
 from __future__ import annotations
 
 import hashlib
+import re
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
-from policyforge.textfile import write_text_lf
+from policyforge.textfile import replace_bytes, write_text_lf
 
 #: Keys this module owns. Anything else in the file belongs to whoever wrote
 #: it and is preserved untouched.
 PROVENANCE_KEYS = ("source_ref", "source_url", "content_sha256", "fetched_at")
+RESTAMP_KEY = "content_sha256"
+
+#: A top-level `content_sha256` line (unquoted or quoted key, plain or quoted
+#: single-line scalar, optional inline comment, LF or CRLF).
+_RESTAMP_LINE_RE = re.compile(
+    r"^(?P<prefix>(?:content_sha256|'content_sha256'|\"content_sha256\")[ \t]*:[ \t]+)"
+    r"(?P<quote>['\"]?)(?P<scalar>[^\s'\"#{}[\]|>]+)(?P=quote)"
+    r"(?P<suffix>[ \t]*(?:#[^\r\n]*)?(?:\r\n|\n|$))"
+)
+
+
+#: An indented line that starts with the key: a nested one, which restamp
+#: refuses to touch when there is no top-level one.
+_NESTED_KEY_RE = re.compile(
+    r"^[ \t]+(?:content_sha256|'content_sha256'|\"content_sha256\")[ \t]*:", re.M
+)
 
 
 def content_digest(content: bytes) -> str:
-    """The hash of a catalog with its line endings normalised to LF.
+    """The hash of a catalog with its line endings normalized to LF.
 
     The etl-* commands used to write with `write_text`, which on Windows
     emits CRLF, and git checks the same file out as LF on Linux. Hashing raw
     bytes made every stamp recorded on Windows a MISMATCH in CI — the same
     catalog, byte for byte apart from line endings. The writers now emit LF
     everywhere, but a checkout with `core.autocrlf=true` still hands this
-    function CRLF bytes, so the normalisation stays. JSON cannot carry a raw
+    function CRLF bytes, so the normalization stays. JSON cannot carry a raw
     CR inside a string, so it touches only whitespace between tokens.
     """
     return hashlib.sha256(content.replace(b"\r\n", b"\n")).hexdigest()
@@ -84,10 +101,7 @@ def record_source_provenance(
     data["source_ref"] = source_ref
     data["source_url"] = source_url
     data["content_sha256"] = digest
-    # `timezone.utc`, not `datetime.UTC`: the alias arrived in Python 3.11
-    # and the floor is 3.10, where importing it made every etl-* command
-    # fail before it could fetch anything.
-    data["fetched_at"] = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    data["fetched_at"] = datetime.now(UTC).strftime("%Y-%m-%d")
 
     write_text_lf(
         framework_yaml, yaml.safe_dump(data, sort_keys=False, allow_unicode=True, width=88)
@@ -96,7 +110,7 @@ def record_source_provenance(
 
 
 def restamp_content(framework_yaml: Path, *, content: bytes) -> str | None:
-    """Update the recorded hash after a later step rewrote the catalog.
+    """Update the recorded hash in place after a later step rewrote the catalog.
 
     Some catalogs are built by more than one command. The HIPAA pipeline is
     `etl-hipaa` — fetch the regulation from eCFR — then
@@ -106,29 +120,64 @@ def restamp_content(framework_yaml: Path, *, content: bytes) -> str | None:
     built catalog would report MISMATCH: the mechanism would cry wolf on the
     one pipeline that followed its own documented steps.
 
-    Only the hash moves. `source_ref` and `source_url` describe where the
-    *requirement text* came from, and an enrichment step does not change
-    that — the crosswalk adds mappings, it does not restate the regulation.
+    Only the `content_sha256` scalar moves, edited in place so comments, key
+    ordering, quoting, and line endings (LF or CRLF) stay byte for byte as
+    they were.
 
-    Returns None and writes nothing when there is no stamp to update. A
-    caller that enriches an unstamped catalog must not invent a provenance
-    record: nothing here knows which eCFR date that text came from, and
-    guessing would be worse than leaving it UNSTAMPED.
+    Returns None and writes nothing when there is no stamp to update: no
+    `content_sha256` at all, or an empty one. A caller that enriches an
+    unstamped catalog must not invent a provenance record: nothing here knows
+    which revision that text came from, and an unstamped catalog is a
+    legitimate state (`UNSTAMPED`, every catalog bundled before the stamps
+    existed). Raises `ValueError` naming `content_sha256`, and writes nothing,
+    when the key is there but this cannot edit it in place: nested under
+    another key, repeated, quoted oddly, or a block or flow scalar. It does
+    not fall back to a YAML dump, which would drop the file's comments.
     """
     if not framework_yaml.exists():
         return None
 
     import yaml
 
-    data = yaml.safe_load(framework_yaml.read_text(encoding="utf-8")) or {}
-    if not isinstance(data, dict) or not data.get("content_sha256"):
+    raw = framework_yaml.read_bytes()
+    text = raw.decode("utf-8")
+    data = yaml.safe_load(text)
+    expected = data.get(RESTAMP_KEY) if isinstance(data, dict) else None
+    if not expected:
+        if _NESTED_KEY_RE.search(text):
+            raise ValueError(
+                f"{framework_yaml}: cannot restamp `{RESTAMP_KEY}` in place because the only "
+                f"`{RESTAMP_KEY}` in the file is nested under another key, not top-level."
+            )
         return None
+    if not isinstance(expected, str):
+        raise ValueError(
+            f"{framework_yaml}: cannot restamp `{RESTAMP_KEY}` in place because the "
+            f"top-level `{RESTAMP_KEY}` is not a string scalar."
+        )
 
     digest = content_digest(content)
-    data["content_sha256"] = digest
-    write_text_lf(
-        framework_yaml, yaml.safe_dump(data, sort_keys=False, allow_unicode=True, width=88)
-    )
+    lines = text.splitlines(keepends=True)
+    matched_indices: list[int] = []
+    replaced_line = ""
+    for idx, line in enumerate(lines):
+        match = _RESTAMP_LINE_RE.match(line)
+        if match is not None:
+            matched_indices.append(idx)
+            if match.group("scalar") == expected:
+                quote = match.group("quote")
+                replaced_line = (
+                    f"{match.group('prefix')}{quote}{digest}{quote}{match.group('suffix')}"
+                )
+
+    if len(matched_indices) != 1 or not replaced_line:
+        raise ValueError(
+            f"{framework_yaml}: cannot restamp `{RESTAMP_KEY}` in place because `{RESTAMP_KEY}` "
+            "is not a single plain top-level scalar line."
+        )
+
+    lines[matched_indices[0]] = replaced_line
+    replace_bytes(framework_yaml, "".join(lines).encode("utf-8"))
     return digest
 
 

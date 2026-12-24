@@ -289,20 +289,30 @@ class GitHubWikiPublisher(Publisher):
         the mirror of the Confluence reflow case, and it is the reason the
         two adapters answer "unchanged" differently on purpose.
         """
-        from policyforge.textfile import normalise_newlines
+        return _comparable(self._rendered(doc)) == _comparable(live.body)
 
-        def comparable(text: str) -> str:
-            # Trailing newlines, and only those, are forgiven. `doc.body`
-            # arrives from the tree with its final newline stripped, every
-            # editor GitHub offers adds one back, and a file that ends
-            # without one is not what this adapter should write anyway — so
-            # a disagreement about the last byte is an artefact of this
-            # pipeline rather than an edit somebody made, and reporting it
-            # as MOVED would mean reporting every page forever. Everything
-            # inside the file is still compared byte for byte.
-            return normalise_newlines(text).rstrip("\n")
+    def same_outside_canned(self, doc, live: LivePage) -> bool:
+        """`same_content`, with the canned blocks `doc` holds out of both sides.
+        A wiki keeps the marker lines, so a block is found as it is in a file."""
+        from policyforge.content.canned import held_blocks, strip_canned_blocks
+        from policyforge.textfile import normalize_newlines
 
-        return comparable(self._rendered(doc)) == comparable(live.body)
+        held = held_blocks(doc.body)
+        return _comparable(strip_canned_blocks(self._rendered(doc), only=held)) == _comparable(
+            strip_canned_blocks(normalize_newlines(live.body), only=held)
+        )
+
+    def edited_blocks(self, doc, live: LivePage) -> list[str]:
+        """Line endings are forgiven, and nothing else."""
+        from policyforge.content.canned import block_texts, differing_blocks, held_blocks
+        from policyforge.textfile import normalize_newlines
+
+        held = held_blocks(doc.body)
+
+        def keyed(text: str) -> list[tuple[str, str]]:
+            return [(name, words) for name, words in block_texts(text) if name in held]
+
+        return differing_blocks(keyed(self._rendered(doc)), keyed(normalize_newlines(live.body)))
 
     def as_markdown(self, live: LivePage) -> str:
         """The page as it is, with wiki links turned back into tree paths."""
@@ -370,7 +380,7 @@ class GitHubWikiPublisher(Publisher):
     def refuse(self, doc) -> str:
         """Licensed content is never published to a public wiki.
 
-        The same ceiling `llm/boundary.py` applies to a third-party model,
+        The same ceiling `llm/boundary/` applies to a third-party model,
         applied to a third-party audience — and, like that one, it is not a
         flag's to lift: `--allow-public` says the operator accepts a public
         audience for the organization's own documents, and says nothing
@@ -459,6 +469,22 @@ class GitHubWikiPublisher(Publisher):
             return f"[{text}]({path})" if path else match.group(0)
 
         return _WIKI_LINK.sub(swap, body)
+
+
+def _comparable(text: str) -> str:
+    """A page's text as `same_content` compares it.
+
+    Trailing newlines, and only those, are forgiven. `doc.body` arrives from
+    the tree with its final newline stripped, every editor GitHub offers adds
+    one back, and a file that ends without one is not what this adapter should
+    write anyway — so a disagreement about the last byte is an artifact of this
+    pipeline rather than an edit somebody made, and reporting it as MOVED would
+    mean reporting every page forever. Everything inside the file is still
+    compared byte for byte.
+    """
+    from policyforge.textfile import normalize_newlines
+
+    return normalize_newlines(text).rstrip("\n")
 
 
 def _licensed(doc) -> bool:

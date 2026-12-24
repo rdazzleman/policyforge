@@ -18,7 +18,7 @@
       "SI-12"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -178,7 +178,7 @@
       "SC-37"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -363,7 +363,7 @@
       "SI-8"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -674,7 +674,7 @@
       "SC-31"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -713,7 +713,7 @@
       "SA-17"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -839,7 +839,7 @@
       "SC-38"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -895,7 +895,7 @@
       "IA-5"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -921,7 +921,7 @@
       "SI-4"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -983,7 +983,7 @@
       "PL-4"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -1007,7 +1007,7 @@
       "SC-23"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -1044,7 +1044,7 @@
       "PL-4"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -1098,7 +1098,7 @@
       "SC-23"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -1124,7 +1124,7 @@
       "PL-2"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -1254,7 +1254,7 @@
       "SI-18"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -1360,7 +1360,7 @@
       "SI-4"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -1433,7 +1433,7 @@
       "SI-4"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -1497,7 +1497,7 @@
       "SI-4"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -1575,7 +1575,7 @@
       "SC-7"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -1624,7 +1624,7 @@
       "SC-15"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -1651,7 +1651,7 @@
       "AU-13"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -1676,7 +1676,7 @@
       "PT-2"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -1720,7 +1720,7 @@
       "AC-3"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -1751,7 +1751,7 @@
       "SI-13"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -1777,7 +1777,7 @@
       "SI-12"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -1872,7 +1872,7 @@
       "SA-16"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -1954,7 +1954,7 @@
       "SR-11"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -1983,7 +1983,7 @@
       "SI-12"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -2005,7 +2005,7 @@
     "enhancements": [],
     "related_controls": [],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -2031,7 +2031,7 @@
       "SI-12"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -2088,7 +2088,7 @@
       "SI-11"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -2139,7 +2139,7 @@
       "SI-11"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -2181,7 +2181,7 @@
       "SI-4"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -2259,7 +2259,7 @@
       "SI-12"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -2385,7 +2385,7 @@
       "SI-7"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -2431,7 +2431,7 @@
       "SI-4"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -2458,7 +2458,7 @@
       "SC-45"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -2559,7 +2559,7 @@
       "SI-4"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -2628,7 +2628,7 @@
       "SC-23"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -2670,7 +2670,7 @@
       "SI-12"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -2749,7 +2749,7 @@
       "SI-10"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -2806,7 +2806,7 @@
       "SI-20"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -2858,7 +2858,7 @@
       "AU-12"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -2914,7 +2914,7 @@
       "PT-7"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -2940,7 +2940,7 @@
       "SI-12"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -3004,7 +3004,7 @@
       "SR-3"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -3058,7 +3058,7 @@
       "SI-12"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -3098,7 +3098,7 @@
       "SI-12"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -3148,7 +3148,7 @@
       "SI-12"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -3268,7 +3268,7 @@
       "SR-6"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -3324,7 +3324,7 @@
       "SR-6"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -3365,7 +3365,7 @@
       "SI-12"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -3392,7 +3392,7 @@
       "SI-12"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -3471,7 +3471,7 @@
       "SC-18"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -3590,7 +3590,7 @@
       "SR-11"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -3644,7 +3644,7 @@
       "SI-2"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -3714,7 +3714,7 @@
       "SI-10"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -3784,7 +3784,7 @@
       "SI-6"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -3906,7 +3906,7 @@
       "SI-4"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -4019,7 +4019,7 @@
       "SR-4"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -4061,7 +4061,7 @@
       "SI-12"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -4100,7 +4100,7 @@
       "SC-7"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -4153,7 +4153,7 @@
       "SI-7"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -4202,7 +4202,7 @@
       "SI-7"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -4234,7 +4234,7 @@
       "RA-8"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -4261,7 +4261,7 @@
       "SI-7"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -4287,7 +4287,7 @@
       "SI-12"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -4399,7 +4399,7 @@
       "SI-12"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -4450,7 +4450,7 @@
       "IR-9"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -4529,7 +4529,7 @@
       "SR-2"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -4590,7 +4590,7 @@
       "SI-13"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -4671,7 +4671,7 @@
       "SI-13"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -4745,7 +4745,7 @@
       "SC-7"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -4842,7 +4842,7 @@
       "SI-13"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -4902,7 +4902,7 @@
       "SI-13"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -4928,7 +4928,7 @@
       "CP-13"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -4956,7 +4956,7 @@
       "SI-17"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -4982,7 +4982,7 @@
       "SI-13"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -5009,7 +5009,7 @@
       "SI-12"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -5123,7 +5123,7 @@
       "SA-8"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -5186,7 +5186,7 @@
       "SI-4"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -5281,7 +5281,7 @@
       "SC-37"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -5453,7 +5453,7 @@
       "SC-13"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -5477,7 +5477,7 @@
       "AC-3"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -5505,7 +5505,7 @@
       "SC-13"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -5590,7 +5590,7 @@
       "SC-8"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -5618,7 +5618,7 @@
       "SC-8"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -5643,7 +5643,7 @@
       "IA-8"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -5672,7 +5672,7 @@
       "IA-8"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -5759,7 +5759,7 @@
       "IA-13"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -5816,7 +5816,7 @@
       "IA-12"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -5842,7 +5842,7 @@
       "SI-12"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -5901,7 +5901,7 @@
       "IR-9"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -5958,7 +5958,7 @@
       "PM-14"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -6138,7 +6138,7 @@
       "SI-7"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -6183,7 +6183,7 @@
       "SI-7"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -6240,7 +6240,7 @@
       "IR-9"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -6291,7 +6291,7 @@
       "SI-18"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -6335,7 +6335,7 @@
       "SR-8"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -6394,7 +6394,7 @@
       "RA-7"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -6420,7 +6420,7 @@
       "SI-12"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -6465,7 +6465,7 @@
       "SR-11"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -6545,7 +6545,7 @@
       "PE-16"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -6638,7 +6638,7 @@
       "SC-10"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -6719,7 +6719,7 @@
       "RA-3"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -6779,7 +6779,7 @@
       "SR-4"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -6805,7 +6805,7 @@
       "MA-5"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -6831,7 +6831,7 @@
       "SI-12"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -6868,7 +6868,7 @@
       "SI-12"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -6896,7 +6896,7 @@
       "SI-12"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -6943,7 +6943,7 @@
       "SI-12"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -6988,7 +6988,7 @@
       "SC-34"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -7069,7 +7069,7 @@
       "SR-11"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -7108,7 +7108,7 @@
       "SC-41"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -7167,7 +7167,7 @@
     ],
     "related_controls": [],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -7194,7 +7194,7 @@
       "SI-12"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -7259,7 +7259,7 @@
       "PS-6"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -7369,7 +7369,7 @@
       "SR-3"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -7402,7 +7402,7 @@
       "SC-8"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -7439,7 +7439,7 @@
       "PE-18"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -7507,7 +7507,7 @@
       "IR-8"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -7552,7 +7552,7 @@
       "PE-6"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -7595,7 +7595,7 @@
       "PE-4"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -7619,7 +7619,7 @@
       "PE-15"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -7664,7 +7664,7 @@
       "CP-7"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -7699,7 +7699,7 @@
       "CP-7"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -7751,7 +7751,7 @@
       "AT-3"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -7795,7 +7795,7 @@
       "CP-2"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -7830,7 +7830,7 @@
       "PE-10"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -7863,7 +7863,7 @@
       "SR-6"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -7889,7 +7889,7 @@
       "CP-7"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -7917,7 +7917,7 @@
       "RA-3"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -7953,7 +7953,7 @@
       "PE-20"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -7979,7 +7979,7 @@
       "PM-8"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -8004,7 +8004,7 @@
       "PE-19"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -8031,7 +8031,7 @@
       "MP-3"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -8060,7 +8060,7 @@
       "RA-3"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -8086,7 +8086,7 @@
       "SI-12"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -8146,7 +8146,7 @@
       "SR-4"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -8198,7 +8198,7 @@
       "SI-12"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -8224,7 +8224,7 @@
       "SI-12"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -8279,7 +8279,7 @@
       "SC-7"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -8304,7 +8304,7 @@
       "PM-9"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -8332,7 +8332,7 @@
       "SA-8"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -8360,7 +8360,7 @@
       "SA-8"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -8389,7 +8389,7 @@
       "SR-2"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -8411,7 +8411,7 @@
     "enhancements": [],
     "related_controls": [],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -8436,7 +8436,7 @@
       "SA-2"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -8464,7 +8464,7 @@
       "SI-12"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -8496,7 +8496,7 @@
     ],
     "related_controls": [],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -8521,7 +8521,7 @@
       "PM-9"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -8562,7 +8562,7 @@
       "SA-17"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -8594,7 +8594,7 @@
       "SI-12"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -8654,7 +8654,7 @@
       "SR-2"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -8680,7 +8680,7 @@
       "PL-2"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -8711,7 +8711,7 @@
       "SA-2"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -8756,7 +8756,7 @@
       "PM-14"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -8781,7 +8781,7 @@
       "AT-3"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -8811,7 +8811,7 @@
       "SI-4"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -8836,7 +8836,7 @@
       "SI-5"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -8871,7 +8871,7 @@
       "PM-12"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -8896,7 +8896,7 @@
       "PM-10"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -8922,7 +8922,7 @@
       "PM-19"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -8950,7 +8950,7 @@
       "PM-27"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -8989,7 +8989,7 @@
       "RA-8"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -9015,7 +9015,7 @@
       "PT-2"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -9040,7 +9040,7 @@
       "SI-18"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -9071,7 +9071,7 @@
       "SI-19"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -9099,7 +9099,7 @@
       "PT-8"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -9127,7 +9127,7 @@
       "SI-12"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -9154,7 +9154,7 @@
       "SI-18"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -9179,7 +9179,7 @@
       "PM-19"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -9206,7 +9206,7 @@
       "RA-7"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -9231,7 +9231,7 @@
       "PM-19"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -9276,7 +9276,7 @@
       "SR-11"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -9349,7 +9349,7 @@
       "SR-4"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -9376,7 +9376,7 @@
       "RA-9"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -9402,7 +9402,7 @@
       "SI-12"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -9435,7 +9435,7 @@
       "SI-12"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -9504,7 +9504,7 @@
       "SA-21"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -9552,7 +9552,7 @@
       "PS-7"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -9581,7 +9581,7 @@
       "PS-7"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -9633,7 +9633,7 @@
       "SI-12"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -9668,7 +9668,7 @@
       "SA-21"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -9695,7 +9695,7 @@
       "PT-1"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -9717,7 +9717,7 @@
     "enhancements": [],
     "related_controls": [],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -9739,7 +9739,7 @@
     "enhancements": [],
     "related_controls": [],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -9795,7 +9795,7 @@
       "SI-18"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -9852,7 +9852,7 @@
       "SI-18"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -9906,7 +9906,7 @@
       "PT-5"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -9957,7 +9957,7 @@
       "SI-18"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -10004,7 +10004,7 @@
       "PT-5"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -10050,7 +10050,7 @@
       "RA-3"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -10074,7 +10074,7 @@
       "PM-24"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -10100,7 +10100,7 @@
       "SI-12"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -10147,7 +10147,7 @@
       "SI-12"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -10233,7 +10233,7 @@
       "SI-12"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -10346,7 +10346,7 @@
       "SR-11"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -10368,7 +10368,7 @@
     "enhancements": [],
     "related_controls": [],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -10398,7 +10398,7 @@
       "SR-2"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -10431,7 +10431,7 @@
       "RA-7"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -10465,7 +10465,7 @@
       "SR-5"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -10495,7 +10495,7 @@
       "SI-4"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -10522,7 +10522,7 @@
       "SI-12"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -10551,7 +10551,7 @@
       "SR-5"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -10616,7 +10616,7 @@
       "SR-9"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -10752,7 +10752,7 @@
       "SR-5"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -10794,7 +10794,7 @@
       "SR-3"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -11133,7 +11133,7 @@
       "SR-5"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -11241,7 +11241,7 @@
       "SR-5"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -11342,7 +11342,7 @@
       "SR-6"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -11460,7 +11460,7 @@
       "SR-7"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -11574,7 +11574,7 @@
         "enhancement_id": "SA-15(13)",
         "title": "Logging Syntax",
         "baseline": "",
-        "description": "Require the developer of the system or system component to minimize the use of personally identifiable information in development and test environments.",
+        "description": "Require the developer of the system, system component, or system service to use [Assignment: organization-defined secure logging format(s)] to log [Assignment: organization-defined events types to log] at [Assignment: organization-defined level of detail to log].",
         "parameter_values": {},
         "additional_requirements": "",
         "source_crosswalk": {}
@@ -11594,7 +11594,7 @@
       "SR-9"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -11622,7 +11622,7 @@
       "SA-5"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -11734,7 +11734,7 @@
       "SC-7"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -11760,7 +11760,7 @@
       "SA-8"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -11789,7 +11789,7 @@
       "SR-6"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -11814,7 +11814,7 @@
       "SA-3"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -11839,7 +11839,7 @@
       "SA-8"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -11927,7 +11927,7 @@
       "SR-11"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -11954,7 +11954,7 @@
       "SI-12"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -12004,7 +12004,7 @@
       "SC-39"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -12088,7 +12088,7 @@
       "SI-16"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -12124,7 +12124,7 @@
       "SA-8"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -12180,7 +12180,7 @@
       "SC-40"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -12204,7 +12204,7 @@
       "SC-5"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -12487,7 +12487,7 @@
       "SC-43"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -12571,7 +12571,7 @@
       "SC-28"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -12596,7 +12596,7 @@
       "SC-23"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -12633,7 +12633,7 @@
       "SC-23"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -12712,7 +12712,7 @@
       "SI-7"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -12764,7 +12764,7 @@
       "SI-7"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -12817,7 +12817,7 @@
       "SC-42"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -12871,7 +12871,7 @@
       "AC-16"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -12897,7 +12897,7 @@
       "SC-12"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -12971,7 +12971,7 @@
       "SI-3"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -13010,7 +13010,7 @@
       "SC-22"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -13035,7 +13035,7 @@
       "SC-22"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -13062,7 +13062,7 @@
       "SC-24"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -13117,7 +13117,7 @@
       "SC-11"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -13148,7 +13148,7 @@
       "SI-13"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -13173,7 +13173,7 @@
       "SC-44"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -13203,7 +13203,7 @@
       "SI-4"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -13227,7 +13227,7 @@
       "SC-29"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -13297,7 +13297,7 @@
       "SI-16"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -13335,7 +13335,7 @@
       "SR-3"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -13401,7 +13401,7 @@
       "SI-14"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -13456,7 +13456,7 @@
       "SI-11"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -13496,7 +13496,7 @@
       "SC-36"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -13541,7 +13541,7 @@
       "SI-14"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -13569,7 +13569,7 @@
       "SI-4"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -13615,7 +13615,7 @@
       "SC-32"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -13660,7 +13660,7 @@
       "SI-7"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -13694,7 +13694,7 @@
       "SR-7"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -13744,7 +13744,7 @@
       "SI-16"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -13806,7 +13806,7 @@
       "SC-5"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -13831,7 +13831,7 @@
       "MP-7"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -13892,7 +13892,7 @@
       "SC-15"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -13920,7 +13920,7 @@
       "SC-18"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -13952,7 +13952,7 @@
       "SI-7"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -13998,7 +13998,7 @@
       "IA-8"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -14023,7 +14023,7 @@
       "SC-7"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -14048,7 +14048,7 @@
       "CP-8"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -14084,7 +14084,7 @@
       "SI-4"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -14110,7 +14110,7 @@
       "SC-50"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -14139,7 +14139,7 @@
       "SC-49"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -14161,7 +14161,7 @@
     "enhancements": [],
     "related_controls": [],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -14188,7 +14188,7 @@
       "SI-12"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -14281,7 +14281,7 @@
       "SI-11"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -14360,7 +14360,7 @@
       "SI-15"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -14630,7 +14630,7 @@
       "SR-10"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -14666,7 +14666,7 @@
       "SI-2"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -14712,7 +14712,7 @@
       "SI-7"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -14876,7 +14876,7 @@
       "SR-11"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -14924,7 +14924,7 @@
       "SI-4"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -15001,7 +15001,7 @@
     ],
     "related_controls": [],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -15029,7 +15029,7 @@
       "SI-15"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -15111,7 +15111,7 @@
       "SR-2"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -15178,7 +15178,7 @@
       "SC-6"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -15232,7 +15232,7 @@
       "SI-21"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -15258,7 +15258,7 @@
       "SI-11"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -15284,7 +15284,7 @@
       "SI-7"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -15311,7 +15311,7 @@
       "SI-13"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -15384,7 +15384,7 @@
       "SI-4"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -15486,7 +15486,7 @@
       "SI-12"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -15510,7 +15510,7 @@
       "AU-13"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -15534,7 +15534,7 @@
       "SI-14"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -15556,7 +15556,7 @@
     "enhancements": [],
     "related_controls": [],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -15578,7 +15578,7 @@
     "enhancements": [],
     "related_controls": [],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -15605,7 +15605,7 @@
       "SI-12"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -15651,7 +15651,7 @@
       "SI-4"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -15725,7 +15725,7 @@
       "SR-11"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -15792,7 +15792,7 @@
       "SI-4"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -15847,7 +15847,7 @@
       "SR-11"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -15882,7 +15882,7 @@
       "SR-5"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -15906,7 +15906,7 @@
       "SC-38"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -15932,7 +15932,7 @@
       "IR-8"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -15975,7 +15975,7 @@
       "SR-11"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -16007,7 +16007,7 @@
       "SR-11"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -16063,7 +16063,7 @@
       "SR-10"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",
@@ -16087,7 +16087,7 @@
       "MP-6"
     ],
     "source_crosswalk": {},
-    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.5.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "source_path": "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
     "parameter_values": {},
     "additional_requirements": "",
     "objective_id": "",

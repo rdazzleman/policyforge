@@ -6,10 +6,10 @@ WHY. The first time the publish guard (#35) ever ran on a real P was going
 to be the release itself. ba built P by hand on #50's head and found the
 guard refusing it on one docstring line in `release.py` (#49): a defect that
 existed for a day, invisible, because nothing built P until the cut would.
-This builds P the way `release.py`'s `build_public` does, and guards it, on
-every gate run, so the cut is never the first rehearsal.
+This builds a P from the cut minus L (below) and guards it, on every gate
+run, so the cut is never the first rehearsal.
 
-WHAT IT DOES, step for step with `build_public`, minus the network:
+WHAT IT DOES, minus the network:
 - L, the paths P drops, comes from `release.licensed_set` itself, so this and
   the release cannot disagree about what leaves. A public file that still
   references a licensed module is REFUSED there, and here: P can't be built.
@@ -18,6 +18,13 @@ WHAT IT DOES, step for step with `build_public`, minus the network:
   published P. `--base` overrides it.
 - P is the cut's tree minus L, committed on G, and `publish_guard.guard`
   checks P over G with the cut as the source history.
+- P keeps the suite (`suite=True`) on purpose (806): this rehearses the
+  LICENSING layers over every file the cut carries, tests included, as it
+  always has. That is where it parts from `publish_public.build_public`
+  (838), the one real builder (847): it also leaves out `PUBLIC_DROPPED` (the
+  suite, the workflows and the rest of that list) and runs the guard with
+  the default, which refuses a P that still has the suite (layer L5). Here P
+  keeps what that list names, so it is not the tree that is published.
 
 WHICH TREE. CI rehearses the commit it checked out (`--cut HEAD`, the
 default). `check.py` passes `--worktree`: it runs BEFORE a commit, so HEAD
@@ -172,7 +179,7 @@ def rehearse(cut: str, base: str, root: Path, out=print, worktree: bool = False)
         if removed:
             # Index only. `rm --cached` compares with the WORKTREE's HEAD and
             # refused a cut other than the checkout (1d's control arm at
-            # 6b61bc9); build_public avoids that with a worktree AT the cut.
+            # 6b61bc9), so this index never compares with a worktree.
             _git("update-index", "--force-remove", "--", *removed, root=root, env=index)
         tree = _git("write-tree", root=root, env=index)
         public = _git(
@@ -184,7 +191,7 @@ def rehearse(cut: str, base: str, root: Path, out=print, worktree: bool = False)
             out(f"P STILL CARRIES L: {', '.join(still)}")
             return 1
         try:
-            findings = publish_guard.guard(public, base, source, root)
+            findings = publish_guard.guard(public, base, source, root, suite=True)
         except publish_guard.NothingToCheck as exc:
             out(f"publish_guard: NOTHING TO CHECK: {exc}")
             return 2

@@ -26,6 +26,9 @@ needed a model would have the failure mode it exists to detect.
 from __future__ import annotations
 
 import re
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 
 from markdown_it import MarkdownIt
@@ -213,8 +216,17 @@ class Statement:
         correct rendering and must not be reported as a weakened requirement
         (#300). Without this, the correct form warned and the wrong form,
         "must ...", passed.
+
+        **And except a sentence in the imperative mood** (604, product's
+        ruling): "Obtain authorization from the system owner before granting
+        access." is addressed to the reader and obliges, so it is not a
+        requirement stated as fact (`imperative`). `classify` still reads it
+        as none (#363), so it is never counted as binding; it is only not
+        reported here.
         """
         if self.cites_only_the_playbook:
+            return False
+        if self.cited and self.modality == NONE and imperative(self.text):
             return False
         return self.cited and not self.binds
 
@@ -304,6 +316,15 @@ def cites_playbook(tag: str) -> bool:
     and the gate that checks the framing can't disagree about which tag is one.
     """
     return any(_is_playbook(part) for part in _parts(tag))
+
+
+def playbook_references(tag: str) -> list[str]:
+    """`tag`'s Playbook references, each written out in full, split as the
+    gate and `check` split them: `[NIST AI RMF Playbook Govern 1.1 Action 1,
+    Govern 1.2 Action 1]` is two (890). The repair reads a line's
+    subcategories through this, so it can't see fewer than `check` counts
+    (ba on PR 893)."""
+    return [part for part in _parts(tag) if _is_playbook(part)]
 
 
 #: A sentence framed as NIST's: its subject is NIST or the Playbook. Matched
@@ -398,7 +419,7 @@ def _opener_end(plain: str) -> int:
 #: "preserved"), occurring verbatim in the text of a Playbook action the
 #: SAME sentence cites, looked up in the shipped catalog. A binding word
 #: outside every such run still binds. A paraphrase does not qualify, so a
-#: model gets no licence to write its own "must".
+#: model gets no license to write its own "must".
 #:
 #: **The second bound, stated (80's ruling (b) on #325):** a run's FIRST word
 #: is never exempted, so a binding word is excused only when at least one
@@ -909,6 +930,310 @@ def classify(sentence: str) -> str:
     return found
 
 
+#: The verbs a requirement opens on in the imperative, in their base form
+#: (604). **A closed list, not a grammar.** 110 of these open a cited
+#: imperative in the example corpora's 156 Standards, the deontic fixture's
+#: 83 or product's run; the rest are actions of the same kind, so that
+#: "Revoke ..." is read like "Remove ...". A verb not listed is not read as
+#: one, so its sentence is still reported: the safe direction. Advice verbs
+#: ("consider", "refer", "see") are left out on purpose: "Consider
+#: dependencies ..." advises.
+_IMPERATIVE_VERBS = frozenset(
+    {
+        "accept", "acknowledge", "act", "activate", "add", "address", "adhere", "adjust",
+        "administer", "adopt", "align", "allocate", "allow", "alert", "analyze", "analyse",
+        "annotate", "apply", "appoint", "approve", "archive", "assess", "assign", "audit",
+        "authenticate", "authorize", "authorise", "automate", "back", "bind", "block", "brief",
+        "build", "calibrate", "capture", "categorize", "categorise", "certify", "change", "check",
+        "classify", "clear", "close", "collect", "communicate", "compare", "complete", "comply",
+        "conduct", "configure", "confirm", "connect", "conserve", "contact", "contain", "continue",
+        "control", "coordinate", "correct", "correlate", "create", "deactivate", "decide",
+        "decommission", "decompose", "define", "delete", "deliver", "deny", "deploy", "designate",
+        "destroy", "detect", "determine", "develop", "disable", "disclose", "disconnect", "display",
+        "dispose", "disseminate", "distribute", "document", "educate", "eliminate", "emphasize",
+        "emphasise", "employ", "enable", "encrypt", "enforce", "engage", "enroll", "enrol",
+        "ensure", "enter", "equip", "eradicate", "escalate", "establish", "evaluate", "examine",
+        "execute", "exercise", "expire", "export", "facilitate", "fail", "file", "filter", "follow",
+        "formalize", "generate", "give", "govern", "grant", "guard", "handle", "harden", "hold",
+        "identify", "identity-proof", "implement", "include", "incorporate", "inform", "initiate",
+        "inspect", "install", "instruct", "integrate", "invalidate", "investigate", "isolate",
+        "issue", "keep", "label", "leverage", "limit", "link", "lock", "log", "maintain", "make",
+        "manage", "map", "mark", "measure", "minimize", "minimise", "mitigate", "modify", "monitor",
+        "notify", "obtain", "operate", "obscure", "parse", "partition", "patch", "perform",
+        "permit", "place", "plan", "position", "prepare", "present", "preserve", "prevent",
+        "prioritize", "prioritise", "process", "produce", "prohibit", "proof", "protect", "provide",
+        "provision", "publish", "purge", "quarantine", "reassess", "receive", "recertify",
+        "reconcile", "record", "recover", "reduce", "regenerate", "reject", "release", "remediate",
+        "remove", "renew", "repair", "replace", "report", "request", "require", "resolve",
+        "respond", "restore", "restrict", "retain", "retire", "revalidate", "review", "revise",
+        "revoke", "rotate", "route", "run", "safeguard", "sanitize", "sanitise", "scan", "schedule",
+        "screen", "secure", "segment", "segregate", "select", "separate", "set", "share", "sign",
+        "specify", "state", "store", "submit", "supervise", "supply", "suspend", "synchronize",
+        "take", "terminate", "test", "track", "train", "transfer", "transmit", "treat", "update",
+        "upgrade", "uphold", "use", "validate", "verify", "withdraw", "write",
+    }
+)  # fmt: skip
+
+#: Of those, the ones whose base form also opens a noun phrase or is an
+#: adjective in this domain: "Review records are kept ...", "Secure defaults
+#: are set ...", "Train schedules vary ...", "Restore points are created
+#: ...", "Deny rules are evaluated ...", "Execute permissions are ...". After
+#: one of these the sentence is read on for a finite verb, and for a word in
+#: -s with a verb after it.
+_NOUNLIKE_VERBS = frozenset(
+    {
+        "act", "address", "alert", "allow", "archive", "audit", "back", "bind", "block", "brief",
+        "build", "capture", "change", "check", "clear", "close", "complete", "conduct", "contact",
+        "control", "correct", "decommission", "delete", "deny", "deploy", "disconnect", "display",
+        "document", "execute", "exercise", "export", "file", "filter", "grant", "guard", "handle",
+        "hold", "install", "issue", "label", "leverage", "limit", "link", "lock", "log", "make",
+        "map", "mark", "measure", "monitor", "obscure", "partition", "patch", "permit", "place",
+        "plan", "position", "present", "process", "produce", "proof", "provision", "purge",
+        "quarantine", "record", "release", "repair", "report", "request", "restore", "review",
+        "route", "run", "safeguard", "scan", "schedule", "screen", "secure", "segment", "select",
+        "separate", "set", "share", "sign", "state", "store", "supply", "test", "track", "train",
+        "transfer", "update", "upgrade", "use", "write",
+    }
+)  # fmt: skip
+_VERB_ONLY = _IMPERATIVE_VERBS - _NOUNLIKE_VERBS
+
+#: The verbs that take "of" as their particle: "Dispose of media ...". After
+#: any other, "of" means the first word was a noun: "Review of access ...".
+_OF_VERBS = frozenset({"dispose"})
+
+#: Main verbs of a statement of fact that never open a requirement here:
+#: "Contractors participate in ...", "Examples include ...".
+_FACT_VERBS = frozenset(
+    {
+        "occur", "remain", "become", "exist", "consist", "involve", "describe", "participate",
+        "mean", "belong", "depend", "relate", "appear", "seem", "happen",
+    }
+)  # fmt: skip
+
+#: Words that open one fronted clause before the verb: "Before granting
+#: access, obtain ...", "Within 24 hours, notify ...".
+_FRONTED = frozenset(
+    {
+        "if", "when", "whenever", "where", "before", "after", "upon", "once", "unless", "until",
+        "while", "during", "for", "within", "at", "on", "in", "prior", "following", "as",
+        "throughout",
+    }
+)  # fmt: skip
+#: Words that end the clause read for a finite verb: what follows them is a
+#: clause of its own ("Ensure that logs are kept").
+_BOUNDARY = frozenset(
+    {
+        "to", "that", "which", "who", "whom", "whose", "when", "where", "whenever", "whether",
+        "how", "if", "so", "because", "before", "after", "unless", "until", "while", "once",
+    }
+)  # fmt: skip
+_FINITE = frozenset(
+    {
+        "is", "are", "was", "were", "has", "have", "had", "does", "did", "will", "would", "can",
+        "could", "should", "may", "might", "must", "shall",
+    }
+)  # fmt: skip
+#: The closed classes of English, which can't be a verb: determiners,
+#: pronouns, prepositions, conjunctions and the adverbs not in -ly. After a
+#: word in -s, one of these (or a word in -ing, an -ly adverb, punctuation,
+#: the end) means that word ended its noun phrase: "Review logs for ...".
+_NOT_A_VERB = frozenset(
+    {
+        "a", "an", "the", "this", "these", "those", "each", "every", "all", "any", "both",
+        "either", "neither", "no", "some", "such", "their", "its", "our", "your", "his", "her",
+        "my", "other", "another", "same", "more", "most", "less", "least", "few", "many", "much",
+        "several", "they", "them", "it", "we", "you", "he", "she", "us", "which", "who", "whom",
+        "whose", "what", "about", "above", "according", "across", "after", "against", "along",
+        "among", "around", "as", "at", "before", "below", "beneath", "beside", "between",
+        "beyond", "by", "despite", "down", "during", "except", "for", "from", "in", "inside",
+        "into", "like", "near", "of", "off", "on", "onto", "out", "outside", "over", "per",
+        "since", "through", "throughout", "to", "toward", "towards", "under", "until", "up",
+        "upon", "via", "with", "within", "without", "and", "or", "but", "nor", "so", "yet",
+        "then", "than", "if", "when", "where", "while", "whenever", "once", "unless", "because",
+        "whether", "how", "not", "only", "also", "never", "always", "again", "first", "now",
+        "here", "there", "too", "still", "already", "soon", "often", "ever", "else", "instead",
+        "otherwise", "twice", "prior",
+    }
+)  # fmt: skip
+#: Verbs ending in -ly, which are not adverbs.
+_LY_VERBS = frozenset({"apply", "comply", "supply", "rely", "reply", "multiply", "imply"})
+#: Read past before the verb, as an adverb in -ly is: "Never share ...".
+_BEFORE_THE_VERB = frozenset({"never", "always", "also", "then"})
+#: Before a second verb-only verb, these join it to the first as one more
+#: instruction: "Review and approve ...", "Review/approve ...".
+_COORDINATORS = frozenset({"and", "or", ",", "/", "then"})
+
+#: A requirement's label before its text: `**Requirement 1.1:**`,
+#: `**Account review.**`, `**4.2**`, `**Scope** —`.
+_REQUIREMENT_LABEL = re.compile(
+    r"^\s*(?:\*\*[^*\n]{1,80}?[:.]\*\*|\*\*[^*\n]{1,80}?\*\*[:.]|\*\*\d+(?:\.\d+)*\.?\*\*"
+    r"|\*\*[^*\n]{1,80}?\*\*\s*(?:\\|—|\u2013|-\s))\s*"
+)
+#: List markers and section numbers: `- `, `1. `, `(a) `, `a. `, `4.2.1 `.
+_ITEM_MARKER = re.compile(
+    r"^\s*(?:[-*+]\s+|\d+[.)]\s+|\d+(?:\.\d+)+\.?\s+|\(?[a-z0-9]{1,3}\)\s+|[a-z]\.\s+)+"
+)
+_WORD = re.compile(r"[A-Za-z][A-Za-z'-]*|[,;:(—/.\[\])]")
+
+
+def _is_adverb(token: str) -> bool:
+    return token.endswith("ly") and token not in _LY_VERBS and len(token) > 4
+
+
+def _third_person(token: str) -> bool:
+    """`includes`, `specifies`, `establishes`: a verb-only verb's -s form, or
+    a fact verb's, so the word before it was a subject."""
+    stems = {token[:-1]} if token.endswith("s") else set()
+    if token.endswith("es"):
+        stems.add(token[:-2])
+    if token.endswith("ies"):
+        stems.add(token[:-3] + "y")
+    return bool(stems & (_VERB_ONLY | _FACT_VERBS))
+
+
+#: Past participles not in -ed, read like one in -ed: "Document assumptions
+#: made and techniques used." Only forms that are not also a present tense.
+_IRREGULAR_PARTICIPLES = frozenset(
+    {
+        "made", "built", "kept", "held", "sent", "taken", "given", "done", "written", "known",
+        "shown", "seen", "chosen", "found", "left", "lost", "brought", "bought", "taught", "told",
+        "sold", "paid", "led", "spent", "stolen", "broken", "hidden", "drawn", "driven", "got",
+        "gotten",
+    }
+)  # fmt: skip
+
+
+def _can_be_verb(word: str) -> bool:
+    """Not a closed-class word, punctuation, a word in -ing or an adjective
+    in -able or -ible ("Make test results available ...")."""
+    return not (
+        word in _NOT_A_VERB
+        or word in _BOUNDARY
+        or not word[0].isalpha()
+        or (word.endswith("ing") and len(word) > 4)
+        or (word.endswith(("able", "ible")) and word not in _IMPERATIVE_VERBS)
+    )
+
+
+def _verb_follows_s_word(token: str, after: list[str]) -> bool:
+    """`token` is a word in -s and a word that can be a verb comes next.
+
+    In an imperative, a word in -s after a noun-like verb is the head of its
+    object ("Review logs weekly", "Route alerts to the SOC"), and its noun
+    phrase ends there. A word that can be a verb straight after it means it
+    was either a plural subject before its verb ("Audit logs capture ...",
+    "Test results show ...") or a verb in the third person before its object
+    ("Audit log captures ..."). Both are a clause with a finite verb. A word
+    in -ed, or an irregular participle, there is a participle when no word
+    that can be a verb follows it ("Review accounts created before 2020"),
+    and a past tense when one does ("Audit logs captured user activity").
+    """
+    if (
+        len(token) <= 3
+        or not token.endswith("s")
+        or token.endswith(("ss", "us", "is", "'s"))
+        or token in _NOT_A_VERB
+    ):
+        return False
+    words = [t for t in after if not _is_adverb(t)]
+    if not words or not _can_be_verb(words[0]):
+        return False
+    first = words[0]
+    if (first.endswith("ed") and not first.endswith("eed")) or first in _IRREGULAR_PARTICIPLES:
+        return len(words) > 1 and _can_be_verb(words[1])
+    return True
+
+
+def imperative(sentence: str) -> bool:
+    """`sentence` is in the imperative mood: it opens on a verb addressed to
+    the reader (604, product's ruling: "An imperative addressed to the reader
+    is an obligation, not a description").
+
+    Read past a list marker or section number, a bold label
+    (`**Requirement 1.1:**`), one fronted clause ending at a comma ("Before
+    granting access, obtain ..."), "Do not", "Never", "Always" and an adverb
+    in -ly. The next word must be one of `_IMPERATIVE_VERBS`. A verb-only verb
+    ("Obtain", "Implement") opens an imperative. A verb that is also a noun
+    ("Review", "Secure", "Restore") does only if its clause holds none of
+    these: an auxiliary or modal (`_FINITE`), the -s form of a verb-only or
+    fact verb ("includes", "occurs"), a second verb-only verb, or a word in
+    -s with a word that can be a verb straight after it
+    (`_verb_follows_s_word`). So "Review access quarterly." and "Review logs
+    weekly." are imperatives; "Review records are kept.", "Audit logs
+    capture user activity." and "Test results show compliance." are not. A
+    second verb-only verb straight after "and", "or", a comma or "/" is one
+    more instruction ("Review and approve ...").
+
+    Accepts "Obtain authorization from the system owner before granting
+    access.", "Review access quarterly.". Rejects "Access is reviewed
+    quarterly.", "Users typically request access through the portal.".
+
+    **Measured on the cited sentences `check` reported as statements of
+    fact** before this: product's run, 51 of 51 accepted; the example
+    corpora's 156 Standards, 436 of 1,277; the deontic fixture's 83, 90 of
+    239. eng1 read every accepted sentence, and none states a fact; and every
+    rejected one that opens on a listed verb, where the three it missed are
+    why `_COORDINATORS` exists. **The limits:** a verb not on the list is not
+    read as one; a lowercase list item continuing a lead-in ("- be consistent
+    with ...") is not an imperative of its own, which is #281's merge; a
+    step with a bold title over a sentence in the third person
+    (`**Review accounts.** IAM confirms ...`) is read from the sentence; a
+    modifier in -s before its noun reads as a plural subject, so "Route
+    internal communications traffic ..." is still reported (five such
+    imperatives in the corpora's and the fixture's Standards); and **a
+    noun-like opener, then a subject and a lexical verb that none of these
+    rules catches, reads as an imperative**, so "Audit trail captures every
+    login.", "Review board meets monthly." and "Restore tests succeeded in
+    March." are not warned. That last limit is product's ruling on 604: a
+    closed word list can't tell "Review access logs weekly" from "Audit
+    trail captures every login", so the rule fails toward silence. In the
+    three sets above it silences 561 distinct sentences, and none of them
+    states a fact (eng1 read each one).
+    """
+    text = _ITEM_MARKER.sub("", sentence)
+    text = _REQUIREMENT_LABEL.sub("", text)
+    text = _ITEM_MARKER.sub("", text)
+    text = SOURCE_TAG_RE.sub(" ", _MARKUP_RE.sub("", text))
+    tokens = [t.lower() for t in _WORD.findall(text.replace("\u2019", "'"))]
+    i = 0
+    fronted = False
+    if tokens and tokens[0] in _FRONTED and "," in tokens:
+        i, fronted = tokens.index(",") + 1, True
+    elif tokens and _is_adverb(tokens[0]) and tokens[1:2] == [","]:
+        i, fronted = 2, True
+    if tokens[i : i + 2] == ["do", "not"]:
+        i += 2
+    elif tokens[i : i + 1] == ["don't"]:
+        i += 1
+    while i < len(tokens) and (tokens[i] in _BEFORE_THE_VERB or _is_adverb(tokens[i])):
+        i += 1
+    if i >= len(tokens) or tokens[i] not in _IMPERATIVE_VERBS:
+        return False
+    verb, rest = tokens[i], tokens[i + 1 :]
+    if rest[:1] == ["of"] and verb not in _OF_VERBS:
+        return False
+    # "For systems that process, store, or transmit PHI, this ...": the comma
+    # ended a list inside the fronted clause, not the clause.
+    if fronted and rest[:1] and rest[0] in {",", "and", "or"}:
+        return False
+    if verb in _VERB_ONLY:
+        return True
+    previous = verb
+    for j, token in enumerate(rest):
+        if token in _BOUNDARY or token in {";", ":", "(", "—"}:
+            break
+        if token in _FINITE or _third_person(token) or token in _FACT_VERBS:
+            return False
+        if token in _VERB_ONLY and previous in _COORDINATORS:
+            return True
+        if token in _VERB_ONLY and not _is_adverb(previous):
+            return False
+        if _verb_follows_s_word(token, rest[j + 1 :]):
+            return False
+        previous = token
+    return True
+
+
 #: The predicates #360 added: "X is required." binds like its verb twin "X
 #: is required to ...", and "X is not permitted." like "X is prohibited",
 #: but only when they state something ABOUT their subject. The context rules
@@ -964,10 +1289,10 @@ _BE_AFTER_MAY = re.compile(
     r"\s+(?:(?:also|only|still|not|always|necessarily|even)\s+)*be\s+(\w+)(\s+as\b)?",
     re.IGNORECASE,
 )
-#: Passive verbs of judgement or perception, as 80 ruled them on #364.
+#: Passive verbs of judgment or perception, as 80 ruled them on #364.
 #: "known" only as "known as" (a name), not "may not be known to anyone",
 #: which is a split-knowledge requirement.
-_JUDGEMENT = frozenset({"considered", "seen"})
+_JUDGMENT = frozenset({"considered", "seen"})
 #: Adjectives: what might be true, not what anyone may do (80's ruling (b)
 #: on #364). **An explicit list, never a suffix rule**: -able/-al would
 #: clear "accountable" and "responsible", and an unlisted word must stay a
@@ -994,7 +1319,7 @@ def _epistemic_may(text: str, match: re.Match[str]) -> bool:
     may not be considered external.", "(may also be known as accounts of last
     resort)", "links that may be visible to individuals", "Exit interviews
     may not always be possible". *May* binds with an agent and an action
-    verb; with a verb of judgement or an adjective it says what might be
+    verb; with a verb of judgment or an adjective it says what might be
     true. "Approval may be required." stays a permission (#360's L4), and
     "may not be done" a prohibition: an action participle is never cleared.
 
@@ -1012,7 +1337,7 @@ def _epistemic_may(text: str, match: re.Match[str]) -> bool:
         return False
     word = after.group(1).lower()
     return (
-        word in _JUDGEMENT
+        word in _JUDGMENT
         or word in _EPISTEMIC_ADJECTIVES
         or (word == "known" and bool(after.group(2)))
     )
@@ -1084,7 +1409,7 @@ def analyze(text: str) -> list[Statement]:
 
     **A Standard's source blocks are not read** (#17): they quote catalog
     text ("The organization shall ..."), which is the source's wording, not
-    the organisation's obligation. `content.sources.blank_source_blocks`
+    the organization's obligation. `content.sources.blank_source_blocks`
     empties them, line for line.
     """
     from .sources import blank_source_blocks
@@ -1166,7 +1491,40 @@ def _prose_tail(lines: list[str], first: int, last: int) -> int:
     return -1
 
 
+#: The structures read in one `check_tree` call, by the text each was read
+#: from, or None outside one (80's ruling 8181 on #580). One call reads a
+#: document's structure from several checks: over the committed corpus,
+#: 1,657 reads of 622 distinct texts, up to 9 of one. The memo lives exactly
+#: as long as the call, never module-level or on disk, so nothing read under
+#: it can go stale across calls or edits.
+_structures: ContextVar[dict[str, _Structure] | None] = ContextVar(
+    "policyforge_structures", default=None
+)
+
+
+@contextmanager
+def one_structure_per_text() -> Iterator[None]:
+    """Within this, `_structure` reads each distinct text once (#580). Every
+    caller only reads a `_Structure`, so the one read is shared."""
+    token = _structures.set({})
+    try:
+        yield
+    finally:
+        _structures.reset(token)
+
+
 def _structure(text: str) -> _Structure:
+    """`text`'s structure (`_read_structure`): read once per distinct text
+    inside `one_structure_per_text`, and afresh outside it."""
+    memo = _structures.get()
+    if memo is None:
+        return _read_structure(text)
+    if text not in memo:
+        memo[text] = _read_structure(text)
+    return memo[text]
+
+
+def _read_structure(text: str) -> _Structure:
     """Headings, breaks, blocks and colon lists, from markdown-it's tokens.
 
     **Deliberately unchanged, where this differs from CommonMark** (80's
@@ -1496,7 +1854,9 @@ def _line_kinds(lines: list[str]) -> list[str | None]:
     reads it; including it would blank that line on a single stray
     character, the destructive direction.
     """
-    return _structure("\n".join(lines)).kinds
+    # A copy: the structure is shared within a `check_tree` call (#580), and
+    # this list leaves the module.
+    return list(_structure("\n".join(lines)).kinds)
 
 
 def _heading_blocks(text: str) -> tuple[str, list[tuple[int, str]]]:

@@ -25,7 +25,7 @@ Costs real money and needs network, which is why it is not part of
 `scripts/check.py`. The prompts are the only part of this project that
 cannot be tested against fixtures — whether the answerer refuses, whether
 the router picks correctly, whether the rewriter invents a detail are all
-properties of a model's behaviour.
+properties of a model's behavior.
 
 `--repeat` is the point. A routing bug measured at one failure in eight came
 back clean on its first two probes; graded once per case it would have
@@ -154,7 +154,7 @@ def main() -> int:
         default=None,
         help=(
             "also write each case's passes, runs and errors to this file, for a "
-            "program to compare runs (scripts/scheduled_eval.py)"
+            "program to compare runs"
         ),
     )
     args = parser.parse_args()
@@ -211,7 +211,7 @@ def main() -> int:
     # Not asked for by name, so a `--cases` file covering some suites is a
     # legitimate run of those — but the rest are named here and in the
     # report, so the run cannot be read as covering them. Whether the
-    # SHIPPED cases fill every suite is a test, not a runtime judgement.
+    # SHIPPED cases fill every suite is a test, not a runtime judgment.
     not_run = f"NOT RUN, no cases: {', '.join(empty)}" if empty else ""
 
     if args.dry_run:
@@ -247,7 +247,7 @@ def main() -> int:
     # which is worse than an error because it looks like evidence. Measured:
     # with an exhausted balance the routing suite reported 11 of 11.
     try:
-        # Labelled like every other eval call: the ledger should say this
+        # Labeled like every other eval call: the ledger should say this
         # was the reachability probe, not leave one unattributed line at the
         # top of every run.
         with ledger.about("probe", site=EVAL_SITE):

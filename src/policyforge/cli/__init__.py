@@ -6,8 +6,11 @@ write guard. It is now a package split by what the commands are for:
 
     etl        fetching framework catalogs
     llm        the model connection, the content boundary, the call ledger
-    programme  ownership, coverage, parameters, drift — no model involved
-    documents  drafting with a model
+    program  ownership, coverage, parameters, drift — no model involved
+    generate   a topic's Standard, Policy or Procedure drafted with a model
+    synthesize a topic's controls drafted into one synthesis
+    ssp        the System Security Plan spreadsheet and its narratives
+    documents  the old import path of generate, synthesize and ssp
     content    the content tree and Confluence
     crosswalk  an organization's reviewed mapping of a framework onto 800-53
     zardoz     the shell, discovery, corpus sync, the MCP server
@@ -30,16 +33,34 @@ import requests
 
 from policyforge.child_output import UndecodableOutput
 from policyforge.config import ConfigError, load_config
+from policyforge.effects import declares
 from policyforge.export.confluence_importer import PageTooDeepError
+from policyforge.frameworks.elements import ElementsError
+from policyforge.llm._inline_thinking import ReasoningBudgetExhausted
 from policyforge.llm.base import (
     EmptyReply,
+    MalformedReply,
+    PromptTooLong,
     ProviderHttpError,
     ProviderRejected,
+    ProviderUnreachable,
+    ReplyInterrupted,
+    RequestNotSent,
     TruncatedResponse,
     get_provider,
 )
+from policyforge.llm.boundary import BoundaryViolation
 from policyforge.llm.spend import SpendRefused, SpendStopped
 from policyforge.parameters.ledger import LedgerError
+from policyforge.topics.registry import TopicRegistryError
+
+
+class _Refused(click.UsageError):
+    """A refusal before the refused request left (642): exit 2, and the message
+    as it stands, since `Error: ` would push a `REFUSED: ` first line off column 0."""
+
+    def show(self, file=None):
+        say(self.format_message(), file=file, err=True)
 
 
 class _Group(click.Group):
@@ -61,20 +82,53 @@ class _Group(click.Group):
     `LedgerError` too (issue 190): a parameters ledger holding a key twice
     names the key and both lines, instead of keeping the second silently.
 
-    A spend ceiling (issue 125): `SpendRefused` is a usage error (exit 2,
-    before any request), and `SpendStopped` is a clean exit 1 that says what
-    was REQUESTED and what was COMPLETED.
+    A refusal before the refused request leaves (issue 642), `SpendRefused`
+    (issue 125) or `BoundaryViolation`, exits 2 with a column-0 `REFUSED: ` line on stderr;
+    that includes a broken-off reply's re-send over the ceiling (issue 726).
+    `SpendStopped` is a clean exit 1 that says what was REQUESTED and what
+    was COMPLETED.
+
+    `PromptTooLong` (issue 601): a prompt the model could not read whole is
+    refused, saying how many tokens were read or counted and what to change.
+
+    `RequestNotSent` (issue 726): the SDK refused a request before it left, and
+    that refusal is the error, in one line. `ReplyInterrupted`, the same issue:
+    a streamed reply stopped partway, and the line says it may be billed.
+
+    `TopicRegistryError` (issue 755): a registry a command needs and can't use is
+    a usage error, in one line naming the file and the parser's line. It was a
+    traceback from every command that didn't catch it. A command that can do its
+    job without the registry, or whose job is reporting it, catches it first;
+    `tests/test_registry_usage_error.py` holds each command to one or the other.
+
+    `ReasoningBudgetExhausted` (836/12080): a model that never reached an answer stops in one
+    line on every provider. It was a traceback from every command that didn't catch it. The
+    subject goes on here and not in its message, which `evals/runner.py` grades by its words:
+    a case about authentication would read as a request that never ran.
+
+    `ProviderUnreachable` (710): the configured model's address answered nothing, the first
+    thing a new user meets with no local model running. One line naming the model, the
+    address and what to start or change, where `llm-check` and every drafting command
+    printed a traceback.
+
+    `ElementsError` (983): an accepted element set the guard refuses, or two breakdown files
+    for one framework, stops whichever command read the catalog, in one line naming the file
+    and each set; `check` and `generate` read the breakdowns where they quote a catalog.
     """
 
     def invoke(self, ctx):
         try:
             return super().invoke(ctx)
-        except (ConfigError, PageTooDeepError, SpendRefused) as exc:
+        except (ConfigError, PageTooDeepError) as exc:
             # One line and exit 2 (#254). A page too deep to convert (#273)
             # is the same kind of answer: the command can't take this input,
             # and a Usage block from inside the command would say it was typed
             # wrong.
             raise click.UsageError(str(exc)) from exc
+        except TopicRegistryError as exc:
+            raise click.UsageError(exc.refusal) from exc
+        except (SpendRefused, BoundaryViolation) as exc:
+            raise _Refused(str(exc)) from exc
         except (requests.exceptions.RequestException, ProviderHttpError) as exc:
             # An HTTP failure is an expected one (#176): the host is wrong, the
             # network is down, the token is refused. One line and what to check,
@@ -83,12 +137,20 @@ class _Group(click.Group):
         except (
             TruncatedResponse,
             EmptyReply,
+            MalformedReply,
+            PromptTooLong,
             ProviderRejected,
+            ProviderUnreachable,
+            ReplyInterrupted,
+            RequestNotSent,
             SpendStopped,
             UndecodableOutput,
             LedgerError,
+            ElementsError,
         ) as exc:
             raise click.ClickException(str(exc)) from exc
+        except ReasoningBudgetExhausted as exc:
+            raise click.ClickException(f"{exc.where}: {exc}" if exc.where else str(exc)) from exc
 
 
 def _http_failure(exc: BaseException) -> str:
@@ -119,6 +181,7 @@ def _http_failure(exc: BaseException) -> str:
     # address `[::1]:11434` names (b5 on 425, measured with Ollama on `[::1]`).
     host = f"[{parts.hostname}]" if parts.hostname and ":" in parts.hostname else parts.hostname
     where = f"{parts.scheme}://{host}{port_part}{parts.path}" if parts.hostname else "the server"
+    from policyforge.config import key_source
     from policyforge.http_service import CONFLUENCE, LLM, service_of
 
     service = service_of(exc)
@@ -141,9 +204,15 @@ def _http_failure(exc: BaseException) -> str:
             who = f" ({service.name})"
             variable = f" in ${service.credential}" if service.credential else ""
             if service.kind == LLM:
-                if status in (401, 403):
+                if status in (401, 403) and service.refused_advice:
+                    advice = service.refused_advice
+                elif status in (401, 403):
                     named = variable or " (`llm.api_key_env` names its variable)"
+                    source = key_source(service.credential)
+                    named += f" (from {source})" if source else ""
                     advice = f"Check the API key{named}, and that the key has access to the model."
+                elif status == 402:
+                    advice = "It refused the account: check its billing."
                 elif status == 404:
                     advice = (
                         "It doesn't know that model or endpoint: check `llm.model` and "
@@ -202,16 +271,16 @@ def _print_version(ctx: click.Context, _param, value: bool) -> None:
     try:
         installed = version("policyforge")
     except PackageNotFoundError:
-        click.echo(
+        say(
             "Not installed as a package, so there is no installed PolicyForge version "
             f"to report. The source at {policyforge.__file__} declares "
             f"{policyforge.__version__}.",
             err=True,
         )
         ctx.exit(1)
-    click.echo(f"policyforge {installed}")
+    say(f"policyforge {installed}")
     if installed != policyforge.__version__:
-        click.echo(
+        say(
             f"Note: the code running declares {policyforge.__version__} "
             f"({policyforge.__file__}), but the installed package's metadata says "
             f"{installed}. Reinstall to make them agree.",
@@ -220,6 +289,8 @@ def _print_version(ctx: click.Context, _param, value: bool) -> None:
     ctx.exit()
 
 
+#: A public seam read by Zardoz Console: `cli.commands`, and each command's
+#: `calls_model` and `writes` (`policyforge.effects`).
 @click.group(cls=_Group)
 @click.option(
     "--version",
@@ -236,35 +307,51 @@ def cli():
 # Registering the commands. Imported after `cli` exists, because each module
 # decorates its commands with it.
 from policyforge.cli import (  # noqa: E402
+    affected,
+    build,
     content,
     crosswalk,
+    doctor,
     documents,
+    elements,
     etl,
+    generate,
     library,
     llm,
-    programme,
+    plan,
+    program,
     project,
+    removed,
+    ssp,
+    synthesize,
     zardoz,
 )
-from policyforge.cli._common import _checked_slug  # noqa: E402
-from policyforge.cli.etl import etl_vault  # noqa: E402
+from policyforge.cli._common import _checked_slug, say  # noqa: E402
 
-# `etl_vault` and `_checked_slug` are imported from here by
-# scripts/vault_to_data_etl.py and the tests; the command modules are listed so
-# `policyforge.cli.content` and the rest resolve as attributes.
+# `_checked_slug` is imported from here by the tests; the command modules are
+# listed so `policyforge.cli.content` and the rest resolve as attributes.
 __all__ = [
     "_checked_slug",
+    "affected",
+    "build",
     "cli",
     "content",
     "crosswalk",
+    "declares",
+    "doctor",
     "documents",
+    "elements",
     "etl",
-    "etl_vault",
+    "generate",
     "get_provider",
     "library",
     "llm",
     "load_config",
-    "programme",
+    "plan",
+    "program",
     "project",
+    "removed",
+    "ssp",
+    "synthesize",
     "zardoz",
 ]

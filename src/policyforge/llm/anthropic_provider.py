@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 
 from ..config import ProviderSetupError
+from . import ceiling
 from .base import LLMProvider, LLMResponse
 
 
@@ -142,12 +143,10 @@ class AnthropicProvider(LLMProvider):
         """
         return True
 
-    def check(self) -> bool:
-        """Cheap round-trip to confirm the key + model actually work."""
-        result = self.generate(
-            system="Reply with exactly one word.",
-            prompt="Reply with the word: ok",
-            max_tokens=8,
-            temperature=0,
-        )
-        return "ok" in result.text.lower()
+    def max_output_tokens(self) -> int | None:
+        """The model's published output ceiling, or None if none is published.
+
+        `effort` re-sends a cut answer to it (801). Not on `LLMProvider`, for the
+        reason `LiteLLMProvider` gives.
+        """
+        return ceiling.published_output_ceiling(self.model)

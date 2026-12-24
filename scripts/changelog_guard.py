@@ -164,7 +164,7 @@ def changed_paths(base: str, root: Path | None = None) -> list[str]:
 
     `git diff base...HEAD` -- three dots -- so a branch that is merely behind
     does not inherit everything main has done since. Diffing against the tip
-    of main instead is how a rebase artefact reads as a real change, which
+    of main instead is how a rebase artifact reads as a real change, which
     misfired four separate times in one evening on this repository.
 
     **And only paths the branch's own commits touched** (#197): the

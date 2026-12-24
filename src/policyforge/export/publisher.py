@@ -54,9 +54,15 @@ SKIPPED = "skipped"
 #: repository has not heard from. Kept apart from SKIPPED because it asks
 #: for a different action: not "read the reason", but "pull and review".
 MOVED = "moved"
+#: A page this run would create and cannot put where config says. Any one
+#: refuses the run before its first write: the other pages publishing and
+#: the run passing is how a CI job stays green while a page never appears.
+UNPLACED = "unplaced"
 
 #: The reason attached to a page taken over from an unstamped publish.
 ADOPTED = "adopted: unchanged since a publish from before pages were stamped"
+#: The reason attached to a page that was edited inside a canned block only.
+CANNED_REWRITTEN = "edited only inside a canned block, which is written again from the file"
 
 #: Drift states. MOVED is shared with the publish actions above on purpose:
 #: it is the same fact, found by a query instead of by a refused write.
@@ -94,8 +100,8 @@ class LivePage:
     #: What the round trip would flatten — macro names, or a page format —
     #: empty when the page can be published over safely.
     unsupported: tuple[str, ...] = ()
-    #: The latest version is a live edit this tool made (`edit-confluence`,
-    #: `edit-topic --host`): approved, but not in the repository. Not
+    #: The latest version is a live edit this tool made (`edit-topic
+    #: --host`): approved, but not in the repository. Not
     #: `written_by_tool`, so it is refused like a hand edit; this only lets
     #: the report say what it was (#383).
     live_edit: bool = False
@@ -218,6 +224,36 @@ class Publisher(ABC):
         """Anything the run should say once, rather than per document."""
         return []
 
+    def licensed_notice(self, doc, sent: str) -> None:  # noqa: B027 - optional hook
+        """The licensed notice, once per process, when `doc` carries licensed
+        content and this store is off this machine (#888 case (f)). Informs,
+        never refuses; stderr only, never the page. A store that refuses
+        licensed content outright (a public wiki) has nothing to say here."""
+
+    def placement(self, doc) -> tuple[str, str]:
+        """Where the page this run would create for `doc` goes, as a note
+        for the plan, and why it can't go there, "" when it can. Asked
+        only for a page that does not exist yet; ("", "") is the store's
+        default place. A reason refuses the whole run before any write."""
+        return "", ""
+
+    def same_outside_canned(self, doc, live: LivePage) -> bool:
+        """Whether the live page says what `doc` would publish, the canned
+        blocks `doc` holds aside (537): what such a block says is `build`'s,
+        and publishing writes it again, so a difference inside one is nothing
+        the repository needs to hear about. A block `doc` lacks counts: nothing
+        would write it again. A store that can tell its blocks apart says so;
+        by default it is `same_content`."""
+        return self.same_content(doc, live)
+
+    def edited_blocks(self, doc, live: LivePage) -> list[str]:
+        """The canned blocks `doc` holds that differ on the live page from what
+        `doc` would publish there. A store compares as its `same_content` does
+        and names what that doesn't forgive, so this can name a block no person
+        edited: `build` refreshed it in the file, or a server added a table
+        attribute. A store that can't tell its blocks apart names none."""
+        return []
+
 
 # --------------------------------------------------------------------------
 # the guard, once
@@ -245,7 +281,7 @@ def moved_reason(publisher: Publisher, doc, live: LivePage) -> str:
         else "the repository has no pulled version on record"
     )
     if live.live_edit:
-        by = "last written by a live edit (edit-confluence or edit-topic --host)"
+        by = "last written by a live edit (edit-topic --host)"
     elif live.author:
         by = f"last written by {live.author}"
     else:
@@ -303,12 +339,25 @@ class PublishReport:
         return self._of(MOVED)
 
     @property
+    def unplaced(self) -> list[PublishResult]:
+        return self._of(UNPLACED)
+
+    @property
     def published(self) -> list[PublishResult]:
         return self._of(CREATED) + self._of(UPDATED)
 
     def format_report(self) -> str:
-        verb = "Would publish" if self.dry_run else "Published"
+        # An unplaced page refuses the run, so with --apply too the pages
+        # below are a plan: none of them was written.
+        verb = "Would publish" if self.dry_run or self.unplaced else "Published"
         lines = [self.header] if self.header else []
+        if self.unplaced:
+            lines += [
+                f"Refused: {len(self.unplaced)} new page(s) cannot be placed, so nothing "
+                "was written. Correct the setting, or leave them out with --only:"
+            ]
+            lines += [f"  {r.path} -> {r.space}/{r.title}: {r.reason}" for r in self.unplaced]
+            lines.append("")
         unchanged = len(self._of(UNCHANGED))
         lines.append(
             f"{verb} {len(self.published)} page(s): "
@@ -347,7 +396,7 @@ class PublishReport:
         if self.notes:
             lines += [""] + [f"  {note}" for note in self.notes]
 
-        if self.dry_run and self.published:
+        if self.dry_run and self.published and not self.unplaced:
             lines += ["", "Nothing was written. Pass --apply to publish."]
         return "\n".join(lines)
 
@@ -361,6 +410,7 @@ def publish_documents(
     allow_unsupported: bool = False,
     only: str = "",
     force: bool = False,
+    on_written=None,
 ) -> PublishReport:
     """Publish every document that declares a target of the publisher's kind.
 
@@ -370,8 +420,18 @@ def publish_documents(
     is what makes it usable from a CI job that knows which files a merge
     touched. `force` overwrites pages that have moved since this tool last
     wrote them.
+
+    Every document is planned before the first write, because a new page
+    that cannot be placed refuses the run and nothing is written; the
+    writes then go in the plan's order.
+
+    `on_written(doc, result, live)` is called after each write lands, with
+    the page as it was fetched before it (None for a new page): `publish`
+    records the publish in the file there (984), one at a time, so a run
+    that fails part way has recorded the pages it did write.
     """
     report = PublishReport(dry_run=dry_run)
+    writes: list[tuple[PublishResult, object, LivePage | None]] = []
     report.results.extend(
         PublishResult(path=path, space="", title="", action=SKIPPED, reason=reason)
         for path, reason in problems
@@ -427,6 +487,10 @@ def publish_documents(
                 # Nothing to lose: the page already says what the repository
                 # says. Publishing it stamps it, and it is tracked from here.
                 moved, reason = "", ADOPTED
+            elif moved and publisher.same_outside_canned(doc, live):
+                # The one difference is inside a canned block the file holds,
+                # which is never kept (537). Said, since a person's words are going.
+                moved, reason = "", CANNED_REWRITTEN
             if moved:
                 report.results.append(
                     PublishResult(
@@ -458,20 +522,41 @@ def publish_documents(
             continue
 
         action = UPDATED if live is not None else CREATED
-        url = ""
-        if not dry_run:
-            url = publisher.write(doc)
+        if action == CREATED:
+            # A new page that can't go where config says is not created
+            # anywhere else: at the space root it would be the page the
+            # setting exists to keep out of there.
+            placed, unplaced = publisher.placement(doc)
+            if unplaced:
+                report.results.append(
+                    PublishResult(
+                        path=doc.relative_path,
+                        space=location,
+                        title=title,
+                        action=UNPLACED,
+                        reason=unplaced,
+                    )
+                )
+                continue
+            reason = placed
 
-        report.results.append(
-            PublishResult(
-                path=doc.relative_path,
-                space=location,
-                title=title,
-                action=action,
-                reason=reason,
-                url=url or (live.url if live else ""),
-            )
+        result = PublishResult(
+            path=doc.relative_path,
+            space=location,
+            title=title,
+            action=action,
+            reason=reason,
+            url=live.url if live else "",
         )
+        report.results.append(result)
+        writes.append((result, doc, live))
+
+    if not dry_run and not report.unplaced:
+        for result, doc, live in writes:
+            publisher.licensed_notice(doc, "is being published to")
+            result.url = publisher.write(doc) or result.url
+            if on_written is not None:
+                on_written(doc, result, live)
 
     report.undeclared_note = publisher.undeclared_note(report.undeclared, "were left alone")
     report.header = publisher.plan_header()
@@ -560,8 +645,8 @@ def drift_documents(publisher: Publisher, documents, *, only: str = "") -> Drift
 
     The same rules `publish_documents` applies, asked as a question: a page
     this tool wrote last, or whose version `pull` recorded, or that says
-    what the repository says, is in sync; anything else has moved. Reads
-    pages and writes nothing.
+    what the repository says outside its canned blocks, is in sync; anything
+    else has moved. Reads pages and writes nothing.
     """
     report = DriftReport()
 
@@ -589,7 +674,7 @@ def drift_documents(publisher: Publisher, documents, *, only: str = "") -> Drift
             continue
 
         reason = moved_reason(publisher, doc, live)
-        if reason and publisher.same_content(doc, live):
+        if reason and publisher.same_outside_canned(doc, live):
             # The page says what the repository says. Whoever wrote its last
             # version, there is nothing here to bring back.
             reason = ""
@@ -625,6 +710,17 @@ REFUSAL_KINDS = ("macros", "not-found", "too-deep", "bound-twice", "slug-taken")
 #: Said beside a page that no file is bound to, so it was placed by its
 #: title (#387): the one case where `pull` chose the file itself.
 PLACED_BY_TITLE = "no file is bound to this page, so it is placed by its title"
+#: Said beside a page that came back without a canned block the file has.
+CANNED_UNMARKED = "the page no longer marks these canned blocks, which `build` won't rewrite now"
+
+#: The note on a pull where a block on the page isn't what the file would
+#: publish there: edited on the page, refreshed by `build` since the last
+#: publish, or changed by a server past what `edited_blocks` forgives. Either
+#: way the page's version stays out of the file.
+CANNED_EDITED = (
+    "these canned blocks differ on the page from what the file would publish, "
+    "and `publish` writes the file's"
+)
 
 
 @dataclass
@@ -663,6 +759,7 @@ class PullReport:
         verb = "Would write" if self.dry_run else "Wrote"
         lines = [f"{verb} {len(written)} file(s); {len(unchanged)} already matched the tree."]
         lines += [f"  {r.title} -> {r.path}" + (f" ({r.note})" if r.note else "") for r in written]
+        lines += [f"  {r.title}: {r.note}" for r in unchanged if r.note]
 
         if self.refused:
             lines += ["", f"Refused {len(self.refused)}:"]
@@ -730,9 +827,10 @@ def pull_documents(
     `owner`, `generated_by`, its own `title` and `tier`. Replacing it
     dropped them on the first pull.
     """
+    from policyforge.content import canned
     from policyforge.content.tree import load_content_tree, render_document
     from policyforge.export.confluence_importer import PageTooDeepError
-    from policyforge.textfile import normalise_newlines, write_text_lf
+    from policyforge.textfile import normalize_newlines, write_text_lf
     from policyforge.zardoz.corpus import slugify
 
     report = PullReport(dry_run=dry_run)
@@ -826,6 +924,26 @@ def pull_documents(
             note = PLACED_BY_TITLE
         claimed[destination.resolve()] = (location, title)
 
+        # A canned block is `build`'s, not the page's (537): the file's stands,
+        # so an edit in a block doesn't enter the repository and a block that
+        # came back in other bytes makes no diff. One the page no longer marks
+        # can't be told from the page's own text, so it arrives as text, loudly.
+        blocks_note = ""
+        if existing is not None:
+            lost = canned.lost_blocks(body, existing.body)
+            # A block the page no longer marks has come in as text, so the note on
+            # what stays out of the file isn't true of it.
+            edited = [name for name in publisher.edited_blocks(existing, live) if name not in lost]
+            body = canned.keep_blocks(body, existing.body)
+            said = []
+            if lost:
+                said.append(f"{CANNED_UNMARKED}: {', '.join(lost)}")
+            if edited:
+                said.append(f"{CANNED_EDITED}: {', '.join(edited)}")
+            blocks_note = "; ".join(said)
+            if blocks_note:
+                note = f"{note}; {blocks_note}" if note else blocks_note
+
         # The binding travels too: it is how `publish` knows a person has
         # already pulled and reviewed this edit, and so may overwrite the
         # page without destroying anything unseen.
@@ -841,12 +959,16 @@ def pull_documents(
         # in and `write_text_lf` folds it on the way out, so a page whose
         # body carried one read as changed on every pull until the rendered
         # side was folded too.
-        rendered = normalise_newlines(rendered)
+        rendered = normalize_newlines(rendered)
         if destination.exists() and destination.read_text(encoding="utf-8") == rendered:
-            report.results.append(PullResult(title=title, path=relative, action=UNCHANGED))
+            report.results.append(
+                PullResult(title=title, path=relative, action=UNCHANGED, note=blocks_note)
+            )
             continue
 
         if not dry_run:
+            if existing is not None:
+                publisher.licensed_notice(existing, "was pulled from")
             destination.parent.mkdir(parents=True, exist_ok=True)
             # A pulled page lands in a tracked tree, where the gate runs
             # mdformat over it: LF, whatever platform pulled it.
@@ -949,11 +1071,60 @@ class ConfluencePublisher(Publisher):
 
     kind = CONFLUENCE
 
-    def __init__(self, *, host: str):
+    def __init__(self, *, host: str, parent: str = "", config: dict | None = None):
         self.host = host
+        #: What the licensed notice names its catalogs from (#888).
+        self.config = config
+        #: `publish.confluence.parent`: a page id or a title, under which
+        #: new pages are created. A page that exists is not moved.
+        self.parent = parent
+        #: Per space, the parent as (id, title), or why there is none.
+        self._parents: dict[str, tuple[str, str] | str] = {}
+
+    def _parent(self, space: str) -> tuple[str, str] | str:
+        """`parent` in `space`, looked up once per space for the run."""
+        if space not in self._parents:
+            from policyforge.export import confluence_exporter
+
+            try:
+                self._parents[space] = confluence_exporter.find_parent(
+                    self.parent, space=space, host=self.host
+                )
+            except LookupError as missing:
+                self._parents[space] = str(missing)
+        return self._parents[space]
+
+    def placement(self, doc) -> tuple[str, str]:
+        if not self.parent:
+            return "", ""
+        found = self._parent(doc.space)
+        if isinstance(found, str):
+            return "", f"{found} (`publish.confluence.parent`)"
+        return f"under {found[1]}", ""
 
     def location(self, doc) -> str:
         return doc.space
+
+    def licensed_notice(self, doc, sent: str) -> None:
+        from policyforge.export.github_wiki import _licensed
+        from policyforge.llm.boundary import (
+            is_loopback,
+            licensed_catalogs,
+            notice_line,
+            notify_once,
+        )
+
+        if not _licensed(doc) or is_loopback(self.host):
+            return
+        notify_once(
+            "confluence",
+            notice_line(
+                self.config,
+                catalogs=licensed_catalogs(self.config),
+                sent=f"{sent} the Confluence host {self.host}, off this machine",
+                record=("A Confluence page is not a model call, so the ledger has no row for it. "),
+            ),
+        )
 
     def title(self, doc) -> str:
         return doc.page_title
@@ -999,6 +1170,29 @@ class ConfluencePublisher(Publisher):
 
         return _storage_key(markdown_to_confluence(doc.body)) == _storage_key(live.body)
 
+    def same_outside_canned(self, doc, live: LivePage) -> bool:
+        from policyforge.content.canned import held_blocks, strip_canned_blocks
+        from policyforge.export.confluence_exporter import markdown_to_confluence
+        from policyforge.export.confluence_importer import strip_canned_storage
+
+        held = held_blocks(doc.body)
+        ours = markdown_to_confluence(strip_canned_blocks(doc.body, only=held))
+        return _storage_key(ours) == _storage_key(strip_canned_storage(live.body, held))
+
+    def edited_blocks(self, doc, live: LivePage) -> list[str]:
+        """Gaps between tags and macro stamps are forgiven (`_storage_key`),
+        and nothing else."""
+        from policyforge.content.canned import differing_blocks
+        from policyforge.export.confluence_exporter import markdown_to_confluence
+        from policyforge.export.confluence_importer import canned_storage_blocks
+
+        def keyed(storage: str) -> list[tuple[str, str]]:
+            return [
+                (name, _storage_key(text).strip()) for name, text in canned_storage_blocks(storage)
+            ]
+
+        return differing_blocks(keyed(markdown_to_confluence(doc.body)), keyed(live.body))
+
     def as_markdown(self, live: LivePage) -> str:
         from policyforge.export import confluence_search
         from policyforge.export.confluence_importer import convert_page, extract_user_ids
@@ -1021,8 +1215,12 @@ class ConfluencePublisher(Publisher):
     def write(self, doc) -> str:
         from policyforge.export import confluence_exporter
 
+        # The parent `placement` found for a page this run creates; an update
+        # asks for none, and a run without one makes the call it always made.
+        found = self._parents.get(doc.space)
+        placed = {"parent_id": found[0]} if isinstance(found, tuple) else {}
         return confluence_exporter.export_to_confluence(
-            doc.body, space=doc.space, title=doc.page_title, host=self.host
+            doc.body, space=doc.space, title=doc.page_title, host=self.host, **placed
         )
 
     def reconcile_command(self, doc) -> str:

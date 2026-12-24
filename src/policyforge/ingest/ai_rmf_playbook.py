@@ -16,7 +16,7 @@ the one route to actions that invents nothing (#177).
 OUR label ("Suggested actions for GOVERN 1.1"), and one enhancement per
 suggested action (`Govern 1.1 Action 3`). No outcome wording is carried: the
 export restates each outcome, and in 30 of 72 its wording differs from the
-AI RMF 1.0 Core's, and in 8 more only its capitalisation (observed on #177;
+AI RMF 1.0 Core's, and in 8 more only its capitalization (observed on #177;
 the split is 9b's, on #304), so the outcome is read from
 `nist-ai-rmf` under the same id (80's ruling). The action NUMBER is ours -- its position in
 NIST's list -- because NIST does not number them; the README says so. Every
@@ -135,7 +135,7 @@ def _subcategory_id(title: str) -> str:
         raise AiRmfPlaybookError(f"not a subcategory title: {title!r}")
     function = match.group(1).capitalize()
     if function not in FUNCTIONS:
-        raise AiRmfPlaybookError(f"unrecognised AI RMF function in {title!r}")
+        raise AiRmfPlaybookError(f"unrecognized AI RMF function in {title!r}")
     return f"{function} {match.group(2)}"
 
 
@@ -230,7 +230,7 @@ def parse_playbook(raw: bytes, core_subcategories: set[str]) -> list[Control]:
                 # A LABEL, ours, not NIST's outcome wording (80's ruling on
                 # #177). The export's `description` restates each outcome,
                 # and in 30 of 72 subcategories its wording differs from the
-                # AI RMF 1.0 Core's (8 more differ only in capitalisation);
+                # AI RMF 1.0 Core's (8 more differ only in capitalization);
                 # carrying it would give one outcome two NIST-attributed
                 # wordings under two valid citations. The
                 # outcome lives in `nist-ai-rmf`, under this same id.

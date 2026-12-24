@@ -7,7 +7,7 @@ every pair conflicts. In a single sitting on 2026-09-18 that produced:
 
   - four hand-resolved conflicts in `Unreleased`
   - one resolution that silently converted 1,768 lines to CRLF, found by
-    diffing a normalised copy rather than by running the formatter, which
+    diffing a normalized copy rather than by running the formatter, which
     would have rewritten every line and hidden the one real change
   - one resolution that left an entry as a `###` heading, so five unrelated
     entries nested under "The HIPAA catalog verifies" — no conflict, no
@@ -27,7 +27,7 @@ reason before the remedy — and a tool that imposed `### Added` / `### Fixed`
 would flatten that into something nobody here would have written. Assembly
 emits fragments in filename order and the person cutting the release arranges
 them, **once, in one file, with no conflict to resolve**. The value is
-removing the conflict, not automating the judgement.
+removing the conflict, not automating the judgment.
 
 Usage:
 

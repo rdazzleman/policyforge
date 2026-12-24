@@ -5,7 +5,7 @@ SP 800-53 Rev 5 does not tell you how often to review accounts. It says
 — 1,210 times across the catalog this project ships, counting statements and
 enhancements. Every one of those is a decision somebody has to make and
 defend, and today they get made implicitly, inside generated prose, by a
-model that has no memory of what it chose for the neighbouring control.
+model that has no memory of what it chose for the neighboring control.
 
 That produces documents that are individually plausible and collectively
 indefensible. The Access Control Standard says quarterly, the Audit
@@ -26,11 +26,10 @@ Three properties follow, and they are the whole point:
 
 * **One decision, many documents.** The value is substituted into control
   text before synthesis, so every document drawn from that control says the
-  same thing. **Not the SSP yet:** `ssp` writes from the catalogs as they
-  are and doesn't read this ledger, so a decided value doesn't reach it
-  (#388; reading it there is its own issue).
+  same thing, and so does the SSP (#394). Decided values reach the SSP's
+  Organization-Defined Values column and its drafted narratives.
 * **The reasoning survives.** "Why quarterly" is the question asked a year
-  later, by an assessor or by whoever inherits the programme, and the answer
+  later, by an assessor or by whoever inherits the program, and the answer
   belongs next to the value rather than in someone's memory.
 * **Undecided is visible.** A parameter with no decision stays as
   `[Assignment: organization-defined frequency]` in the output, which reads
@@ -54,7 +53,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from policyforge.textfile import normalise_newlines
+from policyforge.textfile import normalize_newlines
 
 DEFAULT_LEDGER_PATH = Path("config/parameters.yaml")
 
@@ -62,10 +61,103 @@ ASSIGNMENT = "assignment"
 SELECTION = "selection"
 
 #: `[Assignment: organization-defined frequency]` and
-#: `[Selection (one or more): organization-level; system-level]`. Neither
-#: form nests brackets in the published catalog, so a non-greedy match to
-#: the first `]` is exact rather than approximate.
+#: `[Selection (one or more): organization-level; system-level]`. A selection
+#: marker may enclose nested parameters (e.g. AC-7), so matching by depth
+#: finds the complete bracketed span rather than cutting at the first `]`.
+_ODP_START_RE = re.compile(r"\[(Assignment|Selection)")
 _ODP_RE = re.compile(r"\[(Assignment|Selection)([^\]]*)\]")
+
+
+@dataclass
+class _ODPMatch:
+    kind: str
+    body: str
+    marker: str
+    start: int
+    end: int
+    #: A blank inside another marker (AC-7's time period inside its
+    #: Selection). Its own parameter, keyed after every top-level one.
+    nested: bool = False
+
+
+def _scan_odp_matches(text: str):
+    """Scan `text` for Assignment and Selection markers using bracket depth.
+
+    Returns `_ODPMatch` instances. Outer parameters are yielded first,
+    followed by any inner parameters nested directly inside them.
+    Nesting deeper than 1 level is refused with ValueError.
+    """
+    idx = 0
+    while idx < len(text):
+        m = _ODP_START_RE.search(text, idx)
+        if not m:
+            break
+        start = m.start()
+        kind_name = m.group(1)
+        depth = 0
+        # One entry per open bracket: whether it opens a parameter. Only those
+        # count toward the nesting limit; a markdown link's bracket is text.
+        opened: list[bool] = []
+        end = -1
+        for j in range(start, len(text)):
+            if text[j] == "[":
+                depth += 1
+                opened.append(_ODP_START_RE.match(text, j) is not None)
+                if sum(opened) > 2:
+                    snippet = text[start : j + 1]
+                    raise ValueError(
+                        f"Nested parameter depth greater than 1 is not supported: {snippet!r}"
+                    )
+            elif text[j] == "]":
+                depth -= 1
+                if opened:
+                    opened.pop()
+                if depth == 0:
+                    end = j + 1
+                    break
+        if end == -1:
+            idx = start + 1
+            continue
+
+        outer_span = text[start:end]
+        outer_body = outer_span[len(f"[{kind_name}") : -1]
+        yield _ODPMatch(kind=kind_name, body=outer_body, marker=outer_span, start=start, end=end)
+
+        # Scan for inner parameters nested directly inside the outer marker
+        inner_idx = start + 1
+        while inner_idx < end - 1:
+            inner_m = _ODP_START_RE.search(text, inner_idx, end - 1)
+            if not inner_m:
+                break
+            i_start = inner_m.start()
+            i_kind = inner_m.group(1)
+            i_depth = 0
+            i_end = -1
+            for j in range(i_start, end - 1):
+                if text[j] == "[":
+                    i_depth += 1
+                elif text[j] == "]":
+                    i_depth -= 1
+                    if i_depth == 0:
+                        i_end = j + 1
+                        break
+            if i_end == -1:
+                inner_idx = i_start + 1
+                continue
+            inner_span = text[i_start:i_end]
+            inner_body = inner_span[len(f"[{i_kind}") : -1]
+            yield _ODPMatch(
+                kind=i_kind,
+                body=inner_body,
+                marker=inner_span,
+                start=i_start,
+                end=i_end,
+                nested=True,
+            )
+            inner_idx = i_end
+
+        idx = end
+
 
 _LABEL_PREFIX_RE = re.compile(r"^\s*:?\s*organization-defined\s+", re.IGNORECASE)
 
@@ -126,7 +218,25 @@ def _label_of(kind: str, body: str) -> str:
 
 def _choices_of(body: str) -> list[str]:
     _, _, rest = body.partition(":")
-    return [choice.strip() for choice in rest.split(";") if choice.strip()]
+    choices = []
+    current: list[str] = []
+    depth = 0
+    for ch in rest:
+        if ch == "[":
+            depth += 1
+        elif ch == "]":
+            depth -= 1
+        elif ch == ";" and depth == 0:
+            choice = "".join(current).strip()
+            if choice:
+                choices.append(choice)
+            current = []
+            continue
+        current.append(ch)
+    choice = "".join(current).strip()
+    if choice:
+        choices.append(choice)
+    return choices
 
 
 def extract_parameters(controls) -> list[Parameter]:
@@ -150,14 +260,29 @@ def extract_parameters(controls) -> list[Parameter]:
         text = "\n".join(blocks)
 
         seen_labels: dict[str, int] = {}
-        for match in _ODP_RE.finditer(text):
-            kind = SELECTION if match.group(1) == "Selection" else ASSIGNMENT
-            body = match.group(2)
-            label = _label_of(kind, body)
+        try:
+            matches = list(_scan_odp_matches(text))
+        except ValueError as exc:
+            # A LedgerError, so the commands print it as one line naming the
+            # control rather than a traceback.
+            raise LedgerError(f"{control.control_id}: {exc}") from exc
+        # Top-level markers first, nested ones after, each group in text order:
+        # a blank nested in a Selection is a parameter of its own (494), and
+        # numbering it ahead of a later top-level one with the same name would
+        # move that one's key (`frequency` to `frequency.2`) under a ledger
+        # that already decided it.
+        for match in sorted(matches, key=lambda m: m.nested):
+            kind = SELECTION if match.kind == "Selection" else ASSIGNMENT
+            body = match.body
+            # The label (and so the key) is read from the marker up to its
+            # first `]`, as it always was: a whole-span body can carry a
+            # markdown link or a nested blank, and reading the label from that
+            # moved AU-2's key and orphaned any decision recorded under it.
+            label = _label_of(kind, body.split("]", 1)[0])
             base = f"{control.control_id}/{_slug(label)}"
 
             existing = found.get(base)
-            if existing is not None and existing.marker == match.group(0):
+            if existing is not None and existing.marker == match.marker:
                 existing.occurrences += 1
                 continue
 
@@ -171,8 +296,8 @@ def extract_parameters(controls) -> list[Parameter]:
 
             # Start the snippet at a word boundary; a context that opens
             # mid-word ("res; and c. Review...") reads as corruption.
-            start = max(0, match.start() - 70)
-            snippet = text[start : match.end() + 40]
+            start = max(0, match.start - 70)
+            snippet = text[start : match.end + 40]
             if start > 0 and " " in snippet:
                 snippet = snippet.split(" ", 1)[1]
             found[key] = Parameter(
@@ -181,7 +306,7 @@ def extract_parameters(controls) -> list[Parameter]:
                 label=label,
                 kind=kind,
                 choices=_choices_of(body) if kind == SELECTION else [],
-                marker=match.group(0),
+                marker=match.marker,
                 context=" ".join(snippet.split()),
                 framework=getattr(control, "framework", "") or "",
             )
@@ -211,7 +336,7 @@ def _scalar(text: str, indent: int = 4) -> str:
     `render_ledger` writes before the next parameter, so a value ending in a
     break read back with an extra one (9b on PR 278).
     """
-    text = normalise_newlines(str(text)).rstrip("\n")
+    text = normalize_newlines(str(text)).rstrip("\n")
     if not text:
         return '""'
     if "\n" not in text:
@@ -362,6 +487,35 @@ def render_ledger(parameters: list[Parameter], decisions: dict[str, Decision]) -
     return "\n".join(lines) + "\n"
 
 
+class ApplyResult(tuple):
+    """The result of applying decisions to controls: `(controls, filled)`.
+
+    Unpacks as a 2-tuple `(controls, filled)` for backward compatibility, while
+    also providing `.misses` naming the decided keys that replaced nothing: a
+    marker no longer in the text (an outer decision replaced the span it sat
+    in, or the catalog changed), or a key no parameter of that control has any
+    more. The commands say them (`cli._common._echo_unapplied`); a warning
+    would show once per run, not once per decision.
+    """
+
+    def __new__(cls, controls: list, filled: int, misses: list[str] | None = None):
+        instance = super().__new__(cls, (controls, filled))
+        instance._misses = list(misses or [])
+        return instance
+
+    @property
+    def controls(self) -> list:
+        return self[0]
+
+    @property
+    def filled(self) -> int:
+        return self[1]
+
+    @property
+    def misses(self) -> list[str]:
+        return list(self._misses)
+
+
 def resolve_text(text: str, control_id: str, parameters, decisions) -> tuple[str, int]:
     """Substitute decided values into one control's text.
 
@@ -369,9 +523,12 @@ def resolve_text(text: str, control_id: str, parameters, decisions) -> tuple[str
     exactly as written — an undecided parameter should read as undecided all
     the way through to the document.
     """
-    for parameter in parameters:
-        if parameter.control_id != control_id:
-            continue
+    sorted_params = sorted(
+        [p for p in parameters if p.control_id == control_id],
+        key=lambda p: len(p.marker),
+        reverse=True,
+    )
+    for parameter in sorted_params:
         decision = decisions.get(parameter.key)
         if decision is None or not decision.decided:
             continue
@@ -379,7 +536,7 @@ def resolve_text(text: str, control_id: str, parameters, decisions) -> tuple[str
     return text, 0
 
 
-def apply_to_controls(controls, decisions: dict[str, Decision]) -> tuple[list, int]:
+def apply_to_controls(controls, decisions: dict[str, Decision]) -> ApplyResult:
     """Return controls with decided parameter values substituted in.
 
     Copies rather than mutates: the caller's control objects are shared with
@@ -394,26 +551,53 @@ def apply_to_controls(controls, decisions: dict[str, Decision]) -> tuple[list, i
         by_control.setdefault(parameter.control_id, []).append(parameter)
 
     filled = 0
+    missed: list[str] = []
+    applied: set[str] = set()
     resolved = []
     for control in controls:
         clone = copy.deepcopy(control)
-        for parameter in by_control.get(clone.control_id, []):
+        cid = clone.control_id
+        control_params = by_control.get(cid, [])
+        # Apply outer-span first so outer Selections enclosing an inner blank
+        # are substituted before inner decisions run.
+        sorted_params = sorted(control_params, key=lambda p: len(p.marker), reverse=True)
+
+        replaced_keys: set[str] = set()
+        for parameter in sorted_params:
             decision = decisions.get(parameter.key)
             if decision is None or not decision.decided:
                 continue
+            places = 0
             if parameter.marker in (clone.control_statement or ""):
                 clone.control_statement = clone.control_statement.replace(
                     parameter.marker, decision.value
                 )
-                filled += 1
+                places += 1
             for enhancement in clone.enhancements:
                 if parameter.marker in (enhancement.description or ""):
                     enhancement.description = enhancement.description.replace(
                         parameter.marker, decision.value
                     )
-                    filled += 1
+                    places += 1
+            if places:
+                # Places replaced, not decisions: as it was counted before 494.
+                filled += places
+                replaced_keys.add(parameter.key)
+            else:
+                missed.append(parameter.key)
+
+        prefix = f"{cid}/"
+        for k, d in decisions.items():
+            if (k == cid or k.startswith(prefix)) and d.decided and k not in replaced_keys:
+                missed.append(k)
+
+        applied |= replaced_keys
         resolved.append(clone)
-    return resolved, filled
+    # A miss is per run, not per copy of a control: two loaded catalogs can
+    # share a control id (800-53 and ARC-AMPE share 217), and a key that
+    # replaced something in one of them did apply.
+    misses = [k for k in dict.fromkeys(missed) if k not in applied]
+    return ApplyResult(resolved, filled, misses)
 
 
 @dataclass

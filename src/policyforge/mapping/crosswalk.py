@@ -6,8 +6,8 @@ do it: `{nist_control_id: {framework: [equivalent_ids]}}`.
 
 Two sources of crosswalk data are folded together:
 
-1. A NIST control's own `source_crosswalk` (populated by
-   `ingest/nist_vault_loader.py` from its "Cross-Framework Mappings" table).
+1. A NIST control's own `source_crosswalk`, where a catalog carries one
+   (the bundled 800-53 catalog, built by `etl-oscal`, carries none).
 2. A non-NIST control's `source_crosswalk`, if it happens to point back at a
    NIST control ID (e.g. a FedRAMP control loaded independently that
    declares its own NIST equivalent).
@@ -118,14 +118,16 @@ def prose_framework_key(name: str) -> str:
     where no catalog declares the name (#295)."""
     lowered = name.strip().lower()
     for needle, framework in FRAMEWORK_ALIASES:
-        if _needle_found(needle, lowered):
-            return framework
+        found = _needle_found(needle, lowered)
+        if found is not None:
+            return framework + found
     return lowered.split()[0] if lowered.split() else ""
 
 
-def _needle_found(needle: str, lowered: str) -> bool:
-    """Whether `needle` occurs in `lowered` -- and, for a needle ending in a
-    digit, occurs with NO digit after it.
+def _needle_found(needle: str, lowered: str) -> str | None:
+    """None when `needle` does not occur in `lowered`, else what its key
+    gains: "" for the needle's own publication, or the letter of another
+    one. A needle ending in a digit counts only with NO digit after it.
 
     A document number is a prefix of its successors: as a plain substring,
     `ai 100-1` matched NIST AI 100-10 through 100-19 and filed them under the
@@ -134,10 +136,23 @@ def _needle_found(needle: str, lowered: str) -> bool:
     `100-2e2025` -- a letter follows, and it must stay mapped. The rule holds
     for every digit-ending needle, not only the two that exposed it:
     `800-53` must not take a hypothetical 800-530 either.
+
+    A letter that ends the number is a different publication: `800-53a` is
+    the assessment procedures and `800-53b` the baselines, `800-171a` 800-171's
+    assessment guide (product, on #911: the normalizer filing 800-53A as
+    800-53 resolved `[NIST SP 800-53A AC-2]` to an 800-53 control). It keys
+    to the needle's key plus the letter (`nist-800-53a`), which no shipped
+    catalog declares. The letter ends the number when nothing alphanumeric
+    follows it, or a revision does (`800-53ar5`, `800-53arev5`); `r5`,
+    `rev5` and `e2025` themselves are a revision or edition of the needle's
+    own publication, so `800-53r5` and `100-2e2025` stay mapped.
     """
     if not needle[-1].isdigit():
-        return needle in lowered
-    return re.search(re.escape(needle) + r"(?!\d)", lowered) is not None
+        return "" if needle in lowered else None
+    found = re.search(re.escape(needle) + r"(?!\d)(?:([a-z])(?=$|[^a-z0-9]|r\d|rev))?", lowered)
+    if found is None:
+        return None
+    return found.group(1) or ""
 
 
 def _is_nist(framework: str) -> bool:
@@ -225,6 +240,12 @@ FRAMEWORK_ALIASES: tuple[tuple[str, str], ...] = (
     # "AI Taxonomy" keeps the bare `ai` orphan; keying it is #295's job.
     ("ai 100-2", "nist-ai-100-2"),
     ("hitrust ai", "hitrust-ai"),
+    # HITRUST's own name for the CSF, the one a person writes and a manifest
+    # declares (#915). The rows say `HITRUST-CSF`, keyed `hitrust-csf`; the
+    # spaced name fell to the first word, `hitrust`, so `[HITRUST CSF 00.a]`
+    # was unknown with the catalog loaded. Narrow, as the note above asks: it
+    # names the CSF and nothing else HITRUST publishes.
+    ("hitrust csf", "hitrust-csf"),
     # SOC 2's criteria (#410). Narrow on purpose: a bare "soc" or "aicpa" is
     # a first word other names share, as "csf" is HITRUST's as well as NIST's.
     ("trust services criteria", "aicpa-tsc"),
@@ -254,7 +275,7 @@ FRAMEWORK_ALIASES: tuple[tuple[str, str], ...] = (
 # are not pre-pinned because their declared names are a guess until someone
 # reads the regulation: this table is for names that have been READ, and a
 # pin written in anticipation reads as decided. `test_onc_siblings_share_
-# the_bare_key` pins today's behaviour, so the next ONC catalog meets this
+# the_bare_key` pins today's behavior, so the next ONC catalog meets this
 # decision instead of the gap. The structural remedy -- a key the catalog
 # declares -- is #295.
 
@@ -290,7 +311,7 @@ NIST_ANCHOR = "nist-800-53"
 #:                    obligation", which needs one side to be fixed.
 #:
 #:     TOPIC_ANCHORS  which catalogs a topic may claim ids from. A set,
-#:                    because a programme can be organised around more
+#:                    because a program can be organized around more
 #:                    than one catalog without either becoming the thing
 #:                    the other maps onto.
 #:
@@ -325,9 +346,24 @@ NIST_ANCHOR = "nist-800-53"
 #: reported as an unknown anchor, and `/coverage` reached 0 of 881 and 0 of
 #: 38. Like the AI RMF they are anchorable but optional, so a registry that
 #: anchors neither never sees them in its denominator (`adopted_frameworks`).
+#:
+#: **HITRUST CSF joined on 2026-11-08** (934, product's ruling, under the
+#: user's word on 897 that every HITRUST requirement must be represented),
+#: and it joined differently: see `CROSSWALKED_ANCHORS` below.
 TOPIC_ANCHORS: frozenset[str] = frozenset(
-    {NIST_ANCHOR, "nist-ai-rmf", "hipaa-privacy", "hipaa-breach"}
+    {NIST_ANCHOR, "nist-ai-rmf", "hipaa-privacy", "hipaa-breach", "hitrust-csf"}
 )
+
+#: The catalogs in `TOPIC_ANCHORS` that are **still measured through their
+#: crosswalk to 800-53**, a topic's own anchor being a second route beside it
+#: (934, product's ruling). A registry owns HITRUST through the 800-53
+#: controls its mapping and the organization's overlay reach; a topic anchors
+#: a HITRUST requirement directly, by its own id (`99.y Level 2`), only where
+#: no control fits after the overlay. So the catalog stays out of
+#: `/coverage`'s ownership denominator, which `measured_by_ownership` decides,
+#: and `/coverage` reports what a direct anchor reaches on the catalog's own
+#: row as `registry-direct`.
+CROSSWALKED_ANCHORS: frozenset[str] = frozenset({"hitrust-csf"})
 
 #: The value `ANCHOR_DECISIONS` gives a catalog that topics may anchor.
 ANCHORS = "anchors"
@@ -336,7 +372,7 @@ ANCHORS = "anchors"
 #: Keyed by catalog DIRECTORY -- the unit someone adds -- bundled and
 #: bring-your-own alike. The value is `ANCHORS`, or the reason it is not.
 #:
-#: Adding a catalog forced four declarations (bundled or BYOC, licence, alias,
+#: Adding a catalog forced four declarations (bundled or BYOC, license, alias,
 #: README row) and never this one, which is the one that decides whether its
 #: requirements enter `/coverage`'s denominator and whether synthesis can
 #: retrieve them. Wrong either way, it fails silently: omitted, and the catalog
@@ -369,7 +405,7 @@ ANCHOR_DECISIONS: dict[str, str] = {
     ),
     "cfr-42-part-2-sud-records": (
         "no published mapping was found (#264); reached only through a crosswalk an "
-        "organisation seeds"
+        "organization seeds"
     ),
     # No published mapping to 800-53 exists for either (#409), so a topic owns
     # these by anchoring their own ids, a section at a time: every paragraph is
@@ -399,10 +435,11 @@ ANCHOR_DECISIONS: dict[str, str] = {
         "supplies the catalog; its AICPA mapping, if supplied, is read as "
         "source-untyped (80, on #410)"
     ),
-    "hitrust-csf": (
-        "bring-your-own: no ids ship, so there is nothing to anchor until a user "
-        "supplies the catalog"
-    ),
+    # Bring-your-own, so no ids ship; with a catalog supplied, a topic anchors
+    # a requirement directly only where no 800-53 control fits after the
+    # overlay, and the catalog stays measured through its crosswalk
+    # (`CROSSWALKED_ANCHORS`; 934, product's ruling).
+    "hitrust-csf": ANCHORS,
 }
 
 
@@ -414,6 +451,20 @@ def anchors_a_topic(framework: str) -> bool:
     *what does the crosswalk map onto*.
     """
     return normalize_framework(framework) in TOPIC_ANCHORS
+
+
+def measured_by_ownership(framework: str) -> bool:
+    """Whether `framework`'s requirements are counted by which topic owns
+    them, in `/coverage`'s own denominator: a catalog topics anchor that is
+    not also reached through its crosswalk (`CROSSWALKED_ANCHORS`). Every
+    other catalog is measured on its own row by what owned topics reach.
+
+    Use this where a view splits a catalog set into its ownership half and
+    its crosswalk half; use `anchors_a_topic` where the question is whether
+    a topic may name an id at all.
+    """
+    key = normalize_framework(framework)
+    return key in TOPIC_ANCHORS and key not in CROSSWALKED_ANCHORS
 
 
 def hitrust_framework(source: str) -> str:
@@ -467,11 +518,34 @@ def requirement_crosswalk(controls: list[Control]) -> dict[str, dict[str, list[s
     }
 
 
-def build_crosswalk(controls: list[Control]) -> dict[str, dict[str, list[str]]]:
+def _through_successors(ids, pair: tuple[str, str], direct: set, through: set) -> dict[str, None]:
+    """`ids` with each Rev 4 id Rev 5 dropped read as NIST's Rev 5 successors (935).
+
+    An id NIST gives successors for (`AR-3`: `SA-1`, `SA-4`, `SA-9`) is
+    replaced by them; any other id, one NIST maps to nothing included, stays
+    as written. Each (*pair, anchor) is recorded in `direct` or
+    `through`, so `successor_pairs` can tell a pair the source named from one
+    only NIST's table gave.
+    """
+    from policyforge.ingest.nist_r4_successors import successors
+
+    out: dict[str, None] = {}
+    for id_ in ids:
+        found = successors(id_)
+        for anchor in found or (id_,):
+            out[anchor] = None
+            (through if found else direct).add((*pair, anchor))
+    return out
+
+
+def _build(controls: list[Control]) -> tuple[dict[str, dict[str, list[str]]], set]:
+    """The crosswalk, and the (framework, requirement id, anchor) pairs only a successor gave."""
     # Imported here: `topics.anchoring` imports this module.
     from policyforge.topics.anchoring import canonical_anchor
 
     crosswalk: dict[str, dict[str, list[str]]] = {}
+    direct: set[tuple[str, str, str]] = set()
+    through: set[tuple[str, str, str]] = set()
 
     for control in controls:
         if not _is_nist(control.framework):
@@ -480,7 +554,7 @@ def build_crosswalk(controls: list[Control]) -> dict[str, dict[str, list[str]]]:
             entry = crosswalk.setdefault(nist_id, {})
             for framework, raw in source_crosswalk.items():
                 # Keyed as the other two loops key it. The raw name ("HIPAA
-                # Security Rule") never matched coverage's normalised key
+                # Security Rule") never matched coverage's normalized key
                 # ("hipaa"), so a mapping carried on the 800-53 side was in
                 # the crosswalk and invisible to every reader of it (#278).
                 framework = normalize_framework(framework)
@@ -495,7 +569,7 @@ def build_crosswalk(controls: list[Control]) -> dict[str, dict[str, list[str]]]:
         framework = normalize_framework(control.framework)
         for requirement_id, source_crosswalk in _crosswalk_sources(control):
             # De-duplicated in the order the mapping names them, not in a set.
-            # A set iterates in hash order, and string hashing is randomised
+            # A set iterates in hash order, and string hashing is randomized
             # per process, so `map` wrote crosswalk.json with its keys in a
             # different order on every run — the same crosswalk, a new diff.
             nist_ids: dict[str, None] = {}
@@ -507,6 +581,7 @@ def build_crosswalk(controls: list[Control]) -> dict[str, dict[str, list[str]]]:
                     # drift and parameters had reached it only by
                     # upper-casing both sides (9b on #212).
                     nist_ids.update(dict.fromkeys(canonical_anchor(i) for i in _extract_ids(raw)))
+            nist_ids = _through_successors(nist_ids, (framework, requirement_id), direct, through)
             for nist_id in nist_ids:
                 ids = crosswalk.setdefault(nist_id, {}).setdefault(framework, [])
                 if requirement_id not in ids:
@@ -522,10 +597,31 @@ def build_crosswalk(controls: list[Control]) -> dict[str, dict[str, list[str]]]:
             continue
         framework = normalize_framework(control.framework)
         for requirement_id, mappings in _requirement_sources(control):
-            for nist_id in mappings.get(NIST_ANCHOR, []):
-                for anchor in map(canonical_anchor, _extract_ids(nist_id)):
-                    ids = crosswalk.setdefault(anchor, {}).setdefault(framework, [])
-                    if requirement_id not in ids:
-                        ids.append(requirement_id)
+            written = [
+                canonical_anchor(i)
+                for raw in mappings.get(NIST_ANCHOR, [])
+                for i in _extract_ids(raw)
+            ]
+            for anchor in _through_successors(
+                written, (framework, requirement_id), direct, through
+            ):
+                ids = crosswalk.setdefault(anchor, {}).setdefault(framework, [])
+                if requirement_id not in ids:
+                    ids.append(requirement_id)
 
-    return crosswalk
+    return crosswalk, through - direct
+
+
+def build_crosswalk(controls: list[Control]) -> dict[str, dict[str, list[str]]]:
+    return _build(controls)[0]
+
+
+def successor_pairs(controls: list[Control]) -> set[tuple[str, str, str]]:
+    """(framework, requirement id, Rev 5 id) pairs the crosswalk holds only through NIST's
+    Rev 4 successor table (935), not because the source named the Rev 5 id itself.
+
+    NIST states no relationship for a successor, so each reads `source-untyped`
+    (`crosswalk.overlay.relationships_for`), and `coverage` names what it reaches
+    as reached by `r4-successor`.
+    """
+    return _build(controls)[1]

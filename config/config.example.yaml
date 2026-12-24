@@ -2,11 +2,14 @@
 # Never put an actual API key in this file — reference an environment
 # variable name instead, and export that variable in your shell.
 #
-# A `.env` file is not enough on its own: nothing in this project loads
-# one. LiteLLM happens to read `.env` when it is imported, so keys appear
-# to work through `provider: litellm` and through nothing else, which is a
-# difference no user could infer. Export the variable, or source the file
-# yourself, and the same instruction holds for every provider.
+# Or put it in a `.env` file in the directory you run PolicyForge from (the
+# one holding config/), as NAME=value lines. Only the names PolicyForge
+# reads are taken from it (the key variable named below, the ones LiteLLM
+# says its model needs, Confluence's two, the wiki's token), and only when
+# your shell hasn't set them: the shell's value wins. Nothing that names
+# an endpoint or holds a URL is taken, and the file is never written.
+# `policyforge llm-check` says which of the two supplied the key, and lists
+# the names in `.env` it left out.
 
 llm:
   # Seven providers: anthropic, bedrock, vertex, gemini, openai-compat
@@ -31,17 +34,18 @@ llm:
   # classification: self-hosted
 
   # Tighten what may be sent where. Each entry is the most exposed provider
-  # class that class of content may reach. Defaults: licensed content may
-  # only reach a local model; everything else may reach a third party.
+  # class that class of content may reach. Defaults: everything may reach a
+  # third party; licensed content past a local model is sent with a one-line
+  # notice and recorded in the ledger (docs/licensed-frameworks.md).
   # These tighten only.
   # boundary:
   #   organization-internal: self-hosted   # our own drafts stay inside
 
-  # If your organisation has a data agreement that covers sending licensed
+  # If your organization has a data agreement that covers sending licensed
   # content (HITRUST, GovRAMP, SOC 2) to a hosted provider, declare that
-  # provider here. Licensed content may then reach it, and only it; every
-  # such call records this declaration in the ledger. Absent, licensed
-  # content reaches only a local model. Covers `llm:` only in this version.
+  # provider here. It silences the licensed notice for that provider, and
+  # every such call records this declaration in the ledger. Absent, licensed
+  # content still goes, with the notice. Covers `llm:` only in this version.
   # It names who the agreement is with: for openai-compat, the local alias
   # and litellm with an api_base, add `base_url` (matched by scheme, host and port);
   # for litellm with no api_base, add `vendor` (e.g. openrouter).
@@ -61,15 +65,22 @@ llm:
   #   enabled: true                        # the default
   #   path: output/.model-log/calls.jsonl  # the default; under gitignored output/
 
-# Optional. The organisation's catalog set, named once. Every command whose
+# Optional. The organization's catalog set, named once. Every command whose
 # `--controls` means "the catalog set" (synthesize, ssp, map, bundle,
 # addresses, coverage, parameters, satisfies, and the crosswalk commands) uses
 # it when `--controls` isn't given, and says so in one line. `--controls` on
 # the command line replaces it entirely, with no merging. An entry is a
 # framework's name (`policyforge frameworks` lists them, bundled and under
 # local_content/) or a path to a controls.json. An unknown name is refused.
+# An entry may instead be a mapping of that `name` and the `pin` the project
+# wants, a date (YYYY-MM-DD), for a catalog fetched from eCFR by date: its
+# etl command fetches that date when no --date is given, and `policyforge
+# plan` names the fetch, on your word, when the catalog's recorded pin is not
+# the one declared. A catalog whose revision is pinned in the engine's code
+# (800-53, 800-171, CSF, FedRAMP), one made from a file you supply, or your
+# own refuses a pin, naming why.
 #
-# The same block holds the organisation's scope facts: what it is, as far as
+# The same block holds the organization's scope facts: what it is, as far as
 # its topic set goes. `policyforge init` reads them and writes
 # config/topics.yaml with the topics they call for, at most 25. Unset is not
 # `none`: a fact nobody declared leaves its topics out, and `init` and
@@ -82,15 +93,16 @@ llm:
 #   ai: builder             # none | user | builder: three AI topics, or five and up
 #                           # to two more; `none` also leaves AI Use out of the
 #                           # Acceptable Use Policy
-# programme:
+# program:
 #   catalogs:
 #     - nist-800-53-r5
-#     - hipaa-security-rule
+#     - name: hipaa-security-rule
+#       pin: 2026-09-17
 
 # Optional. A spend ceiling, in dollars, for one run of a command that can
 # make more than one paid request (ssp, synthesize, generate, crosswalk
 # propose, the eval runner). A run whose estimated cost is above it is
-# refused before any request is made; the figure is an upper bound, with
+# refused before any request is made; the figure is an estimate, with
 # every output priced at its token limit. A run whose cost so far passes it
 # stops, and says how many requests it made of how many it planned.
 # `--max-cost USD` sets it for one run and wins over this. A hosted model the
@@ -107,7 +119,7 @@ llm:
 # checking its own work shares every blind spot it had while producing it.
 # It also refuses to run on a provider that cannot be held to a schema —
 # an unconstrained verdict is not worth having — so it reports rather than
-# degrades. A failed judgement is shown as a warning above the answer, the
+# degrades. A failed judgment is shown as a warning above the answer, the
 # way a citation disagreement already is; it never rewrites or withholds
 # the answer.
 # entail:
@@ -127,15 +139,15 @@ frameworks:
 
   # Some catalogs are licensed rather than public domain — HITRUST CSF and
   # GovRAMP are the ones this project maps. Whether your repository may hold
-  # a copy is a question about YOUR licence, and only you can answer it.
+  # a copy is a question about YOUR license, and only you can answer it.
   #
   # Leave this false and `policyforge check` fails if licensed content is
   # ever committed here — keep it under local_content/ (gitignored) instead.
-  # Set it true if your MyCSF/GovRAMP licence permits your own repository to
+  # Set it true if your MyCSF/GovRAMP license permits your own repository to
   # carry the export, which for a private repo it commonly does.
   allow_licensed_in_repo: false
 
-  # Which levels of a per-level framework apply to your organisation, as
+  # Which levels of a per-level framework apply to your organization, as
   # your own scoping answers decide them. Undeclared, `policyforge coverage`
   # counts every level the catalog carries and says so. Maturity levels are
   # alternatives: per control reference, the highest statement at or below
@@ -151,7 +163,7 @@ frameworks:
   # Each catalog directory should carry a framework.yaml declaring its terms:
   #   id: hitrust-csf
   #   name: HITRUST CSF v11.3
-  #   licence: licensed        # or: public-domain
+  #   license: licensed        # or: public-domain
   #   source: MyCSF export, 2026-01
   # A directory with no manifest is treated as licensed. Assuming content is
   # freely redistributable because nobody said otherwise is the mistake with
@@ -166,13 +178,15 @@ org:
   # rather than inferring it from a product name, and every `[Identity
   # Provider]` in a generated document becomes "Okta" or none of them does.
   #
-  # `policyforge roles` lists every key. A flat list still works and still
-  # means "these exist, work out where they go" — it is just less exact.
+  # `policyforge roles` lists every key. Tools that fit no role go in the
+  # list under `other`, which means "these exist, work out where they go";
+  # a flat list in place of the mapping still works and means the same.
   vendors: {}
     # identity_provider: Okta
     # endpoint_protection: CrowdStrike
     # ticketing: Jira
     # siem: Splunk
+    # other: [Wiz, Tailscale]
 
   # Teams, keyed by the function each one performs. This is what lets a
   # generated procedure say "Identity and Access Management" instead of
@@ -182,14 +196,24 @@ org:
     # security_operations: SecOps
     # grc: Security Assurance
 
+  # Optional. What the "Exceptions" section of every Standard says. `process`
+  # is your own text, put in the section as written. With none, the section
+  # says requests go to `approver`, and where that is blank it leaves a
+  # placeholder for you to fill.
+  exceptions: {}
+    # approver: the CISO
+    # process: |
+    #   Raise a request in the GRC tracker. The CISO decides within ten days.
+
 # Optional. How `generate` writes a Standard. Under each section it adds the
 # cited requirements in each catalog's own words, in collapsible blocks.
 # A licensed catalog (one whose framework.yaml doesn't say public-domain) is
-# listed there by id and title only, unless you turn this on: quoting your
-# own licensed copy inside your own documents is your licence's question,
-# and turning this on also puts that text wherever the Standard is published.
+# quoted too, from your own copy, unless you set this to false: quoting your
+# licensed copy inside your own documents is your license's question, and
+# the text goes wherever the Standard is published. Set to false, a licensed
+# catalog is listed by id and title only.
 standards:
-  quote_licensed: false
+  quote_licensed: true
 
 # Optional. Describes the system a System Security Plan is written about,
 # using NIST SP 800-18's plan elements. Only used by `policyforge ssp`;
@@ -214,6 +238,11 @@ system:
   environment: ""
   interconnections: ""
   laws_and_regulations: []
+  # Whether `policyforge ssp` drafts the implementation narratives (one
+  # model request per control) when neither --narratives nor --no-narratives
+  # is given. Left out, `ssp` drafts them, and `policyforge plan` builds a
+  # first workbook without them; declared, both read it.
+  # narratives: true
 
 # Optional. Where the markdown content tree lives (`generate`, `publish`,
 # `pull`, `check`, and `zardoz sync`). Defaults to `docs/` when omitted.
@@ -298,7 +327,10 @@ zardoz:
 # answer does not escalate; the provider layer cannot see what is wrong with
 # one. Each half is a provider block in the same shape as any of the above.
 # The cascade is classified by its more exposed half, so a local primary with
-# a hosted escalation counts as third-party.
+# a hosted escalation counts as third-party. `classification: local` on the
+# cascade, or on a half, is checked on that half and refused if it is off this
+# machine or can't be read, with or without a `licensed_agreement`; leave it off
+# to run under an agreement.
 # llm:
 #   provider: cascade
 #   primary:
@@ -315,6 +347,14 @@ zardoz:
 # ---------------------------------------------------------------------------
 # Confluence is the default and needs `zardoz.host`; nothing below is
 # required for it. `--target` overrides `target` for one run.
+#
+# `confluence.parent` creates new Confluence pages under one page: a page id
+# (digits only), or a title looked up in each document's space. A page that
+# already exists is not moved. A new page it can't be found for refuses the
+# whole publish before any write. Without it, a new page goes to the space root.
+# publish:
+#   confluence:
+#     parent: Security Program
 #
 # A GitHub wiki is a git repository of markdown pages. Each document still
 # declares its own destination in frontmatter — a `targets.github_wiki` block,

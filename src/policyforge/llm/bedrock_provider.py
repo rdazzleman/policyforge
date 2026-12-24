@@ -13,7 +13,74 @@ provider only needs a region and a model ID.
 from __future__ import annotations
 
 from ..config import ProviderSetupError
+from . import ceiling
 from .base import LLMProvider, LLMResponse, recordable_endpoint
+
+#: What botocore raises when its credential chain finds nothing, finds half a key,
+#: or can't read what it found. By name, parents included, since boto3 is an extra.
+_CREDENTIAL_FAILURES = frozenset(
+    {
+        "ConfigNotFound",
+        "ConfigParseError",
+        "CredentialRetrievalError",
+        "InvalidConfigError",
+        "InvalidDefaultsMode",
+        "InvalidRetryConfigurationError",
+        "LoginError",
+        "MetadataRetrievalError",
+        "NoAuthTokenError",
+        "NoCredentialsError",
+        "PartialCredentialsError",
+        "ProfileNotFound",
+        "RefreshWithMFAUnsupportedError",
+        "SSOError",
+        "TokenRetrievalError",
+        "UnknownCredentialError",
+        "UnknownTokenProviderError",
+    }
+)
+#: What the chain's own steps raise with no botocore class around it: a
+#: `credential_process` that isn't installed or doesn't print JSON, a web identity
+#: token file that isn't there. A damaged install's data file reads the same, and says
+#: which file.
+_CHAIN_STEP_FAILURES = frozenset({"FileNotFoundError", "JSONDecodeError", "PermissionError"})
+#: What botocore raises when the request never reached the endpoint.
+_ENDPOINT_FAILURES = frozenset({"ConnectTimeoutError", "EndpointConnectionError"})
+
+
+def _setup_failure(exc: BaseException) -> ProviderSetupError | None:
+    """One line for a credential chain that failed or an endpoint out of reach, None
+    for anything else (789).
+
+    boto3 says a credential failure at the client's construction or only at the first
+    request, so both sites ask. An answer from AWS itself, such as an expired token, is
+    a `ClientError` and not one of these.
+    """
+    names = {cls.__name__ for cls in type(exc).__mro__}
+    if "NoCredentialsError" in names:
+        return ProviderSetupError(
+            "AWS credentials were not found for the bedrock provider. boto3 looks in the "
+            "environment (AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY), the shared credentials "
+            "file (~/.aws/credentials), a profile (AWS_PROFILE), and an instance role."
+        )
+    if names & (_CREDENTIAL_FAILURES | _CHAIN_STEP_FAILURES):
+        return _could_not_read(exc)
+    if names & _ENDPOINT_FAILURES:
+        # botocore's message names the endpoint and which of the two it was.
+        return ProviderSetupError(f"The bedrock provider could not reach AWS: {_on_one_line(exc)}")
+    return None
+
+
+def _could_not_read(exc: BaseException) -> ProviderSetupError:
+    return ProviderSetupError(
+        "AWS credentials or configuration could not be read for the bedrock provider: "
+        + _on_one_line(exc)
+    )
+
+
+def _on_one_line(exc: BaseException) -> str:
+    """A `credential_process` says what it likes on stderr, and botocore quotes it."""
+    return " ".join(str(exc).split())
 
 
 def _is_rejection(exc: BaseException) -> bool:
@@ -31,6 +98,16 @@ def _is_rejection(exc: BaseException) -> bool:
     return error.get("Code") == "ValidationException"
 
 
+def _read_of(usage: dict) -> int | None:
+    """`inputTokens` with the cache reads and writes added (601); None when
+    `inputTokens` is not given."""
+    names = ("inputTokens", "cacheReadInputTokens", "cacheWriteInputTokens")
+    counts = [usage.get(name) for name in names]
+    if isinstance(counts[0], bool) or not isinstance(counts[0], int):
+        return None
+    return sum(c for c in counts if isinstance(c, int) and not isinstance(c, bool))
+
+
 class BedrockProvider(LLMProvider):
     """Calls a model on Amazon Bedrock via the Converse API.
 
@@ -40,7 +117,14 @@ class BedrockProvider(LLMProvider):
     config.yaml.
     """
 
-    def __init__(self, *, model: str, region: str = "us-east-1", client=None):
+    def __init__(
+        self,
+        *,
+        model: str,
+        region: str = "us-east-1",
+        client=None,
+        region_setting: str = "llm.region",
+    ):
         self.model = model
         self.region = region
         if client is not None:
@@ -56,7 +140,24 @@ class BedrockProvider(LLMProvider):
                 "The 'boto3' package is required for the bedrock provider. "
                 'Install it with: pip install "policyforge[bedrock]"'
             ) from exc
-        self._client = boto3.client("bedrock-runtime", region_name=region)
+        try:
+            self._client = boto3.client("bedrock-runtime", region_name=region)
+        except Exception as exc:
+            if type(exc).__name__ == "InvalidRegionError":
+                raise ProviderSetupError(
+                    f"{region_setting} must be an AWS region name such as us-east-1, "
+                    f"not {region!r}."
+                ) from exc
+            failure = _setup_failure(exc)
+            if failure is None and type(exc) is ValueError:
+                # Building the client reads no reply, so this is a setting it can't use:
+                # an endpoint it can't parse, from `AWS_ENDPOINT_URL` or a region with a
+                # newline in it, a number such as `AWS_MAX_ATTEMPTS`, whose message names
+                # no setting, or a container credentials URI on a host botocore refuses.
+                failure = _could_not_read(exc)
+            if failure is None:
+                raise
+            raise failure from exc
 
     def generate(
         self,
@@ -74,12 +175,15 @@ class BedrockProvider(LLMProvider):
                 inferenceConfig={"maxTokens": max_tokens, "temperature": temperature},
             )
         except Exception as exc:
+            failure = _setup_failure(exc)
+            if failure is not None:
+                raise failure from exc
             # botocore raises `ClientError` for a validation failure — a
             # maxTokens above the model's cap arrives as code
             # ValidationException — and boto3 is an extra, so the class is
             # matched by name rather than imported. Anything else is re-raised
-            # untouched: a throttle or a credentials failure is not a
-            # rejection of the request as written.
+            # untouched: a throttle is not a rejection of the request as
+            # written.
             if not _is_rejection(exc):
                 raise
             from .base import ProviderRejected
@@ -106,14 +210,15 @@ class BedrockProvider(LLMProvider):
             endpoint=recordable_endpoint(
                 getattr(getattr(self._client, "meta", None), "endpoint_url", None)
             ),
+            # Every prompt token read (601): Converse counts cache reads and
+            # writes apart from `inputTokens`, as Anthropic's API does.
+            prompt_tokens_read=_read_of(usage),
         )
 
-    def check(self) -> bool:
-        """Cheap round-trip to confirm credentials + model actually work."""
-        result = self.generate(
-            system="Reply with exactly one word.",
-            prompt="Reply with the word: ok",
-            max_tokens=8,
-            temperature=0,
-        )
-        return "ok" in result.text.lower()
+    def max_output_tokens(self) -> int | None:
+        """The model's published output ceiling, or None if none is published.
+
+        `effort` re-sends a cut answer to it (801). Not on `LLMProvider`, for the
+        reason `LiteLLMProvider` gives.
+        """
+        return ceiling.published_output_ceiling(self.model)

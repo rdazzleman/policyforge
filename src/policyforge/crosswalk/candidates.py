@@ -11,7 +11,7 @@ HIPAA requirements against NIST's published mapping:
   of the published pairs in its top 15. Crosswalks are written by people who
   know that "Security management process" is RA-1, and the words do not say
   so. It is still the only source that can find a pair nobody published.
-* **The published pairs**, always included and never labelled as such. The
+* **The published pairs**, always included and never labeled as such. The
   model is asked to confirm or omit them with a quote like any other
   candidate; telling it which ones NIST chose would make agreement with NIST
   the easy answer and the measurement meaningless.
@@ -19,6 +19,17 @@ HIPAA requirements against NIST's published mapping:
   standards as "implement policies and procedures to …", which is exactly
   what an 800-53 family's policy-and-procedures control requires, and word
   overlap rarely ranks it.
+
+A fourth, for a requirement that publishes its own mapping to frameworks
+other than the anchor (HITRUST's statements do):
+
+* **Routes** (897): the anchor controls that a loaded catalog's own
+  published mapping gives for those other ids. Measured on 352 HITRUST
+  statements with their own 800-53 pairs withheld, the three sources above
+  reached one of those pairs for 67.3%. A route is a candidate only: the
+  model is not told where it came from, it never counts as reach (a chain
+  through a third catalog asserts what neither source stated), and the row
+  records it in `candidate_from` for the reviewer.
 """
 
 from __future__ import annotations
@@ -94,17 +105,108 @@ class WordIndex:
         return sorted(scores, key=lambda i: (-scores[i], i))[:k]
 
 
+#: The values `candidate_from` records, besides `route:<framework>`.
+WORD_INDEX = "word-index"
+FAMILY_POLICY = "family-policy"
+PUBLISHED = "published"
+
+#: The frameworks whose published route to the anchor may suggest candidates:
+#: CSF 2.0 and HIPAA, the two product ruled on (897, ruling 4.4). Another
+#: framework's route is a further ruling, not a default.
+ROUTE_FRAMEWORKS = ("nist-csf", "hipaa")
+
+
+def route_table(
+    controls, frameworks=ROUTE_FRAMEWORKS, anchor: str = NIST_ANCHOR
+) -> dict[str, dict[str, list[str]]]:
+    """`{framework: {its requirement id: [anchor ids]}}`, from the loaded catalogs.
+
+    Read from `build_crosswalk`, so it is exactly the published mapping the
+    pipeline already reads for those catalogs, turned around: nothing here
+    is inferred.
+    """
+    from policyforge.mapping.crosswalk import build_crosswalk
+
+    wanted = set(frameworks)
+    table: dict[str, dict[str, list[str]]] = {}
+    for anchor_id, by_framework in build_crosswalk(controls).items():
+        for framework, ids in by_framework.items():
+            if framework not in wanted:
+                continue
+            for requirement_id in ids:
+                found = table.setdefault(framework, {}).setdefault(requirement_id, [])
+                if anchor_id not in found:
+                    found.append(anchor_id)
+    return table
+
+
+def routes_for(mappings: dict[str, list[str]], table) -> dict[str, list[str]]:
+    """`{anchor id: ["route:<framework>", ...]}` for one requirement's own mapping.
+
+    `mappings` is the requirement's `{source: [ids]}` as its catalog wrote
+    it; a source is read under `normalize_framework`, and an id the route's
+    catalog does not hold gives nothing.
+    """
+    routes: dict[str, list[str]] = {}
+    for source, ids in mappings.items():
+        framework = normalize_framework(source)
+        published = table.get(framework)
+        if not published:
+            continue
+        for written in ids:
+            for anchor_id in published.get(written.strip(), []):
+                label = f"route:{framework}"
+                if label not in routes.setdefault(anchor_id, []):
+                    routes[anchor_id].append(label)
+    return routes
+
+
+def candidate_origins(
+    requirement_text: str,
+    *,
+    published: list[str],
+    entries: dict[str, CatalogEntry],
+    index: WordIndex,
+    routes: dict[str, list[str]] | None = None,
+    k: int = 15,
+) -> dict[str, list[str]]:
+    """Each control to ask about, by id, with how it reached the list."""
+    origins: dict[str, list[str]] = {}
+
+    def add(control_id: str, origin: str) -> None:
+        if control_id in entries and origin not in origins.setdefault(control_id, []):
+            origins[control_id].append(origin)
+
+    matched = index.top(requirement_text, k)
+    for control_id in matched:
+        add(control_id, WORD_INDEX)
+    for family in sorted({control_id.split("-")[0] for control_id in matched}):
+        add(f"{family}-1", FAMILY_POLICY)
+    for control_id in published:
+        add(control_id, PUBLISHED)
+    for control_id, labels in (routes or {}).items():
+        for label in labels:
+            add(control_id, label)
+    return {control_id: origins[control_id] for control_id in sorted(origins)}
+
+
 def candidates_for(
     requirement_text: str,
     *,
     published: list[str],
     entries: dict[str, CatalogEntry],
     index: WordIndex,
+    routes: dict[str, list[str]] | None = None,
     k: int = 15,
 ) -> list[str]:
     """The controls to ask about, sorted by id so their order says nothing."""
-    matched = index.top(requirement_text, k)
-    families = {control_id.split("-")[0] for control_id in matched}
-    policy = {f"{family}-1" for family in families if f"{family}-1" in entries}
-    known_published = {control_id for control_id in published if control_id in entries}
-    return sorted(set(matched) | known_published | policy)
+    return list(
+        candidate_origins(
+            requirement_text,
+            published=published,
+            entries=entries,
+            index=index,
+            routes=routes,
+            k=k,
+        )
+    )

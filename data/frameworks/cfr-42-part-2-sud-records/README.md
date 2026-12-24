@@ -14,7 +14,7 @@ as `42 CFR Part 2`. A framework name beginning with a digit is not a source
 tag, so `[42 CFR Part 2 2.16(a)]` was prose — a policy tagged that way
 reported *no citations* and passed `satisfies --strict` with exit 0. The
 four-word name is deliberate over `SUD Records`: the reader a citation
-exists for is an assessor, who may not work in behavioural health and may
+exists for is an assessor, who may not work in behavioral health and may
 not expand the acronym.
 
 ## Two sections of thirty-eight, and that is the whole catalog
@@ -31,7 +31,7 @@ Most of Part 2 is **conduct**, not controls. It says when a disclosure is
 permitted, what a consent must contain, and what a court must find before
 it orders a record produced. 800-53 says what to implement; those sections
 say when an act is lawful. Citing `2.66` asserts that a court **may
-authorise a disclosure** — it does not assert that a safeguard exists, and
+authorize a disclosure** — it does not assert that a safeguard exists, and
 it is not evidence that one does.
 
 If you are here because the count looked wrong, the count is the answer to
@@ -44,14 +44,14 @@ parser.
 > it?** If yes, it is a control. If it only says *apply § 2.16 to this
 > population*, it is a requirement of § 2.16.
 
-Applied mechanically rather than by judgement, so anyone can re-run it: an
+Applied mechanically rather than by judgment, so anyone can re-run it: an
 obligation is independent if the section is **the only place in the part
 where the machinery appears**, which is a set difference against § 2.16's
 own text.
 
 ## What it rejected, and why that matters more than what it kept
 
-A sceptical assessor does not ask why the court-order section is missing.
+A skeptical assessor does not ask why the court-order section is missing.
 They ask why the one that talks about destroying records is missing. So
 both are named here with the test output beside them.
 

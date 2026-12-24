@@ -27,6 +27,14 @@ ref: see `check_gitleaks`.
 
 Usage:
     python scripts/check.py
+    python scripts/check.py --workers 4
+    python scripts/check.py --workers auto
+
+pytest runs in parallel via pytest-xdist (`-n <workers>`), where `workers`
+defaults to `min(6, os.cpu_count())` for memory on a shared machine and
+`--workers N` or `--workers auto` overrides it. CI's worker count differs
+(`ci.yml` invokes pytest itself with `-n "$PYTEST_WORKERS"`, which
+`scripts/pytest_workers.py` sets from the runner's cores and memory limit).
 
 Requires: pip install -e ".[dev]"
 
@@ -56,6 +64,14 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 #: pytest's report, read by the expected-skips check. Under the gitignored
 #: output/, so no run leaves a tracked file behind.
 JUNIT = REPO_ROOT / "output" / ".check" / "pytest.xml"
+
+
+def shipped_locks() -> list[str]:
+    """Every lock in requirements/, by the directory, as CI audits them (970):
+    the gate audits the same set, each pin whatever its marker."""
+    folder = REPO_ROOT / "requirements"
+    return sorted(path.relative_to(REPO_ROOT).as_posix() for path in folder.rglob("*.txt"))
+
 
 # Checks that can decline to run, and the `--allow-skip` name for each.
 # Written out rather than derived from the label, because deriving a key by
@@ -274,7 +290,7 @@ def check_line_endings(root: Path | None = None) -> bool | None:
 
     Untracked files are deliberately NOT examined here, unlike the
     conflict-marker check. A CRLF working-tree file is not yet a defect:
-    `core.autocrlf` and `.gitattributes` normalise at `git add`, so the
+    `core.autocrlf` and `.gitattributes` normalize at `git add`, so the
     blob it becomes may well be LF, and flagging it would fire on every
     Windows checkout. The count of untracked files is printed instead, so
     the gap is stated rather than silent.
@@ -299,7 +315,7 @@ def check_line_endings(root: Path | None = None) -> bool | None:
     if offenders:
         print(
             "\nA file written with `Path.write_text` on Windows gets CRLF unless\n"
-            '`newline="\\n"` is passed. Renormalise with `git add --renormalize <file>`.'
+            '`newline="\\n"` is passed. Renormalize with `git add --renormalize <file>`.'
         )
     return not offenders
 
@@ -314,7 +330,7 @@ def check_conflict_markers(root: Path | None = None) -> bool | None:
     at all, and `.yaml` covers every workflow file and `framework.yaml`.
 
     Scans UNTRACKED files too, via `git grep --untracked`, which still
-    honours `.gitignore`. An earlier version read tracked files only and so
+    honors `.gitignore`. An earlier version read tracked files only and so
     could not see the incident that produced it: the file carrying the
     markers was untracked when the gate ran and committed a minute later,
     and the gate reported "0 conflict marker(s) found" over a tree that did
@@ -415,7 +431,30 @@ def parse_allow_skip(argv: list[str] | None) -> set[str]:
     return set(parser.parse_args(argv or []).allow_skip)
 
 
+def default_workers() -> str:
+    """Default `-n` worker count for local pytest: at most six, for memory on a shared machine."""
+    return str(min(6, os.cpu_count() or 1))
+
+
+def _workers_arg(value: str) -> str:
+    if value == "auto" or (value.isdigit() and int(value) >= 1):
+        return "auto" if value == "auto" else str(int(value))
+    raise argparse.ArgumentTypeError(
+        f"--workers must be a positive integer or 'auto', got {value!r}"
+    )
+
+
 def _presence_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--workers",
+        type=_workers_arg,
+        default=None,
+        metavar="N|auto",
+        help=(
+            "pytest -n worker count (a positive integer or 'auto'; "
+            "defaults to min(6, os.cpu_count()) for memory on a shared machine)."
+        ),
+    )
     parser.add_argument(
         "--base",
         help=(
@@ -459,7 +498,10 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
         metavar="TOOL",
     )
     _presence_arguments(parser)
-    return parser.parse_args(argv or [])
+    ns = parser.parse_args(argv or [])
+    if ns.workers is None:
+        ns.workers = default_workers()
+    return ns
 
 
 PRESENCE = "changelog presence (a fragment, or an exemption)"
@@ -600,6 +642,7 @@ def _main(argv: list[str] | None = None) -> int:
     )
 
     lint_targets = ["src", "tests", "scripts"]
+    workers = str(args.workers)
 
     testmon = ["--testmon-noselect"] if args.record_selection else []
     if testmon:
@@ -620,12 +663,15 @@ def _main(argv: list[str] | None = None) -> int:
         "ruff (format)": run(
             "ruff format --check", _tool("ruff", "format", "--check", *lint_targets)
         ),
-        # -n auto: every core (pytest-xdist, #86), as CI runs it. With
-        # --record-selection, testmon records which tests ran which code, and
-        # `--testmon-noselect` keeps it from deselecting anything: the gate
+        # -n <workers> (pytest-xdist, #86): defaults to min(6, os.cpu_count())
+        # for memory on a shared machine (--workers N or --workers auto
+        # overrides); CI's count differs (ci.yml sets it from the runner's
+        # cores and memory limit, scripts/pytest_workers.py).
+        # With --record-selection, testmon records which tests ran which code,
+        # and `--testmon-noselect` keeps it from deselecting anything: the gate
         # still runs every test (#291).
         "pytest (test suite)": run(
-            "pytest", _tool("pytest", "-q", "-rs", "-n", "auto", f"--junitxml={JUNIT}", *testmon)
+            "pytest", _tool("pytest", "-q", "-rs", "-n", workers, f"--junitxml={JUNIT}", *testmon)
         ),
         # The same list CI checks (#31). The project venv has every extra
         # installed and skips exactly the listed tests, as CI now does, so
@@ -646,7 +692,11 @@ def _main(argv: list[str] | None = None) -> int:
             "bandit", _tool("bandit", "-c", "pyproject.toml", "-r", "src")
         ),
         "semgrep (broader SAST)": check_semgrep(),
-        "pip-audit (dependency CVEs)": run("pip-audit", _tool("pip_audit")),
+        # Every lock we ship, every pin whatever its marker, as CI's steps do
+        # (970): plain `pip-audit` saw only this interpreter's installed set.
+        "pip-audit (dependency CVEs)": run(
+            "audit_locks", [sys.executable, "scripts/audit_locks.py", *shipped_locks()]
+        ),
         "mdformat (markdown quality)": run(
             "mdformat --check", _tool("mdformat", "--check", *md_targets)
         ),
@@ -678,7 +728,7 @@ def _main(argv: list[str] | None = None) -> int:
         "conflict markers (tracked and untracked)": check_conflict_markers(),
     }
 
-    code = summarise(results, allow_skip, declared)
+    code = summarize(results, allow_skip, declared, workers=workers)
     if args.record_selection:
         record_selection(args.record_selection, passed=code == 0)
     return code
@@ -727,10 +777,12 @@ def record_selection(snapshots: Path, *, passed: bool, keep: int = 10) -> bool:
     return True
 
 
-def summarise(
+def summarize(
     results: dict[str, bool | None],
     allow_skip: set[str],
     declared: dict[str, str] | None = None,
+    *,
+    workers: str | int | None = None,
 ) -> int:
     """Print the summary and return the exit code.
 
@@ -738,7 +790,7 @@ def summarise(
     or uninstalling tools. The rule it encodes: **a check that did not run
     is not a check that passed.**
 
-    **And a gate with no checks is not a passing gate.** `summarise({}, set())`
+    **And a gate with no checks is not a passing gate.** `summarize({}, set())`
     returned 0 and printed `0 ran, 0 failed, 0 skipped` -- the same failure
     this file's `derived()` guard exists to refuse, one level up, in the
     function that produces the answer everyone conditions their push on.
@@ -803,7 +855,13 @@ def summarise(
             print(f"        {NOTES[label]}")
 
     failed = [label for label, passed in results.items() if passed is False]
-    print(f"\n  {len(results) - len(skipped)} ran, {len(failed)} failed, {len(skipped)} skipped")
+    # The worker count is the one the gate passed to pytest; a caller that
+    # ran no pytest passes none, and the line names none.
+    ran_with = f" (pytest -n {workers})" if workers is not None else ""
+    print(
+        f"\n  {len(results) - len(skipped)} ran, {len(failed)} failed, "
+        f"{len(skipped)} skipped{ran_with}"
+    )
 
     if unacknowledged:
         # The whole point of this script is to answer "is this safe to

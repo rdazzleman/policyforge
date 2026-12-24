@@ -7,12 +7,14 @@ has admin?* against a Standard that only ever says **privileged access
 review cadence**. Not one content word overlaps, and the honest refusal that
 earns is wrong — the document answers the question completely.
 
-**Exact first, expansion only on a miss.** Nothing here runs while retrieval
-is finding passages on the user's own words, which keeps the common case
-free and, more importantly, keeps it precise: an expansion is a guess at
-vocabulary, and a guess mixed into a search that was already working can
-only make it worse. Expansion is what happens instead of a refusal, not
-alongside a success.
+**Beside the question's own words, never instead of them.** An expansion is a
+guess at vocabulary, and a guess scored into a search that was already working
+can make it worse: forced on every question, it lifted 16 of 30 misses and
+pushed 6 of 62 hits out of the top passages. So the two searches stay two lists
+and are merged (`RetrievalIndex.search_merged`), and what the question's own
+words found is always sent. With a local model that runs on every question, at
+no spend. With a hosted model it runs only on a thin result, until the user opts
+in.
 
 **Why not embeddings.** The README's earlier note said this gap wanted a
 vector index alongside the exact matching, and that would work. It would
@@ -37,6 +39,7 @@ from __future__ import annotations
 
 from policyforge.llm.base import TruncatedResponse
 from policyforge.llm.prompts import Prompt, register
+from policyforge.llm.spend import SpendRefused, SpendStopped
 
 from .budgets import EXPANSION_TOKENS
 
@@ -85,9 +88,10 @@ def expand_query(question: str, provider, *, max_terms: int = MAX_EXPANSION_TERM
     """Vocabulary a document might use for what `question` asks about.
 
     Returns a space-joined string for `RetrievalIndex.search(expansion=...)`,
-    or an empty string when there is nothing useful to add. Never raises:
-    expansion is a recovery path taken after a refusal, and a failure here
-    should leave the user with the refusal they had, not an error.
+    or an empty string when there is nothing useful to add. Doesn't raise on a
+    provider failure: expansion only ever adds to the question's own search, and
+    a failure here should leave the user with what that search found, not an
+    error.
     """
     if provider is None or not question.strip():
         return ""
@@ -106,7 +110,10 @@ def expand_query(question: str, provider, *, max_terms: int = MAX_EXPANSION_TERM
     except TruncatedResponse:
         # Not "no expansion": a cut-off reply was retried once already, and
         # reading it as silence would grade — and answer — a truncation as a
-        # decision, which is the failure `needs_more_room` exists to prevent.
+        # decision, which is the failure `llm/resend.py` exists to prevent.
+        raise
+    except (SpendRefused, SpendStopped):
+        # Not "no expansion" either: nothing more leaves under this ceiling (783).
         raise
     except Exception:  # noqa: BLE001 - any provider failure just means no expansion
         return ""

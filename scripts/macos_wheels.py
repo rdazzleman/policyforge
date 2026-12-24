@@ -27,8 +27,8 @@ a list.
                          pulls it in. 10.15 is cffi 2.1.1's own floor.
 
 What this does NOT cover, and the report says so: `brew install` (the formula
-builds every resource from its sdist), and macOS runtime behaviour (APFS
-normalisation, BSD tools, Apple's Python), which needs a real Mac (#165
+builds every resource from its sdist), and macOS runtime behavior (APFS
+normalization, BSD tools, Apple's Python), which needs a real Mac (#165
 part B). Case-insensitive filenames are exercised by every local gate on
 Windows already.
 
@@ -75,7 +75,7 @@ TARGETS = (
 COVERS = [
     "covers: pip installing the runtime lock on a Mac, wheel by wheel, hashes checked",
     "not covered: brew install (the formula builds every resource from its sdist), and "
-    "macOS runtime behaviour (APFS normalisation, BSD tools, Apple's Python): a real Mac "
+    "macOS runtime behavior (APFS normalization, BSD tools, Apple's Python): a real Mac "
     "runs those (the private GitHub CI repo). Case-insensitive filenames: every local gate "
     "on Windows exercises them.",
 ]
@@ -228,10 +228,8 @@ def origins(pins: list[Pin], dependencies: set[str], extras: dict[str, set[str]]
 
 
 def pyproject_names(text: str) -> tuple[set[str], dict[str, set[str]]]:
-    try:
-        import tomllib
-    except ModuleNotFoundError:  # Python 3.10: the CI locks carry tomli
-        import tomli as tomllib
+    import tomllib
+
     from packaging.requirements import Requirement
 
     project = tomllib.loads(text)["project"]

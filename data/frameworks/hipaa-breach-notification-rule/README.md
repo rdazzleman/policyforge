@@ -38,5 +38,5 @@ reached by `drift` through its own ids, with the section as the unit.
 | ------- | ------------------------------------------------------------------------------------ |
 | Text    | eCFR renderer, Title 45 Part 164 Subpart D, point-in-time **2026-09-17**             |
 | Guard   | eCFR versioner XML for the same date: each section's words must equal the renderer's |
-| Licence | Public domain (a US federal regulation)                                              |
+| License | Public domain (a US federal regulation)                                              |
 | Command | `policyforge etl-hipaa-privacy` (writes this catalog and the Privacy Rule's)         |

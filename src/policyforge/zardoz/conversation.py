@@ -67,6 +67,10 @@ CONTEXT_TURNS = 2
 
 _WORD_RE = re.compile(r"[a-z']+")
 
+#: A question opening like this carries on from the last one, whatever else it names:
+#: "and who sends the notice?" means the notice that was just being asked about.
+_CARRIES_ON = re.compile(r"\s*(?:and|also|but|then|what about|how about)\b", re.IGNORECASE)
+
 RESOLVE_SYSTEM_PROMPT = register(
     Prompt(
         name="zardoz.resolve",
@@ -159,9 +163,10 @@ class Conversation:
 def looks_like_a_follow_up(question: str) -> bool:
     """Whether this question leans on the ones before it.
 
-    Two signals, either sufficient. A word that points at something said
-    earlier, or too few content words to stand up alone — "how often?" names
-    no subject at all, and neither does "and for contractors?".
+    Three signals, any sufficient. A word that points at something said
+    earlier, too few content words to stand up alone — "how often?" names
+    no subject at all, and neither does "and for contractors?" — or an opening
+    that carries on from the last question.
 
     Deliberately generous: resolving a question that did not need it costs
     one model call and returns the question unchanged, while failing to
@@ -169,7 +174,7 @@ def looks_like_a_follow_up(question: str) -> bool:
     perfectly clearly.
     """
     words = set(_WORD_RE.findall(question.lower()))
-    if words & _ANAPHORA:
+    if words & _ANAPHORA or _CARRIES_ON.match(question):
         return True
     return len(tokenize(question)) <= _ELLIPTICAL_TERMS
 
@@ -220,7 +225,7 @@ def resolve_offline(question: str, conversation: Conversation) -> str:
     Concatenation rather than substitution: with no model there is no way to
     work out *which* words "that" stands for, but retrieval is a bag of
     terms, so appending the previous question's subject puts the search back
-    in the right neighbourhood. Cruder than a rewrite and honest about it —
+    in the right neighborhood. Cruder than a rewrite and honest about it —
     the caller shows the result either way, so the reader can see that a
     machine guessed and what it guessed.
     """
@@ -238,12 +243,18 @@ def resolve_offline(question: str, conversation: Conversation) -> str:
     return f"{question.rstrip('?').strip()} — {previous.subject.rstrip('?').strip()}"
 
 
+class NoRewrite(Exception):
+    """The model was asked to rewrite a follow-up and gave nothing usable back."""
+
+
 def resolve_question(question: str, conversation: Conversation, provider=None) -> tuple[str, bool]:
     """Turn a follow-up into a standalone question.
 
     Returns `(resolved question, whether it was rewritten)`. The flag is what
     the shell uses to decide whether to show its work: a question that came
     back unchanged needs no explanation, and a rewritten one always does.
+    A model's reply that is no rewrite raises `NoRewrite`, so the caller can say
+    the question went on as typed (800).
     """
     if not conversation.turns or not looks_like_a_follow_up(question):
         return question, False
@@ -270,6 +281,6 @@ def resolve_question(question: str, conversation: Conversation, provider=None) -
     # they can understand rather than a search for something they never
     # asked about.
     if not resolved or len(resolved) > max(300, len(question) * 6):
-        return question, False
+        raise NoRewrite
 
     return resolved, resolved.strip() != question.strip()

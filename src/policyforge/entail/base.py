@@ -23,8 +23,8 @@ them should be crossed casually:
 
 1. **`check_answer` is not touched.** It stays pure, exact, and dependency
    free. Its warnings remain facts.
-2. **These findings are opinions, and are labelled as such.** Mixing a
-   model's judgement into a list of verified facts would devalue the facts,
+2. **These findings are opinions, and are labeled as such.** Mixing a
+   model's judgment into a list of verified facts would devalue the facts,
    which are the more useful half.
 3. **This is never an eval grader.** The harness keeps deciding with
    patterns, or it stops being able to measure the thing it exists for.
@@ -123,7 +123,7 @@ def _segments(text: str) -> list[str]:
 
 @dataclass(frozen=True)
 class Verdict:
-    """One judgement, and why."""
+    """One judgment, and why."""
 
     label: str
     #: Free text from the judge. Kept because "the passage names IT Asset
@@ -251,7 +251,7 @@ def unsupported_claims(
 
     A sentence citing several passages is supported if *any* of them
     carries it, because an answer is allowed to draw one claim from two
-    documents and citing both is the behaviour the prompt asks for.
+    documents and citing both is the behavior the prompt asks for.
     """
     judged = _judged if _judged is not None else judge_cited_sentences(text, passages, entailer)
     findings: list[Unsupported] = []

@@ -343,12 +343,12 @@ def parse_hipaa_security_rule(xml_text: str) -> list[Control]:
     subpart_text = xml_text[subpart_start : subpart_end if subpart_end != -1 else None]
 
     controls: list[Control] = []
-    recognised: list[str] = []
+    recognized: list[str] = []
     for match in _SECTION_RE.finditer(subpart_text):
-        recognised.append(match.group("id"))
+        recognized.append(match.group("id"))
         controls.extend(_parse_section(match.group("id"), match.group("head"), match.group("body")))
 
-    _require_every_section(recognised, in_subpart=_ANY_SECTION_RE.findall(subpart_text))
+    _require_every_section(recognized, in_subpart=_ANY_SECTION_RE.findall(subpart_text))
     _require_related_sections_exist(controls)
     return controls
 
@@ -376,7 +376,7 @@ def _require_related_sections_exist(controls: list[Control]) -> None:
 _ANY_SECTION_RE = re.compile(r'<DIV8 N="([^"]+)" TYPE="SECTION"')
 
 
-def _require_every_section(recognised: list[str], *, in_subpart: list[str]) -> None:
+def _require_every_section(recognized: list[str], *, in_subpart: list[str]) -> None:
     """Refuse a parse that skipped a section Subpart C contains.
 
     **The failure this guards does not raise on its own.** `_SECTION_RE`
@@ -397,11 +397,11 @@ def _require_every_section(recognised: list[str], *, in_subpart: list[str]) -> N
     `info_blocking._require_every_section` are the same check with
     different anchors.
     """
-    missed = [n for n in in_subpart if n not in recognised]
+    missed = [n for n in in_subpart if n not in recognized]
     if missed:
         raise ValueError(
             f"Subpart C contains {len(in_subpart)} section(s) and only "
-            f"{len(recognised)} were recognised; missed {missed}. Either eCFR "
+            f"{len(recognized)} were recognized; missed {missed}. Either eCFR "
             f"changed how it numbers the Security Rule, or _SECTION_RE no longer "
             f"matches it — and the catalog returned would be short, not wrong."
         )

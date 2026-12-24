@@ -24,8 +24,6 @@ kind of store; this is its Confluence entry point.
 
 from __future__ import annotations
 
-from pathlib import Path
-
 from policyforge.export.publisher import (  # noqa: F401 — re-exported for callers
     ABSENT,
     IN_SYNC,
@@ -35,16 +33,3 @@ from policyforge.export.publisher import (  # noqa: F401 — re-exported for cal
     DriftResult,
     drift_documents,
 )
-
-
-def wiki_drift(root: Path, *, host: str, only: str = "") -> DriftReport:
-    """Where every published page stands against the tree that owns it.
-
-    `only` narrows the run to paths containing that substring, for the same
-    reason `publish` has it: a scheduled job that knows which documents a
-    team owns should not read the whole space.
-    """
-    from policyforge.content.tree import load_content_tree
-
-    documents, _ = load_content_tree(root)
-    return drift_documents(ConfluencePublisher(host=host), documents, only=only)

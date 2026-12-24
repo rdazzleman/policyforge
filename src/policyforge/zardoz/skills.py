@@ -2,8 +2,8 @@
 
 Until now Zardoz's whole world was the synced corpus: ask it something, it
 finds passages and answers from them. But half the questions people have
-about a compliance programme are not answerable from any document, because
-they are questions *about* the programme rather than about its prose. Which
+about a compliance program are not answerable from any document, because
+they are questions *about* the program rather than about its prose. Which
 controls does nobody own. What did the catalog change last month. How many
 organization-defined values are still undecided. Nothing in a Standard says
 any of that; it falls out of set arithmetic over the registry, the catalogs
@@ -13,7 +13,7 @@ Those computations already exist as CLI commands. What was missing was a way
 to reach them from the place people are actually asking the question.
 
 **The model routes; the report speaks.** A skill is chosen by the model —
-that is a judgement about intent, which is what models are for — and then
+that is a judgment about intent, which is what models are for — and then
 its output is printed *verbatim*. The model never reads a result and tells
 you about it. That division is the whole safety property here: a paraphrase
 of "14 orphaned controls" can become "mostly in the audit family" with
@@ -30,19 +30,18 @@ to publish could not be written in this file.
 
 from __future__ import annotations
 
+import re
 import shlex
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from itertools import pairwise
 from pathlib import Path
 
-from policyforge.llm import effort
-from policyforge.llm.base import SchemaReplyError, TruncatedResponse
-from policyforge.llm.prompts import Prompt, register
-
-from .budgets import ROUTING_TOKENS
+from policyforge.effects import checked
+from policyforge.llm.spend import SpendRefused, SpendStopped
 
 #: What a router returns when the question is about the documents rather
-#: than about the programme. The common case, and the default.
+#: than about the program. The common case, and the default.
 NO_SKILL = "documents"
 
 
@@ -78,6 +77,31 @@ class Skill:
     #: The order `run` expects its positional words in. Only matters for a
     #: skill taking more than one argument.
     argument_order: tuple[str, ...] = ()
+    #: What each argument's value has to be (713): a function from what the model
+    #: filled to the value in the source that holds them, or None when that source
+    #: holds no such thing. `enum` arguments carry their own list and need none, and
+    #: an argument with neither fails below, so a skill cannot take a phrase by
+    #: omission.
+    takes: dict[str, Callable] = field(default_factory=dict)
+    #: The argument it can't run from a question without.
+    required: tuple[str, ...] = ()
+    #: The one question to ask when an argument can't be filled, from the state and
+    #: the value that didn't resolve. None sends the question to the documents.
+    asks: Callable | None = None
+    #: A question matching this points at a requirement, so unless one of its words
+    #: is a citation in a loaded catalog it asks, though the report would run without.
+    points_at: re.Pattern | None = None
+    #: Whether it can call a model, and what it writes (`policyforge.effects`).
+    #: Keyword-only and without a default, so a skill cannot be added
+    #: undeclared.
+    calls_model: bool = field(kw_only=True)
+    writes: tuple[str, ...] = field(kw_only=True)
+
+    def __post_init__(self):
+        checked(self.calls_model, self.writes)
+        for key, spec in self.arguments.items():
+            if "enum" not in spec and key not in self.takes:
+                raise ValueError(f"{self.name}.{key} has no enum and nothing checking its type")
 
     def as_args(self, values: dict | None) -> list[str]:
         """Typed arguments, in the positional form `run` already parses.
@@ -100,7 +124,32 @@ class Skill:
         return words
 
 
-def _catalog_paths(state) -> list[str]:
+def _named_catalogs(state, *, program: bool = True) -> list[str] | None:
+    """The catalog files `--controls` or `program.catalogs` names, or None.
+
+    None means nothing names them, and the shell answers from what the
+    framework registry finds on disk. `program=False` skips the profile:
+    an inventory of what is held (`/hitrust`) is answered from disk whatever
+    the program's scope (product's ruling on issue 611).
+    """
+    if getattr(state, "controls_paths", None):
+        return [str(p) for p in state.controls_paths]
+    config = getattr(state, "config", None) or {}
+    profile = config.get("program")
+    if program and (
+        profile is not None and (not isinstance(profile, dict) or "catalogs" in profile)
+    ):
+        # The CLI's scope, from the CLI's function (issue 611). A profile it
+        # refuses is refused here too, and `run_skill` prints the reason:
+        # answering from every catalog on disk instead would count a
+        # different program from the one configured, without saying so.
+        from policyforge.cli._common import resolve_catalogs
+
+        return [str(p) for p in resolve_catalogs((), config=config, echo=False)]
+    return None
+
+
+def _catalog_paths(state, *, program: bool = True) -> list[str]:
     """The catalog files this shell is answering from.
 
     Split out of `_controls` so a report can name them. A suggested
@@ -109,25 +158,38 @@ def _catalog_paths(state) -> list[str]:
     """
     from policyforge.frameworks.registry import discover
 
-    if state.controls_paths:
-        return [str(p) for p in state.controls_paths]
+    named = _named_catalogs(state, program=program)
+    if named is not None:
+        return named
     return [str(f.controls_path) for f in discover(state.config) if f.has_controls]
 
 
-def _controls(state):
-    """The control catalogs on disk, discovered rather than configured.
+def _controls(state, *, program: bool = True, whole: bool = False):
+    """The controls of the catalogs `_catalog_paths` names, as the engine
+    processes them (`frameworks.levels.processing_view`, 982), or every
+    statement with `whole`, for a reader that classifies levels itself.
 
     A question about coverage should not require somebody to have passed
-    `--controls` when they opened the shell. The framework registry already
-    knows what is on disk, and using it means the shell answers with whatever
-    the repository actually holds.
+    `--controls` when they opened the shell. Without it, the shell answers
+    from `program.catalogs` when the config declares it, as the CLI's
+    commands do, and otherwise from every catalog the framework registry
+    finds on disk.
+
+    A catalog that cannot be read is skipped only when it was discovered.
+    One that `--controls` or the program names is loaded as the CLI loads
+    it, so its error reaches `run_skill`: answering from the others would
+    count a program smaller than the one configured, without saying so.
     """
     from policyforge.ingest.schema import load_controls
 
-    paths = _catalog_paths(state)
+    named = _named_catalogs(state, program=program)
+    if named is not None:
+        from policyforge.cli._common import load_catalogs
+
+        return load_catalogs([Path(path) for path in named], whole=whole)
 
     controls = []
-    for path in paths:
+    for path in _catalog_paths(state, program=program):
         try:
             controls.extend(load_controls(Path(path)))
         except (OSError, ValueError):
@@ -138,7 +200,11 @@ def _controls(state):
     from policyforge.crosswalk.overlay import apply_overlays, load_overlays
 
     apply_overlays(controls, load_overlays())
-    return controls
+    if whole:
+        return controls
+    from policyforge.frameworks.levels import config_scopes, processing_view
+
+    return processing_view(controls, config_scopes())
 
 
 def _coverage(state, args: list[str]) -> str:
@@ -152,7 +218,8 @@ def _coverage(state, args: list[str]) -> str:
         unadopted_note,
     )
 
-    controls = _controls(state)
+    # Whole (982): coverage classifies each level itself and names what it leaves out.
+    controls = _controls(state, whole=True)
     if not controls:
         return "No control catalogs on disk. Run `policyforge etl-oscal` first."
     if not state.topics:
@@ -161,10 +228,56 @@ def _coverage(state, args: list[str]) -> str:
             "against. Copy config/topics.example.yaml to config/topics.yaml."
         )
 
+    segment_slug = None
+    cleaned_args = []
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if a == "--segment" and i + 1 < len(args):
+            segment_slug = args[i + 1]
+            i += 2
+        elif a.startswith("--segment="):
+            segment_slug = a.split("=", 1)[1]
+            i += 1
+        else:
+            cleaned_args.append(a)
+            i += 1
+
+    from policyforge.segments import parse_segments
+
+    config = state.config or {}
+    segments = parse_segments(config)
+    if not segment_slug:
+        for a in cleaned_args:
+            match = next((s for s in segments if s.slug.lower() == a.lower()), None)
+            if match is not None:
+                segment_slug = match.slug
+                cleaned_args.remove(a)
+                break
+
+    segment_obj = None
+    if segment_slug:
+        segment_obj = next((s for s in segments if s.slug == segment_slug), None)
+        if segment_obj is None:
+            declared = ", ".join(s.slug for s in segments) or "none"
+            return f"Unknown segment {segment_slug!r}. Declared segments: {declared}."
+
+        from policyforge.mapping.crosswalk import normalize_framework
+        from policyforge.segments import segment_framework_keys
+
+        seg_keys = segment_framework_keys(segment_obj, config)
+
+        controls = [
+            c
+            for c in controls
+            if normalize_framework(c.framework).lower() in seg_keys
+            or c.framework.lower() in seg_keys
+        ]
+
     # analyze_coverage takes controls already narrowed: "orphaned" is only
     # meaningful relative to a stated scope, so the filtering is the
     # caller's job and the scope has to be named in the report.
-    baseline = next((a for a in args if a.lower() in ("low", "moderate", "high")), None)
+    baseline = next((a for a in cleaned_args if a.lower() in ("low", "moderate", "high")), None)
     if baseline:
         controls = [c for c in controls if c.baseline and baseline in c.baseline.lower()]
         if not controls:
@@ -175,7 +288,7 @@ def _coverage(state, args: list[str]) -> str:
     # orphan by construction — no topic anchors to its ids — so the
     # denominator grew with every catalog installed and the headline fell
     # while the numerator never moved: 1657 -> 1754 in scope, 814 owned
-    # both sides, 49% -> 46%. Nothing about the programme had changed.
+    # both sides, 49% -> 46%. Nothing about the program had changed.
     #
     # **And in scope is what the registry ANCHORS, not what it COULD
     # anchor.** Those read the same and are not: the first bundled
@@ -194,23 +307,28 @@ def _coverage(state, args: list[str]) -> str:
     from policyforge.frameworks.registry import config_or_defaults
     from policyforge.frameworks.vacated import declared_vacated
 
+    scope = scope_label(nist, baseline)
+    if segment_obj is not None:
+        seg_header = f"segment {segment_obj.slug} ({', '.join(sorted(segment_obj.catalogs))})"
+        scope = f"{scope}, {seg_header}" if baseline else seg_header
+
     report = analyze_coverage(
         state.topics,
         nist,
         vacated=declared_vacated(config_or_defaults("vacated paragraphs were read")),
-        scope=scope_label(nist, baseline),
+        scope=scope,
         other_controls=other,
         crosswalk=build_crosswalk(controls),
         # **Passed, because the CLI passes it and they answer one question.**
         # Without it every lookup returns None, None is not in
-        # PARTIAL_RELATIONSHIPS, and a mapping an organisation reviewed and
+        # PARTIAL_RELATIONSHIPS, and a mapping an organization reviewed and
         # recorded as `superset` or `intersects` counts as FULL coverage
         # here while counting as partial in `policyforge coverage`.
         #
         # Measured before fixing, with every HIPAA mapping recorded as
         # superset: the shell said 65 of 74 covered and the CLI said 0.
         # Two views of one registry, disagreeing about what the
-        # organisation's own reviewed decision means.
+        # organization's own reviewed decision means.
         #
         # `_controls` already applies the overlays to the controls; this is
         # the same overlays read for their relationships rather than their
@@ -304,6 +422,61 @@ def _history(state, args: list[str]) -> str:
     return "\n".join(lines)
 
 
+#: A report shorter than this prints whole: a summary of it would be as long,
+#: and holding three findings back behind a word makes somebody type twice.
+_SUMMARY_FROM = 30
+_FULL = "--full"
+
+
+def _wants_full(args: list[str]) -> tuple[bool, list[str]]:
+    """Whether `--full` was asked for, and the arguments without it."""
+    rest = [arg for arg in args if arg.lower() != _FULL]
+    return len(rest) != len(args), rest
+
+
+def _summary_first(state, report: str, summary: str, command: str, *, full: bool) -> str:
+    """A long report's summary, with the report held for the word `full` (716):
+    2,257 lines of `/check` scrolled away the sentence saying what they were."""
+    if full or len(report.splitlines()) < _SUMMARY_FROM:
+        return report
+    state.hold(report)
+    return "\n".join([summary, "", f"Type full for every line, or {command} {_FULL}."])
+
+
+def _no_tree(state, root: Path, nothing_to: str) -> str:
+    """There is no tree at `root`, and what gets one from where this session stands.
+
+    Nothing named one: both ways to name one, since a sync or a config line
+    each does it (715). The record named one that has gone: only a sync, since
+    the record comes before the config. A configured path that is missing
+    stays as it reads: the path is the thing to correct.
+
+    The command is built as `Corpus.tree_note` builds its own, so following it
+    writes this session's corpus and keeps the host its snapshot was synced from.
+    """
+    from .corpus import after_sync, reported_tree, sync_command
+
+    corpus = state.corpus
+    said = f"No content tree at {reported_tree(root, corpus)}, so there is nothing to {nothing_to}."
+    recorded = corpus is not None and corpus.content_dir and Path(corpus.content_dir) == root
+    if state.content_dir is not None and not recorded:
+        return said
+    command = sync_command(state.corpus_dir, None, corpus.host if corpus is not None else "")
+    if recorded:
+        return (
+            f"{said} The last sync read it from there: to sync from where it is now, "
+            f"run `{command}`, {after_sync(state.surface)}."
+        )
+    if state.surface == "zardoz":
+        ways = (
+            f"run `{command}`, then /reload; or set `zardoz.content_dir` in config, "
+            "then start the shell again"
+        )
+    else:
+        ways = f"run `{command}`, or set `zardoz.content_dir` in config, then restart this server"
+    return f"{said} To name one, {ways}."
+
+
 def _check(state, args: list[str]) -> str:
     from policyforge.content.check import check_tree
 
@@ -311,11 +484,18 @@ def _check(state, args: list[str]) -> str:
 
     root = Path(state.content_dir or DEFAULT_CONTENT_DIR)
     if not root.exists():
-        return f"No content tree at {root}, so there is nothing to check."
+        return _no_tree(state, root, "check")
     from policyforge.org.context import org_actors
 
     config = state.config or {}
-    return check_tree(root, org_actors=org_actors(config), config=config).format_report()
+    report = check_tree(root, org_actors=org_actors(config), config=config)
+    return _summary_first(
+        state,
+        report.format_report(),
+        report.format_summary(),
+        "/check",
+        full=_wants_full(args)[0],
+    )
 
 
 def _catalogs_used(controls) -> str:
@@ -357,6 +537,84 @@ def _catalogs_used(controls) -> str:
     return line
 
 
+#: A quote opens at a word's start or after `=`, so the apostrophes in
+#: `Bob's and Al's Policy` and `O'Reilly's` stay words a topic can match.
+_OPENS = r"(?<![^\s=])"
+_TYPED_WORD = re.compile(rf"""(?:{_OPENS}"[^"]*"|{_OPENS}'[^']*'|\S)+""")
+_QUOTED = re.compile(rf"""{_OPENS}"([^"]*)"|{_OPENS}'([^']*)'""")
+
+
+def _unquoted(args: list[str]) -> list[str]:
+    """`args` as a terminal would hand them to the CLI.
+
+    The shell has already split the line on spaces, quotes and all, and a path
+    holding a space may well be quoted. Not `shlex`, which eats a Windows path's
+    backslashes and refuses a lone apostrophe (`/satisfies Bob's policy`).
+    """
+    words = _TYPED_WORD.findall(" ".join(args))
+    return [_QUOTED.sub(lambda m: m.group(1) or m.group(2) or "", word) for word in words]
+
+
+def _parse_satisfies(ctx, args: list[str]) -> tuple[list[str], list[str], bool]:
+    """Read `args` with `policyforge satisfies`' own parser (717).
+
+    So a slash command takes what its CLI command takes, and refuses what that
+    refuses in the same words. Returns the positional words, the `--document`
+    values, and whether `--help` was asked for, leaving the other options in
+    `ctx.params`.
+
+    The two document paths are taken out before the types run, so they skip the
+    check their type would make, which asks whether a path exists from the working
+    directory. A session's tree needn't be there: `_satisfies_selection` asks the
+    tree instead.
+    """
+    command = ctx.command
+    opts, rest, _order = command.make_parser(ctx).parse_args(args=list(args))
+    first = opts.pop("document", None)
+    words = [first, *rest] if isinstance(first, str) else rest
+    paths = opts.pop("document_paths", None) or []
+    help_option = command.get_help_option(ctx)
+    for param in command.params:
+        param.handle_parse_result(ctx, opts, [])
+    return words, paths, bool(help_option and opts.get(help_option.name))
+
+
+def _satisfies_selection(ctx, documents, root: Path, words: list[str], paths: list[str]) -> list:
+    """The documents a slash command names, chosen by the CLI's own functions.
+
+    Beyond the CLI: no selection is the whole tree, and bare words are a topic or
+    a slug (`/satisfies doc 01`). A path is read as given, then against the tree,
+    since a report prints paths from there. Anything path-shaped that names no
+    document is refused as the CLI refuses it.
+    """
+    from policyforge.cli.program import require_one_selection, select_documents
+
+    from .corpus import slugify
+
+    in_tree = {d.path.resolve() for d in documents}
+
+    def located(value: str) -> Path:
+        as_given = Path(value)
+        return next((p for p in (as_given, root / value) if p.resolve() in in_tree), as_given)
+
+    named = [located(path) for path in paths]
+    topics = list(ctx.params["topic_names"])
+    if words:
+        # Joined, because the shell splits a line on spaces and a path may hold one.
+        typed = " ".join(words)
+        slug = slugify(typed)
+        is_slug = any(slugify(d.topic) == slug or slugify(d.slug) == slug for d in documents)
+        if located(typed).resolve() in in_tree:
+            named.append(located(typed))
+        elif not is_slug and ("/" in typed or "\\" in typed or typed.lower().endswith(".md")):
+            named.append(Path(typed))
+        else:
+            topics.append(typed)
+    if named or topics or ctx.params["every"]:
+        require_one_selection(named, topics, ctx.params["every"])
+    return select_documents(documents, root, named, topics)
+
+
 def _satisfies(state, args: list[str]) -> str:
     """Which requirements a document cites, and which resolve to nothing.
 
@@ -364,18 +622,53 @@ def _satisfies(state, args: list[str]) -> str:
     that one starts from a requirement and finds the document, this one
     starts from the documents and finds what they can prove.
     """
+    import io
+    import json
+
+    import click
+    from click.core import ParameterSource
+
+    from policyforge.cli._common import load_catalogs
+    from policyforge.cli.program import satisfies_cmd
     from policyforge.content.tree import load_content_tree
     from policyforge.crosswalk.overlay import accepted_rows, load_overlays
     from policyforge.mapping.crosswalk import build_crosswalk
-    from policyforge.topics.satisfies import build_report, format_report
+    from policyforge.topics.registry import load_registry
+    from policyforge.topics.satisfies import (
+        as_records,
+        build_report,
+        format_report,
+        format_summary,
+        gate_failure,
+    )
 
-    from .corpus import DEFAULT_CONTENT_DIR, slugify
+    from .corpus import DEFAULT_CONTENT_DIR
 
-    root = Path(state.content_dir or DEFAULT_CONTENT_DIR)
+    full, args = _wants_full(args)
+    ctx = click.Context(satisfies_cmd, info_name="policyforge satisfies")
+
+    def refused(error: click.UsageError) -> str:
+        # What the CLI prints for it, usage line included.
+        error.ctx = ctx
+        printed = io.StringIO()
+        error.show(file=printed)
+        return printed.getvalue().rstrip()
+
+    try:
+        words, paths, wants_help = _parse_satisfies(ctx, _unquoted(args))
+    except click.UsageError as error:
+        return refused(error)
+    if wants_help:
+        return ctx.get_help()
+    params = ctx.params
+
+    root = params["content_override"] or Path(state.content_dir or DEFAULT_CONTENT_DIR)
     if not root.exists():
-        return f"No content tree at {root}, so there is nothing to check citations in."
+        return _no_tree(state, root, "check citations in")
 
-    controls = _controls(state)
+    controls = (
+        load_catalogs(params["controls_paths"]) if params["controls_paths"] else _controls(state)
+    )
     if not controls:
         return "No control catalogs on disk. Run `policyforge etl-oscal` first."
 
@@ -383,45 +676,55 @@ def _satisfies(state, args: list[str]) -> str:
     if not documents:
         return f"No documents in {root}, so there is nothing to check."
 
-    wanted = " ".join(args).strip()
-    if wanted:
-        # By frontmatter topic or by filename slug, as the CLI matches:
-        # `generate` names a file for the topic's slug and adds the
-        # frontmatter `topic:` only when the document is published, so
-        # matching frontmatter alone finds nothing in a freshly generated
-        # tree -- which is when this report is most worth running.
-        slug = slugify(wanted)
-        selected = [d for d in documents if slugify(d.topic) == slug or slugify(d.slug) == slug]
-        if not selected:
-            return (
-                f"No document in {root} belongs to {wanted!r}. Documents are matched "
-                f"on their frontmatter topic or their filename slug."
-            )
-    else:
-        selected = list(documents)
+    try:
+        selected = _satisfies_selection(ctx, documents, root, words, paths)
+    except click.UsageError as error:
+        return refused(error)
+
+    topics = state.topics or ()
+    if ctx.get_parameter_source("topics_path") is ParameterSource.COMMANDLINE:
+        # As `satisfies` reads it (761): an anchor doesn't need an owner to be read.
+        path = params["topics_path"]
+        topics = load_registry(path, require_owner=False).topics if path.exists() else []
 
     evidences = build_report(
         selected,
         controls=controls,
         crosswalk=build_crosswalk(controls),
         provenance=accepted_rows(load_overlays()),
-        topics=state.topics or (),
+        topics=topics,
     )
 
-    unknown = sum(len(e.unknown) for e in evidences)
+    # The CLI's stderr has nowhere else to go here, and a shell has no exit code
+    # to set, so the line that would explain one is what `--strict` leaves.
+    failure = gate_failure(
+        evidences, strict=params["strict"], require_reviewed=params["require_reviewed"]
+    )
+    tail = ["", failure] if failure else []
+    if params["as_json"]:
+        return "\n".join([json.dumps(as_records(evidences), indent=2), *tail])
+
+    # Every instance, as each document's own line counts them.
+    unknown = sum(e.unknown_occurrences for e in evidences)
     header = [_catalogs_used(controls)]
     if unknown:
         header.append(
             f"{unknown} citation(s) resolve to nothing in those catalogs — "
             f"`satisfies --strict` would exit non-zero."
         )
-    return "\n".join([*header, "", format_report(evidences)])
+    return _summary_first(
+        state,
+        "\n".join([*header, "", format_report(evidences), *tail]),
+        "\n".join([*header, "", format_summary(evidences), *tail]),
+        " ".join(["/satisfies", *args]),
+        full=full,
+    )
 
 
 def _frameworks(state, args: list[str]) -> str:
-    from policyforge.frameworks.registry import check_licences
+    from policyforge.frameworks.registry import check_licenses
 
-    report = check_licences(state.config)
+    report = check_licenses(state.config)
     if not report.frameworks:
         return "No framework catalogs on disk."
     return report.format_report()
@@ -441,10 +744,12 @@ def _hitrust(state, args: list[str]) -> str:
     Rule, ARC-AMPE and FedRAMP; knowing how many edges that gives you is
     what decides whether a mapping run is worth doing.
     """
-    from policyforge.ingest.levelled import FRAMEWORK, summarize
+    from policyforge.ingest.leveled import FRAMEWORK, summarize
     from policyforge.mapping.crosswalk import requirement_crosswalk
 
-    controls = _controls(state)
+    # The library held, not the program's scope (product's ruling on 611),
+    # every statement of it, as `etl` summarizes an export (982).
+    controls = _controls(state, program=False, whole=True)
     catalog = [c for c in controls if c.framework == FRAMEWORK or c.requirements]
     if not catalog:
         return (
@@ -452,7 +757,7 @@ def _hitrust(state, args: list[str]) -> str:
             "this project never bundles, so you supply your own MyCSF export:\n"
             "  policyforge etl-hitrust --export local_content/hitrust/<export>.csv\n"
             "That prints what the export contains. Add `--out` to write a "
-            "controls.json, but only into a repository whose licence permits "
+            "controls.json, but only into a repository whose license permits "
             "holding it."
         )
 
@@ -535,7 +840,14 @@ def _bundle(state, args: list[str]) -> str:
 
     owner = " ".join(args).strip()
     if not owner:
-        owners = sorted({t.owner for t in state.topics})
+        owners = sorted({t.owner for t in state.topics if t.owner})
+        if not owners:
+            from policyforge.topics.registry import UNASSIGNED
+
+            return (
+                "The registry names no owners yet, so there is no team to name: every topic's "
+                f"owner is blank or still {UNASSIGNED}."
+            )
         return (
             "Name a team. Owners in the registry: " + ", ".join(owners) + "\n"
             "  e.g. /bundle Security Engineering"
@@ -546,7 +858,43 @@ def _bundle(state, args: list[str]) -> str:
         return "No control catalogs on disk. Run `policyforge etl-oscal` first."
 
     nist = [c for c in controls if _is_nist_control(c)]
-    return team_bundle(state.topics, nist, owner, crosswalk=build_crosswalk(controls)).render()
+    return team_bundle(
+        state.topics,
+        nist,
+        owner,
+        crosswalk=build_crosswalk(controls),
+        sources=_document_sources(state),
+    ).render()
+
+
+def _document_sources(state):
+    """Where `/bundle` and `/addresses` look for a topic's documents (605):
+    the session's content tree, which is None when none was named and
+    `docs/` is absent, and its synced corpus. On the MCP server each licensed file it lists
+    counts toward the result's `licensed: N` (product on #888)."""
+    from policyforge.topics.bundles import DocumentSources
+
+    from .corpus import reported_tree
+
+    sources = DocumentSources.load(state.content_dir, corpus=state.corpus)
+    sources.shown = reported_tree(state.content_dir, state.corpus)
+    if state.surface == "mcp":
+        sources.label = _counting_label(state)
+    return sources
+
+
+def _counting_label(state):
+    """`DocumentSources.label` for a client: the key as it stands, each licensed file under
+    it counted (product on #888)."""
+    from .shell import licensed_on_disk
+
+    licensed = licensed_on_disk(state)
+
+    def label(key: str, paths: list) -> str:
+        state.licensed_shown.update(str(path) for path in paths if licensed(path))
+        return key
+
+    return label
 
 
 def _addresses(state, args: list[str]) -> str:
@@ -555,6 +903,12 @@ def _addresses(state, args: list[str]) -> str:
     The assessor's direction of travel: they name a citation, often not a
     NIST one, and want the document.
     """
+    view = addresses_view(state, " ".join(args))
+    return view if isinstance(view, str) else view.render()
+
+
+def addresses_view(state, requirement: str):
+    """The `RequirementView` for `requirement`, or why there can't be one."""
     from policyforge.mapping.crosswalk import build_crosswalk
     from policyforge.topics.bundles import requirement_view
 
@@ -564,13 +918,19 @@ def _addresses(state, args: list[str]) -> str:
             "for a requirement. Copy config/topics.example.yaml to config/topics.yaml."
         )
 
-    requirement = " ".join(args).strip()
+    requirement = requirement.strip()
     if not requirement:
         return "Name a requirement — e.g. /addresses AC-2, or /addresses 164.308(a)(1)(i)."
 
-    controls = _controls(state)
-    if not controls:
+    from policyforge.frameworks.levels import config_scopes, processing_view, reference_index
+
+    whole = _controls(state, whole=True)
+    if not whole:
         return "No control catalogs on disk. Run `policyforge etl-oscal` first."
+    # Processed as the engine processes them, with what the scope leaves out
+    # known by name (982).
+    scopes = config_scopes()
+    controls = processing_view(whole, scopes)
 
     nist = [c for c in controls if _is_nist_control(c)]
     other = [c for c in controls if not _is_nist_control(c)]
@@ -580,7 +940,159 @@ def _addresses(state, args: list[str]) -> str:
         requirement,
         other_controls=other,
         crosswalk=build_crosswalk(controls),
-    ).render()
+        sources=_document_sources(state),
+        reference=reference_index(whole, scopes),
+    )
+
+
+def _an_owner(value, state) -> str | None:
+    """The registry's spelling of this owner, by the match `team_bundle` makes."""
+    wanted = str(value).strip().casefold()
+    owners = (topic.owner.strip() for topic in state.topics)
+    return next((owner for owner in owners if owner.casefold() == wanted), None)
+
+
+def _a_requirement(value, state, controls=None) -> str | None:
+    """The catalog's spelling of this citation, by the lookup `/addresses` makes."""
+    from policyforge.topics.bundles import requirement_view
+
+    if not state.topics:
+        return None
+    controls = _controls(state) if controls is None else controls
+    view = requirement_view(
+        state.topics,
+        [c for c in controls if _is_nist_control(c)],
+        str(value),
+        other_controls=[c for c in controls if not _is_nist_control(c)],
+    )
+    return None if view.unknown else view.requirement_id
+
+
+#: How many of a question's distinct words are looked up. A citation in a question
+#: comes early, and a pasted page shouldn't walk every catalog once per word.
+_MOST_WORDS_LOOKED_UP = 64
+#: What a citation looks like as typed: a family in capitals, a digit beside a letter,
+#: or a digit joined to more of an id. Through their parts, "at", "map" and "2" are ids
+#: in the shipped catalogs too, and in a sentence they're its ordinary words.
+_LOOKS_CITED = re.compile(r"[A-Z]{2}|[A-Za-z]-?\d|\d[A-Za-z.(-]")
+#: An id that can't be read as an ordinary word: a letter with a digit or a point.
+_AN_ID_NOT_A_WORD = re.compile(r"[A-Za-z].*[\d.]|[\d.].*[A-Za-z]")
+
+
+def _whole_ids_in(words: list[str], controls) -> list[str]:
+    """What these words spell of a catalog's own ids, in any case, one word or two.
+
+    "Govern 1.1" is two words, and neither looks like a citation or is an id alone.
+    "gv.oc" has no capitals and no digit. Spelled whole they can only be the id.
+    """
+    ids = {
+        str(control.control_id).casefold()
+        for control in controls
+        if _AN_ID_NOT_A_WORD.search(str(control.control_id))
+    }
+    pairs = [" ".join(pair) for pair in pairwise(words)]
+    return [spelled for spelled in (*words, *pairs) if spelled.casefold() in ids]
+
+
+def _names_a_requirement(question: str, state) -> bool:
+    """Whether a word of this question is a citation in a loaded catalog.
+
+    A word that looks like one as typed, or a catalog's whole id, then by the lookup,
+    so no spelling needs listing: "AC-2" and "Govern 1.1" are ones and "HIPAA" and
+    "800-53" aren't. Catalogs that won't load name nothing, and the question asks.
+    """
+    said = [word.strip("\"'.,;:!?") for word in question.split()][:_MOST_WORDS_LOOKED_UP]
+    cited = [word for word in said if _LOOKS_CITED.search(word)]
+    try:
+        # Whole (982): a reference statement is still a requirement named.
+        controls = _controls(state, whole=True)
+        named = dict.fromkeys((*cited, *_whole_ids_in(said, controls)))
+        return any(_a_requirement(word, state, controls) for word in named)
+    except Exception:  # noqa: BLE001 - a lookup that fails names nothing
+        return False
+
+
+#: The tiers `/history` keeps versions under.
+_HISTORY_TIERS = ("policy", "standard", "procedure", "plan")
+#: The word a person says after a document's name, which its slug doesn't have.
+_TIER_SUFFIX = re.compile(r"-(?:policy|standard|procedure|plan|document|doc)$")
+
+
+def _content_documents(state) -> list:
+    """The content tree's documents; none when there is no tree."""
+    from policyforge.content.tree import load_content_tree
+
+    from .corpus import DEFAULT_CONTENT_DIR
+
+    root = Path(state.content_dir or DEFAULT_CONTENT_DIR)
+    return load_content_tree(root)[0] if root.exists() else []
+
+
+def _a_document(value, state) -> str | None:
+    """This document's slug or topic, as `_satisfies` matches them. Exact but for a
+    tier word: "access review" is not quietly `identity-lifecycle-access-review`."""
+    from .corpus import slugify
+
+    documents = _content_documents(state)
+    slug = slugify(str(value))
+    for wanted in (slug, _TIER_SUFFIX.sub("", slug)):
+        if any(wanted in (slugify(d.slug), slugify(d.topic)) for d in documents):
+            return wanted
+    return None
+
+
+def _a_recorded_document(value, state) -> str | None:
+    """A filename stem for `/history`: a document in the tree, or one with history."""
+    from policyforge.history.version_store import load_history
+
+    from .corpus import slugify
+
+    documents = _content_documents(state)
+    slug = slugify(str(value))
+    for wanted in (slug, _TIER_SUFFIX.sub("", slug)):
+        if any(wanted == slugify(d.slug) for d in documents):
+            return wanted
+        if any(load_history(state.history_dir, f"{tier}/{wanted}") for tier in _HISTORY_TIERS):
+            return wanted
+    return None
+
+
+def _closest_documents(state, value) -> str:
+    """Up to five documents sharing a word with what was named, as one clause. A
+    Standard and its Procedure share a slug, and the slug is what `/satisfies` takes,
+    so it's named once."""
+    from .corpus import slugify
+
+    words = set(_TIER_SUFFIX.sub("", slugify(str(value))).split("-"))
+    scored = {
+        (len(words & set(slugify(document.slug).split("-"))), document.slug)
+        for document in _content_documents(state)
+    }
+    closest = [slug for score, slug in sorted(scored, key=lambda s: (-s[0], s[1])) if score][:5]
+    return f" Closest: {', '.join(closest)}." if closest else ""
+
+
+def _ask_for_a_team(state, value) -> str:
+    named = f"No owner in the registry is called {str(value)!r}. " if value and state.topics else ""
+    return named + _bundle(state, [])
+
+
+def _ask_for_a_citation(state, value) -> str:
+    named = f" {str(value)!r} isn't a document here." if value else ""
+    return (
+        f"Which citation, and in which document?{named}{_closest_documents(state, value)}\n"
+        "`/satisfies <document>` lists what a document cites, and `/addresses <citation>` "
+        "says where a requirement is answered."
+    )
+
+
+def _ask_for_a_document(state, value) -> str:
+    named = f" {str(value)!r} isn't a document here." if value else ""
+    return (
+        f"Which document?{named}{_closest_documents(state, value)}\n"
+        "`/history <tier> <document>` lists its recorded versions: the tier and the "
+        "filename stem `generate` used."
+    )
 
 
 def _first_sentence(text: str) -> str:
@@ -631,7 +1143,7 @@ def _zero_row_reasons(controls, report, catalog_paths=None) -> list[str]:
       -- reads zero for up to three reasons AT ONCE, one per requirement,
       so its row is one counted clause per reason and the counts sum to
       the catalog's whole requirement count (80's ruling on #270):
-      *partial* -- the topics own the control, but the organisation's
+      *partial* -- the topics own the control, but the organization's
       overlay records the mapping as `superset`/`intersects`, so whether
       that is enough is a person's call; *unowned* -- mapped to a control
       no topic owns, so the gap is in the topics and a hand-seeded pair
@@ -733,7 +1245,7 @@ def _zero_row_reasons(controls, report, catalog_paths=None) -> list[str]:
             # requirement, each with its live count, omitted at zero -- and
             # the three counts sum to every requirement the catalog has:
             #
-            #   P  reached only through mappings the organisation recorded as
+            #   P  reached only through mappings the organization recorded as
             #      superset/intersects; whether that is enough is a person's
             #      call. "listed as partial above" holds because `_coverage`,
             #      this function's only production caller, prints
@@ -853,9 +1365,9 @@ def _is_nist_control(control) -> bool:
     know which half of a mixed catalog set is anchorable and which half is
     only reachable through the crosswalk.
     """
-    from policyforge.mapping.crosswalk import anchors_a_topic
+    from policyforge.mapping.crosswalk import measured_by_ownership
 
-    return anchors_a_topic(control.framework)
+    return measured_by_ownership(control.framework)
 
 
 def _boundary(state, args: list[str]) -> str:
@@ -926,9 +1438,12 @@ def _boundary(state, args: list[str]) -> str:
     return "\n".join(lines)
 
 
+#: A public seam read by Zardoz Console: each skill's name, `calls_model` and `writes`.
 SKILLS: dict[str, Skill] = {
     "boundary": Skill(
         name="boundary",
+        calls_model=False,
+        writes=("nothing",),
         summary="What may be sent to the configured model, and why.",
         answers=(
             "what does this send to a model; can this run offline; is my "
@@ -942,6 +1457,8 @@ SKILLS: dict[str, Skill] = {
     ),
     "bundle": Skill(
         name="bundle",
+        calls_model=False,
+        writes=("nothing",),
         summary="Everything one team owns: topics, requirements, documents, cadence.",
         answers=(
             "what is my team responsible for; what does a named team own; which "
@@ -956,9 +1473,14 @@ SKILLS: dict[str, Skill] = {
                 "description": "The team name, exactly as the registry spells it.",
             }
         },
+        takes={"owner": _an_owner},
+        required=("owner",),
+        asks=_ask_for_a_team,
     ),
     "satisfies": Skill(
         name="satisfies",
+        calls_model=False,
+        writes=("nothing",),
         summary="What a document cites, and which citations resolve to nothing.",
         answers=(
             "does this document satisfy a framework; what does our access "
@@ -977,14 +1499,26 @@ SKILLS: dict[str, Skill] = {
             "topic": {
                 "type": "string",
                 "description": (
-                    "One topic or document slug to narrow to, e.g. access-control. "
-                    "Omit to report on the whole tree."
+                    "One topic or document slug to narrow to, e.g. access-control, or a "
+                    "document's path. Omit to report on the whole tree."
                 ),
             }
         },
+        takes={"topic": _a_document},
+        asks=_ask_for_a_citation,
+        # "this HIPAA citation" points at one thing, and nothing in it names which.
+        # "the access control policy" and "the control report" are something else.
+        points_at=re.compile(
+            r"\b(?:the|that|this|an?)\s+(?:\S+\s+){0,3}?(?:citation|requirement|control)\b"
+            r"(?!\s+(?:polic(?:y|ies)|standards?|procedures?|plans?|documents?|docs?|pages?"
+            r"|sections?|sops?|reports?|coverage|mappings?|lists?|status)\b)",
+            re.IGNORECASE,
+        ),
     ),
     "addresses": Skill(
         name="addresses",
+        calls_model=False,
+        writes=("nothing",),
         summary="Who answers for one requirement, and which document says so.",
         answers=(
             "where do we address a named control or citation; which document "
@@ -1004,9 +1538,13 @@ SKILLS: dict[str, Skill] = {
                 "description": "A requirement id, e.g. AC-2 or 164.308(a)(1)(i).",
             }
         },
+        takes={"requirement": _a_requirement},
+        required=("requirement",),
     ),
     "coverage": Skill(
         name="coverage",
+        calls_model=False,
+        writes=("nothing",),
         summary="Which in-scope controls no topic owns, and which two claim.",
         answers=(
             "which controls nobody owns or is responsible for; orphaned controls; "
@@ -1026,10 +1564,15 @@ SKILLS: dict[str, Skill] = {
     ),
     "parameters": Skill(
         name="parameters",
+        calls_model=False,
+        writes=("nothing",),
         summary="Organization-defined values decided and still outstanding.",
         answers=(
-            "how many organization-defined parameters are still undecided; which "
-            "frequencies or thresholds nobody has chosen; ODP status"
+            "how many organization-defined parameters or placeholders are still "
+            "undecided; which values nobody has chosen; ODP status. Not for how "
+            'often something happens or what a value is — "how long do we keep '
+            'firewall logs?" asks what a document states, which is a question for '
+            "the documents."
         ),
         run=_parameters,
         arguments={
@@ -1042,6 +1585,8 @@ SKILLS: dict[str, Skill] = {
     ),
     "drift": Skill(
         name="drift",
+        calls_model=False,
+        writes=("nothing",),
         summary="What a framework update changed, and what it reaches.",
         answers=(
             "what changed in the control catalog; whether a framework update "
@@ -1051,6 +1596,8 @@ SKILLS: dict[str, Skill] = {
     ),
     "history": Skill(
         name="history",
+        calls_model=False,
+        writes=("nothing",),
         summary="Recorded versions of one document.",
         answers=(
             "what changed in a specific document over time; a document's version "
@@ -1063,7 +1610,7 @@ SKILLS: dict[str, Skill] = {
         arguments={
             "tier": {
                 "type": "string",
-                "enum": ["policy", "standard", "procedure"],
+                "enum": list(_HISTORY_TIERS),
                 "description": (
                     "Document tier. Defaults to standard when the question does not say."
                 ),
@@ -1076,9 +1623,14 @@ SKILLS: dict[str, Skill] = {
         # `_history` reads args[0] as the tier and args[1] as the name when
         # both are given, so the order is load-bearing rather than cosmetic.
         argument_order=("tier", "name"),
+        takes={"name": _a_recorded_document},
+        required=("name",),
+        asks=_ask_for_a_document,
     ),
     "check": Skill(
         name="check",
+        calls_model=False,
+        writes=("nothing",),
         summary="Problems in the content tree before anything is published.",
         answers=(
             "whether the document tree is healthy before publishing; broken links "
@@ -1090,7 +1642,9 @@ SKILLS: dict[str, Skill] = {
     ),
     "frameworks": Skill(
         name="frameworks",
-        summary="Catalogs on disk and their licence position.",
+        calls_model=False,
+        writes=("nothing",),
+        summary="Catalogs on disk and their license position.",
         answers=(
             "which frameworks are loaded; what version of a catalog is in use; "
             "whether licensed content is committed"
@@ -1099,6 +1653,8 @@ SKILLS: dict[str, Skill] = {
     ),
     "hitrust": Skill(
         name="hitrust",
+        calls_model=False,
+        writes=("nothing",),
         summary="What the loaded HITRUST catalog holds, and what it maps to.",
         answers=(
             "what is in our HITRUST catalog; how many CSF control references or "
@@ -1109,6 +1665,8 @@ SKILLS: dict[str, Skill] = {
     ),
     "roles": Skill(
         name="roles",
+        calls_model=False,
+        writes=("nothing",),
         summary="Tool and team roles config can assign.",
         answers="what tool or team roles can be configured; what placeholders exist",
         run=_roles,
@@ -1116,576 +1674,23 @@ SKILLS: dict[str, Skill] = {
 }
 
 
-ROUTER_SYSTEM_PROMPT = register(
-    Prompt(
-        name="zardoz.route",
-        version=1,
-        text="""You decide whether a question about an \
-organization's security programme should be answered from its documents or \
-by running an analysis.
-
-You are given the question and a list of analyses. Reply with exactly one
-word: the name of the analysis, or `documents`.
-
-Rules:
-
-1. Prefer `documents`. Most questions are about what a policy says, and the
-   documents are the right source for those. An analysis is for questions
-   about the *programme* — what is missing, what changed, what nobody has
-   decided — which no document states.
-2. Never explain, never add punctuation, never answer the question. One
-   word.
-3. If two could apply, choose the more specific one.
-4. If you are unsure, say `documents`. A wrong analysis wastes a turn; a
-   question sent to the documents that finds nothing gets an honest refusal,
-   which is recoverable.""",
-    )
-)
-
-
-ARGUMENT_PROMPT = register(
-    Prompt(
-        name="zardoz.route.arguments",
-        version=1,
-        text="""You are given an analysis that has already been chosen, \
-and the question it was chosen for. Say how the analysis should be narrowed.
-
-Rules:
-
-1. Only fill a field the question actually names. "which controls are
-   orphaned in the moderate baseline" names a baseline; "which controls are
-   orphaned" does not. Leave a field out rather than guessing at it.
-2. An invented value is worse than an empty one. Left empty, the analysis
-   reports on everything and says so in its heading, which a reader can see.
-   Filled with a guess, it reports on a slice nobody asked for under a
-   heading that looks deliberate — and the reader has no way to tell.
-3. Copy values from the question rather than normalising them. A team name
-   is matched against the registry exactly as written there, so answer with
-   what the question said.
-4. Returning nothing at all is a correct and common answer. Most questions
-   name no scope.""",
-    )
-)
-
-
-#: Fallback routing, used when no model is configured. Deliberately narrow:
-#: it fires on the words these analyses are actually about, and anything
-#: else goes to the documents. A keyword router that guessed broadly would
-#: hijack ordinary questions, which is worse than not routing at all.
-_ROUTING_HINTS: dict[str, tuple[str, ...]] = {
-    # Stems, not whole phrases. "nobody owns" misses "does nobody own?",
-    # which is how the question is actually asked out loud.
-    "coverage": (
-        "orphan",
-        "nobody own",
-        "no one own",
-        "no-one own",
-        "unowned",
-        "contested",
-        "uncovered",
-        "not covered",
-        "who owns nothing",
-    ),
-    "parameters": ("undecided", "organization-defined", "odp", "parameter"),
-    # Only the unambiguous phrasings. The tempting stems were measured
-    # against ordinary document questions and rejected: "traceable" hijacks
-    # "is the encryption section traceable to a decision log?", and
-    # "satisfy the" hijacks "does the standard satisfy the auditor's
-    # expectations for evidence?". Both are questions for the documents.
-    # A missed route costs a fallback to the documents; a hijacked one
-    # answers a question nobody asked.
-    "satisfies": ("resolve to nothing", "resolves to nothing", "resolving to nothing"),
-    "drift": (
-        "changed in the catalog",
-        "catalog change",
-        "catalog changed",
-        "framework update",
-        "framework changed",
-        "new version",
-        "version bump",
-    ),
-    "check": ("broken link", "content tree", "dangling"),
-    "frameworks": ("which frameworks", "catalog version", "licence", "license"),
-    # "hitrust" alone is deliberately absent: most questions naming HITRUST
-    # are about what a document requires, and those belong to the documents.
-    # These fire only on questions about the catalog itself.
-    "hitrust": (
-        "hitrust catalog",
-        "csf catalog",
-        "hitrust level",
-        "csf level",
-        "requirement statement",
-        "control reference",
-        "hitrust overlay",
-        "hitrust map",
-        "csf map",
-    ),
-    "roles": ("what roles", "role keys", "which placeholders"),
-}
-
-
-def route_offline(question: str) -> str:
-    lowered = question.lower()
-    for name, hints in _ROUTING_HINTS.items():
-        if any(hint in lowered for hint in hints):
-            return name
-    return NO_SKILL
-
-
-def _route_with_schema(question: str, catalog: str, provider) -> str | None:
-    """The routing decision as a constrained enum, or None to fall back.
-
-    Returns None rather than raising, so this stays a pure optimisation:
-    any failure leaves the caller exactly where it would have been.
-    """
-    import json
-
-    schema = {
-        "type": "json_schema",
-        "json_schema": {
-            "name": "routing",
-            "strict": True,
-            "schema": {
-                "type": "object",
-                "properties": {"analysis": {"type": "string", "enum": [NO_SKILL, *SKILLS]}},
-                "required": ["analysis"],
-                "additionalProperties": False,
-            },
-        },
-    }
-    try:
-        # Through the helper, not the provider directly: that is where a
-        # cut-off reply is retried once and then refused, and a routing
-        # call that silently fell through to prose after a truncation was
-        # measured as a route, not as the failure it was.
-        response = effort.call_json(
-            provider,
-            system=ROUTER_SYSTEM_PROMPT,
-            prompt=f"ANALYSES\n\n{catalog}\n\nQUESTION\n\n{question.strip()}",
-            schema=schema,
-            temperature=0.0,
-            max_tokens=ROUTING_TOKENS,
-        )
-        choice = json.loads(response.text).get("analysis")
-    except TruncatedResponse:
-        raise
-    except Exception:  # noqa: BLE001 - a failed optimisation is not a failed route
-        return None
-    # Belt and braces. `strict` should make an off-enum value impossible,
-    # and a schema nobody actually enforced is precisely the case this
-    # cannot detect from the inside.
-    return choice if choice in SKILLS else NO_SKILL
-
-
-@dataclass(frozen=True)
-class Routed:
-    """A routing decision, and how the analysis should be narrowed."""
-
-    skill: str
-    arguments: dict = field(default_factory=dict)
-
-    @property
-    def ran(self) -> bool:
-        return self.skill != NO_SKILL
-
-    def as_args(self) -> list[str]:
-        skill = SKILLS.get(self.skill)
-        return skill.as_args(self.arguments) if skill else []
-
-
-def skill_tools() -> list[dict]:
-    """Every analysis as a tool definition, generated from the registry.
-
-    Generated here, unlike `mcp/server.py`'s hand-written list, and the
-    difference is not an inconsistency. The MCP list is an interface other
-    people's agents depend on, where adding an entry should be a visible
-    act. This list is what *this* project's own router chooses from, and it
-    has to contain every skill or the router cannot reach one — a skill
-    missing from it is a feature nobody can route to, which is the bug the
-    generated form makes impossible.
-    """
-    return [
-        {
-            "name": name,
-            "description": skill.answers,
-            "input_schema": {
-                "type": "object",
-                "properties": dict(skill.arguments),
-                "required": [],
-                "additionalProperties": False,
-            },
-        }
-        for name, skill in SKILLS.items()
-    ]
-
-
-def _fill_arguments(question: str, skill_name: str, provider) -> dict:
-    """Ask only how to narrow an analysis already chosen.
-
-    A second call, deliberately, and the reason is measured rather than
-    aesthetic. The first attempt did this in one call: routing enum plus
-    every skill's arguments flattened into one schema. It filled arguments
-    well and it *made routing worse* — `glm-5.3-flash` went from 10/10 to
-    9/10 on a live sweep, sending "what is our access review cadence?" (an
-    ordinary document question the eval suite covers) to `parameters` with a
-    baseline nobody had mentioned. Twenty extra fields in the schema pulled
-    the model's attention off the one decision that matters.
-
-    Split in two, the routing call is byte-for-byte the one that measures
-    100%, and argument filling cannot touch it. The cost is one extra call,
-    and only for a skill that declares arguments at all — six of the ten
-    declare none and never make it.
-
-    Returns {} on any failure. Running an analysis unnarrowed is what this
-    project did until now; it is a worse answer, not a wrong one, and it is
-    the right thing to fall back to.
-    """
-    import json
-
-    declared = SKILLS[skill_name].arguments
-    if not declared:
-        return {}
-
-    schema = {
-        "type": "json_schema",
-        "json_schema": {
-            "name": "arguments",
-            "strict": False,
-            "schema": {
-                "type": "object",
-                "properties": dict(declared),
-                "required": [],
-                "additionalProperties": False,
-            },
-        },
-    }
-    try:
-        response = effort.call_json(
-            provider,
-            system=ARGUMENT_PROMPT,
-            prompt=(
-                f"ANALYSIS\n\n{skill_name}: {SKILLS[skill_name].answers}\n\n"
-                f"QUESTION\n\n{question.strip()}"
-            ),
-            schema=schema,
-            temperature=0.0,
-            max_tokens=ROUTING_TOKENS,
-        )
-        parsed = json.loads(response.text)
-    except TruncatedResponse:
-        raise
-    except Exception:  # noqa: BLE001 - unnarrowed is a worse answer, not a wrong one
-        return {}
-
-    if not isinstance(parsed, dict):
-        return {}
-    return {
-        key: value
-        for key, value in parsed.items()
-        if key in declared and value not in (None, "") and _named_in(question, value)
-    }
-
-
-def _named_in(question: str, value) -> bool:
-    """Whether the question actually contains the value the model returned.
-
-    Rule 2 of `ARGUMENT_PROMPT` asks the model not to invent a scope, and
-    measurement says asking is not enough. On a live sweep `glm-5.3-flash`
-    invented `baseline: moderate` on one question of ten and
-    `deepseek-v4-flash` on three — always "moderate", always for a question
-    that named no baseline at all. A prompt is a request and a check is a
-    guarantee, which is the rule the rest of this project is built on.
-
-    So a value has to be *in* the question to survive. That makes inventing
-    one structurally impossible rather than discouraged, and it costs almost
-    nothing real: every value worth filling — a baseline, a control id, a
-    team name — is something the asker typed.
-
-    Matched case-insensitively over whitespace-collapsed text, so "Moderate"
-    against "the moderate baseline" holds, and "the highest impact level"
-    still yields "high". The deliberate loss is a value the model knew from
-    somewhere other than the question: "what does the IAM team own?" will not
-    become `IAM Engineering` unless the question said so. Running unnarrowed
-    and asking which team is the better outcome there — a bundle for the
-    wrong team is worse than a prompt for the right one.
-
-    Hyphens and underscores are flattened to spaces on both sides, because a
-    document's slug is `access-control` and nobody asks about it that way —
-    "what versions of the access control standard are recorded?" should yield
-    `access-control`, and an exact match would reject it for punctuation the
-    asker had no reason to type.
-    """
-    return bool(_flatten(value)) and _flatten(value) in _flatten(question)
-
-
-def _flatten(text) -> str:
-    """Casefolded, with separators and runs of whitespace reduced to one space."""
-    import re
-
-    return " ".join(re.sub(r"[-_/]+", " ", str(text)).split()).casefold()
-
-
-def route(question: str, provider=None) -> str:
-    """Which skill answers this, or `documents`.
-
-    Never raises: a router failure should send the question to the documents,
-    which is the honest default and the path that refuses gracefully.
-
-    Deliberately not `route_with_arguments(...).skill`. This returns a name
-    and nothing else, so filling arguments to then discard them would be a
-    second billed call bought for nothing — which is exactly what it was
-    doing until a test that counts calls caught it.
-    """
-    return _route_by_name(question, provider) if provider is not None else route_offline(question)
-
-
-def route_with_arguments(question: str, provider=None) -> Routed:
-    """`route`, plus the arguments the question named.
-
-    Kept as a separate entry point so `route()` stays exactly what every
-    existing caller and the whole routing eval suite expect — a name. The
-    suite grades which analysis a question reaches, and that question is
-    unchanged by this.
-    """
-    if provider is None:
-        return Routed(route_offline(question))
-
-    # The routing decision first, through the path that measures 100%, and
-    # unchanged by anything here.
-    skill = _route_by_name(question, provider)
-    if skill == NO_SKILL or not SKILLS[skill].arguments:
-        return Routed(skill)
-    if not getattr(provider, "supports_schema", lambda: False)():
-        # Without a schema the model would be asked for arguments in prose
-        # and parsed with a regex, which is how the scope got lost in the
-        # first place. Unnarrowed is the honest outcome here.
-        return Routed(skill)
-    return Routed(skill, _fill_arguments(question, skill, provider))
-
-
-#: The most analyses one question may run. Two, not "as many as it asks for":
-#: a question that needs three reports is better asked as two questions, and
-#: every extra report is more for a person to read past to find their answer.
-MAX_ANALYSES = 2
-
-
-ALSO_PROMPT = register(
-    Prompt(
-        name="zardoz.route.also",
-        version=1,
-        text="""A question about an organization's security programme has \
-already been routed to one analysis. You decide whether it also asks a second, \
-separate thing that a different analysis answers.
-
-Rules:
-
-1. Most questions ask one thing. Answer `none` unless the question plainly
-   asks two separate things — usually joined by "and", or asked as two
-   sentences.
-2. A detail, a scope or a restatement of the same thing is not a second
-   question. "Which controls are orphaned in the moderate baseline?" asks one
-   thing.
-3. Never add an analysis because it is related or might be useful. Only
-   because the question asks for what it reports.
-4. If you are unsure, answer `none`. A missing second report is a follow-up
-   question; an unwanted one buries the answer that was asked for.""",
-    )
-)
-
-
-def _route_also(question: str, first: str, provider) -> str:
-    """A second analysis the question separately asks for, or `none`.
-
-    Its own call, after routing, for the reason argument filling is its own
-    call: putting more into the routing schema measurably made routing worse
-    (docs/measurements/epochs.md epoch 14), and routing is the decision that has to stay
-    right. This call cannot change the first analysis — it only chooses among
-    the others.
-
-    Measured before it was built, on the routing suite's single-intent
-    questions and on compound ones: no false second analysis in 52 runs across
-    two models, and every compound question fully routed (docs/measurements/epochs.md
-    epoch 15). Failure of any kind is `none` — one report where two were
-    asked for is a follow-up question, not a wrong answer.
-    """
-    import json
-
-    others = [name for name in SKILLS if name != first]
-    catalog = "\n".join(f"{name}: {SKILLS[name].answers}" for name in others)
-    schema = {
-        "type": "json_schema",
-        "json_schema": {
-            "name": "also",
-            "strict": True,
-            "schema": {
-                "type": "object",
-                "properties": {"also": {"type": "string", "enum": ["none", *others]}},
-                "required": ["also"],
-                "additionalProperties": False,
-            },
-        },
-    }
-    prompt = (
-        f"ALREADY ROUTED TO\n\n{first}: {SKILLS[first].answers}\n\n"
-        f"OTHER ANALYSES\n\n{catalog}\n\nQUESTION\n\n{question.strip()}"
-    )
-    try:
-        response = effort.call_json(
-            provider,
-            system=ALSO_PROMPT,
-            prompt=prompt,
-            schema=schema,
-            temperature=0.0,
-            max_tokens=ROUTING_TOKENS,
-        )
-        choice = json.loads(response.text).get("also", "none")
-    except TruncatedResponse:
-        raise
-    except SchemaReplyError as exc:
-        # The model answered, just not as JSON. Read that answer first; ask
-        # again only if it is not a word from the list.
-        choice = _first_word(exc.text)
-        if choice not in others and choice != "none":
-            choice = _also_in_prose(prompt, provider)
-    except Exception:  # noqa: BLE001 - a missed second report is a follow-up, not an error
-        # A timeout or a refused request has no reply to recover, and a
-        # second call would only double the wait for the first report.
-        choice = "none"
-    # `strict` should make this impossible; a schema nobody enforced is the
-    # one case that cannot be detected from inside.
-    return choice if choice in others else "none"
-
-
-def _first_word(text: str) -> str:
-    words = text.strip().strip(".`\"'").split()
-    return words[0].lower().strip(".`\"',") if words else "none"
-
-
-def _also_in_prose(prompt: str, provider) -> str:
-    """The second-analysis question as one word, when the schema reply was unreadable.
-
-    Routing has always had this fallback and this had not, and the gap was
-    measured rather than guessed. `glm-5.3-flash` through OpenRouter sometimes
-    ignores the schema's wrapper and replies with the bare word — `frameworks`
-    rather than `{"also": "frameworks"}`. The provider rightly refuses a reply
-    that is not the JSON it promised, and without a fallback that correct
-    answer became `none`: chaining went from 11/11 to 8/11 on one run while
-    routing, which recovers exactly this way, held at 54/54.
-
-    That bare word is read straight from the refused reply (`SchemaReplyError`
-    carries it), so this call is made only when the reply was neither JSON nor
-    a word from the list. The first version asked again on any failure, which
-    re-asked for an answer already in hand and turned a timeout into two
-    (found by policyforge-ba).
-
-    The word is still checked against the closed list by the caller, so this
-    cannot invent an analysis — only recover one the model already chose.
-    """
-    try:
-        response = effort.call(
-            provider,
-            system=ALSO_PROMPT,
-            prompt=f"{prompt}\n\nReply with exactly one word: the analysis name, or none.",
-            temperature=0.0,
-            max_tokens=ROUTING_TOKENS,
-        )
-    except TruncatedResponse:
-        raise
-    except Exception:  # noqa: BLE001 - a missed second report is a follow-up, not an error
-        return "none"
-    return _first_word(response.text)
-
-
-def route_plan(question: str, provider=None) -> list[Routed]:
-    """Every analysis the question asks for — one, or at most two.
-
-    The first is exactly what `route_with_arguments` returns, by the same
-    calls. A second is looked for only when the first is an analysis: a
-    question sent to the documents is answered from passages, and there is no
-    report to set another beside.
-
-    Chaining needs a schema. Without one, the second call would be a word
-    parsed out of prose, which is the least reliable thing this module does,
-    and a spurious extra report costs the reader more than a missing one.
-    """
-    first = route_with_arguments(question, provider)
-    if first.skill == NO_SKILL or provider is None:
-        return [first]
-    if not getattr(provider, "supports_schema", lambda: False)():
-        return [first]
-
-    second = _route_also(question, first.skill, provider)
-    if second == "none":
-        return [first]
-    arguments = _fill_arguments(question, second, provider) if SKILLS[second].arguments else {}
-    return [first, Routed(second, arguments)][:MAX_ANALYSES]
-
-
-def _route_by_name(question: str, provider) -> str:
-    """The original router: one word, no arguments.
-
-    Still here because most local models cannot be held to a schema, and a
-    router that worked only on hosted ones would be a worse router than the
-    one that was already here.
-    """
-    if provider is None:
-        return route_offline(question)
-
-    catalog = "\n".join(f"{name}: {skill.answers}" for name, skill in SKILLS.items())
-
-    # A schema turns "did the model reply with exactly one word" from
-    # something the prompt asks for into something the API guarantees.
-    # Rule 2 of ROUTER_SYSTEM_PROMPT — never explain, never add
-    # punctuation — exists only because that guarantee was unavailable;
-    # where it is available the rule stops being load-bearing.
-    #
-    # Falls through to the prose path on any failure. Most local models
-    # cannot enforce a schema, and a router that worked only on hosted
-    # ones would be a worse router than the one already here.
-    if provider is not None and getattr(provider, "supports_schema", lambda: False)():
-        routed = _route_with_schema(question, catalog, provider)
-        if routed is not None:
-            return routed
-
-    try:
-        response = effort.call(
-            provider,
-            # The call that least wants deliberation: one word from a closed
-            # list, where thinking its way past `documents` is the failure.
-            effort=effort.ROUTING,
-            system=ROUTER_SYSTEM_PROMPT,
-            prompt=f"ANALYSES\n\n{catalog}\n\nQUESTION\n\n{question.strip()}\n\nOne word.",
-            temperature=0.0,
-            # Room for a reasoning preamble plus one word. The shim retries a
-            # truncation, but paying for that on every call would be silly.
-            # See zardoz/budgets.py: how much preamble is enough depends on
-            # the model, so this is tunable per run — and `effort` above is
-            # the lever that should eventually make the budget unnecessary.
-            max_tokens=ROUTING_TOKENS,
-        )
-    except TruncatedResponse:
-        # Retried once already. Routing offline here would grade — and
-        # answer — a cut-off reply as a decision about the question.
-        raise
-    except Exception:  # noqa: BLE001 - a routing failure is not a session failure
-        return route_offline(question)
-
-    choice = response.text.strip().strip(".`").split()[0].lower() if response.text.strip() else ""
-    return choice if choice in SKILLS else NO_SKILL
-
-
 def run_skill(name: str, state, args: list[str] | None = None) -> str:
     """Run one skill and return its output, unmodified.
 
     The return value is printed verbatim. Nothing between here and the
-    terminal is allowed to summarise it, which is what makes the numbers in
-    a Zardoz answer worth the same as the numbers from the CLI.
+    terminal is allowed to summarize it, which is what makes the numbers in
+    a Zardoz answer worth the same as the numbers from the CLI. `/check` and
+    `/satisfies` return their own summary of a long report, computed from the
+    same findings, and hold the report itself on `state` (716).
     """
     skill = SKILLS.get(name)
     if skill is None:
         return f"No such analysis: {name}"
     try:
         return skill.run(state, args or [])
+    except (SpendRefused, SpendStopped):
+        # The ceiling refused it: the command ends here and says so (783).
+        raise
     except Exception as exc:  # noqa: BLE001 - one broken analysis, not a dead shell
         return f"{skill.name} could not run ({type(exc).__name__}: {exc})."
 
@@ -1693,3 +1698,15 @@ def run_skill(name: str, state, args: list[str] | None = None) -> str:
 def skill_fields() -> list[tuple[str, str]]:
     """(name, summary) for the help table."""
     return [(name, skill.summary) for name, skill in SKILLS.items()]
+
+
+def __getattr__(name: str):
+    """The router's names, still read from here for one release after the
+    split (824). Reading only: a patch must name `routing`, where the router
+    looks its names up."""
+    if not name.startswith("__"):
+        from . import routing
+
+        if name in vars(routing):
+            return vars(routing)[name]
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

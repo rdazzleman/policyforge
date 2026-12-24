@@ -1,9 +1,9 @@
 """One editing run over one or more Confluence pages.
 
-`edit-confluence` edits a single page; `edit-topic` edits a topic's whole
-Policy/Standard/Procedure set from one instruction. Both want the same
-sequence — fetch, refuse anything unsafe, plan, rewrite, check — so it lives
-here once rather than being written twice with the differences drifting.
+`edit-topic` edits a topic's whole Policy/Standard/Procedure set from one
+instruction (a single page, until 1.9, was `edit-confluence`). Every run
+wants the same sequence — fetch, refuse anything unsafe, plan, rewrite,
+check — so it lives here once.
 
 The multi-page case is not three single-page runs in a loop. Two things make
 it different:
@@ -24,8 +24,16 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from policyforge.edit.apply import EditCheck, apply_edit_plan, check_edit, detect_unsupported_macros
-from policyforge.edit.plan import EditPlan, build_edit_plan
+from policyforge.content.canned import restore_blocks, strip_canned_blocks
+from policyforge.edit.apply import (
+    EditCheck,
+    apply_edit_plan,
+    check_edit,
+    detect_unsupported_macros,
+    rewrite_input_tokens,
+    rewrite_requests,
+)
+from policyforge.edit.plan import EditPlan, build_edit_plan, plan_input_tokens
 from policyforge.llm.base import LLMProvider
 
 
@@ -79,23 +87,56 @@ def fetch_targets(targets: list[EditTarget], *, host: str) -> list[EditTarget]:
     return targets
 
 
+def review_estimate(targets: list[EditTarget], instruction: str) -> tuple[int, int]:
+    """(requests, input tokens) of a review that plans every target and rewrites one section of
+    each, for the spend plan before the first call (828).
+
+    Not a bound: how many sections a plan names isn't known until it is back. Pricing every
+    section instead would refuse runs that cost a small part of that figure. The wrapper stops a
+    run that passes the ceiling, so what this leaves out is stopped, not unmetered.
+    """
+    input_tokens = 0
+    for target in targets:
+        bare = strip_canned_blocks(target.original)
+        input_tokens += plan_input_tokens(
+            instruction,
+            bare,
+            page_title=target.title,
+            tier=target.tier,
+            sibling_titles=_siblings(target, targets),
+        )
+        input_tokens += rewrite_input_tokens(bare)
+    return 2 * len(targets), input_tokens
+
+
+def _siblings(target: EditTarget, targets: list[EditTarget]) -> list[str]:
+    return [t.label for t in targets if t is not target]
+
+
 def plan_targets(
     targets: list[EditTarget], instruction: str, provider: LLMProvider
 ) -> list[EditOutcome]:
     """Plan the instruction against every target, tier-aware."""
     outcomes: list[EditOutcome] = []
     for target in targets:
-        siblings = [t.label for t in targets if t is not target]
         plan = build_edit_plan(
             instruction,
-            target.original,
+            strip_canned_blocks(target.original),
             provider,
             page_title=target.title,
             tier=target.tier,
-            sibling_titles=siblings,
+            sibling_titles=_siblings(target, targets),
         )
         outcomes.append(EditOutcome(target=target, plan=plan))
     return outcomes
+
+
+def rewrite_estimate(outcomes: list[EditOutcome]) -> tuple[int, int]:
+    """(requests, input tokens) `apply_targets` sends for these plans, for the spend plan before
+    the first rewrite (828). Refuses a step no one section holds (`UnscopedEditError`), before
+    any of them is sent. What only a reply can show, an echoed fence, `apply_targets` refuses."""
+    counted = [rewrite_requests(o.plan, strip_canned_blocks(o.target.original)) for o in outcomes]
+    return sum(calls for calls, _ in counted), sum(tokens for _, tokens in counted)
 
 
 def apply_targets(outcomes: list[EditOutcome], provider: LLMProvider) -> list[EditOutcome]:
@@ -104,10 +145,16 @@ def apply_targets(outcomes: list[EditOutcome], provider: LLMProvider) -> list[Ed
     Targets whose plan came back empty are left alone — an instruction that
     legitimately doesn't touch the Policy should leave the Policy untouched,
     not force an edit into it.
+
+    A Standard's canned blocks are `build`'s to write (537), so the model is
+    never handed them: plan and rewrite read the page without them, the check
+    compares without them, and they go back as they were.
     """
     for outcome in outcomes:
         if outcome.plan.is_empty:
             continue
-        outcome.revised = apply_edit_plan(outcome.plan, outcome.target.original, provider)
-        outcome.check = check_edit(outcome.target.original, outcome.revised, plan=outcome.plan)
+        bare = strip_canned_blocks(outcome.target.original)
+        revised = apply_edit_plan(outcome.plan, bare, provider)
+        outcome.check = check_edit(bare, revised, plan=outcome.plan)
+        outcome.revised = restore_blocks(revised, outcome.target.original)
     return outcomes

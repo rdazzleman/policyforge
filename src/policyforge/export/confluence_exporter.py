@@ -72,9 +72,47 @@ def markdown_to_confluence(markdown_text: str) -> str:
     with the block's own markdown rendered inside it. Without this a
     `<details>` block reached the page as raw HTML. `confluence_importer`
     turns the macro back into a block. A block that lost its close is left
-    as it is, and `check` names it."""
+    as it is, and `check` names it.
+
+    **A Standard's canned block is a pair of `anchor` macros around its
+    content** (537), for the importer to read back into the block's marker
+    lines. An anchor renders nothing, so the page reads as the content alone.
+    A block of a name `content.canned` doesn't write stays a raw div."""
     md = MarkdownIt("commonmark", renderer_cls=_ConfluenceRenderer).use(gfm_plugin)
-    return _render_with_expand(md, markdown_text)
+    prepared, anchors = _with_canned_anchors(markdown_text)
+    html = _render_with_expand(md, prepared)
+    for token, macro, line in anchors:
+        # Raw HTML (a `<pre>`, a comment) renders no paragraph round it, and
+        # there the marker was text: it goes back as it was written.
+        html = html.replace(f"<p>{token}</p>\n", macro).replace(token, line)
+    return html
+
+
+def _with_canned_anchors(text: str) -> tuple[str, list[tuple[str, str, str]]]:
+    """`text` with each canned block's marker lines made a placeholder
+    paragraph of their own, and for each its placeholder, the macro that stands
+    for it, and the line it replaced. `canned.marker_lines` takes no marker from
+    inside a fence."""
+    from policyforge.content.canned import anchor_name, marker_lines
+
+    marks = marker_lines(text)
+    if not marks:
+        return text, []
+    marker = "PFCANNEDBLOCK"
+    while marker in text:
+        marker += "X"
+    lines = text.split("\n")
+    anchors: list[tuple[str, str, str]] = []
+    for index, (line, name, end) in enumerate(marks):
+        token = f"{marker}{index}Z"
+        macro = (
+            '<ac:structured-macro ac:name="anchor">'
+            f'<ac:parameter ac:name="">{anchor_name(name, end=end)}</ac:parameter>'
+            "</ac:structured-macro>\n"
+        )
+        anchors.append((token, macro, lines[line]))
+        lines[line] = f"\n{token}\n"
+    return "\n".join(lines), anchors
 
 
 def _expand_macro(title: str, body_html: str) -> str:
@@ -127,7 +165,7 @@ def _render_with_expand(md: MarkdownIt, text: str) -> str:
 #: checkout it cannot commit to, could never keep current.
 PUBLISH_MARKER = "Published by policyforge"
 
-#: Stamped by a live edit (`edit-confluence`, `edit-topic --host`), which
+#: Stamped by a live edit (`edit-topic --host`), which
 #: writes the approved edit to the page and not to the repository. It is
 #: NOT the publish stamp, and must not contain it (`publish` matches that
 #: as a substring): a live edit is a change the repository hasn't seen, so
@@ -151,6 +189,10 @@ def export_to_confluence(
     """Convert `markdown_text` to Confluence storage format and create (or,
     if a page with this title already exists in the space, update) the
     page. Returns the resulting page's URL.
+
+    `parent_id` places a page this call creates under that page. A page
+    that already exists keeps its place: an update sends no ancestors, so a
+    page somebody moved by hand is not moved back.
 
     Auth: HTTP Basic with (`username_env`, `token_env`) — an email + API
     token on Confluence Cloud. If `username_env` isn't set, `token_env` is
@@ -185,12 +227,10 @@ def export_to_confluence(
             "space": {"key": space},
             "body": body_payload,
             # Stamped, so the next publish can tell this write from a hand
-            # edit made after it. `publish_tree` refuses to overwrite a page
+            # edit made after it. `publish_documents` refuses to overwrite a page
             # whose latest version lacks the stamp.
             "version": {"number": page["version"]["number"] + 1, "message": PUBLISH_MARKER},
         }
-        if ancestors:
-            payload["ancestors"] = ancestors
         response = requests.put(
             f"{base}/{API_CONTENT_PATH}/{page['id']}",
             json=payload,
@@ -215,6 +255,68 @@ def export_to_confluence(
     response.raise_for_status()
     data = response.json()
     return f"{base}{data['_links']['webui']}"
+
+
+@reports_as_confluence
+def find_parent(
+    parent: str,
+    *,
+    space: str,
+    host: str,
+    username_env: str = "CONFLUENCE_USERNAME",
+    token_env: str = "CONFLUENCE_API_TOKEN",
+) -> tuple[str, str]:
+    """The page `parent` names in `space`, as its id and title, for new pages
+    to be created under (`publish.confluence.parent`).
+
+    A value of digits only is a page id; anything else is a page title,
+    looked up in `space`. Raises LookupError, naming the space, when no page
+    matches, when more than one does, or when the page an id names is in
+    another space: Confluence creates a page only under a parent in its own
+    space.
+    """
+    import requests
+
+    auth, headers = confluence_auth(username_env=username_env, token_env=token_env)
+    base = host.rstrip("/")
+
+    # ASCII digits: `isdigit` alone takes "²" and other Unicode digits.
+    if parent.isascii() and parent.isdigit():
+        response = requests.get(
+            f"{base}/{API_CONTENT_PATH}/{parent}",
+            params={"expand": "space"},
+            auth=auth,
+            headers=headers,
+            timeout=30,
+        )
+        if response.status_code == 404:
+            raise LookupError(f"no Confluence page has id {parent}")
+        response.raise_for_status()
+        page = response.json()
+        held = (page.get("space") or {}).get("key")
+        if held != space:
+            raise LookupError(
+                f"page {parent} is in space {held!r}, not {space!r}, and Confluence creates "
+                f"a page only under a parent in its own space"
+            )
+        return str(page["id"]), str(page.get("title") or parent)
+
+    response = requests.get(
+        f"{base}/{API_CONTENT_PATH}",
+        params={"title": parent, "spaceKey": space, "type": "page"},
+        auth=auth,
+        headers=headers,
+        timeout=30,
+    )
+    response.raise_for_status()
+    results = response.json().get("results", [])
+    if not results:
+        raise LookupError(f"no page titled {parent!r} in space {space!r}")
+    if len(results) > 1:
+        raise LookupError(
+            f"{len(results)} pages titled {parent!r} in space {space!r}; name one by its id"
+        )
+    return str(results[0]["id"]), parent
 
 
 class ConcurrentEditError(RuntimeError):

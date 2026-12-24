@@ -44,8 +44,15 @@ CHANGED = "changed"
 
 #: Fields whose change alters what the organization must *do*. Everything
 #: else is editorial: worth recording, not worth re-opening a document over.
-#: `description` is an enhancement's requirement text (#369); `statement`,
-#: `level`, and `mappings` are a nested requirement's (#442).
+#: `description` is an enhancement's requirement text (#369); `statement` and
+#: `level` are a nested requirement's (#442).
+#:
+#: **`mappings` is not one of them, nor editorial (product's ruling on 610).**
+#: A mapping says which other catalog's control a requirement corresponds to,
+#: not what it requires, so a change to the mappings alone reaches no topic.
+#: But the mappings are the crosswalk a later change reaches documents
+#: through, so it is a third class: reported on its own line, and failing
+#: `--fail-on-change`.
 SUBSTANTIVE_FIELDS = (
     "control_statement",
     "description",
@@ -55,13 +62,16 @@ SUBSTANTIVE_FIELDS = (
     "parameters",
     "level",
     "level_kind",
-    "mappings",
     "additional_requirements",
 )
 
 #: **Every field the catalog schema carries, at every level, and what drift
-#: does with it** (442's invariant: everything a document can cite or
-#: synthesis reads is compared, and nothing else). A field is compared under
+#: does with it.** 442's invariant was that everything a document can cite or
+#: synthesis reads is compared, and nothing else. product's ruling at PR 972
+#: (`--fail-on-any-change`: any parsed-catalog difference is red) widens it:
+#: every field is compared except the keys, the version stamp and the source
+#: address (`UNCOMPARED`), and a field nothing downstream reads is editorial.
+#: A field added to the schema is compared by default (`_other_fields`). A field is compared under
 #: the report name given, or not compared for the reason given.
 #: `tests/test_drift_nested_requirements.py` fails on a schema field missing
 #: here, and changes each field to check the classification holds.
@@ -71,14 +81,14 @@ FIELDS: dict[str, dict[str, tuple[str, str]]] = {
     "Control": {
         "control_id": (NOT_COMPARED, "the key: a change is a removal and an addition"),
         "title": (COMPARED, "title"),
-        "framework": (NOT_COMPARED, "the catalog's name, the same on both sides of a diff"),
+        "framework": (COMPARED, "framework"),
         "framework_version": (
             NOT_COMPARED,
             "the version the diff is between: read (documents, zardoz) but it changes on "
             "every control at every update, and the report carries both versions",
         ),
         "family": (COMPARED, "family"),  # ssp/narrative.py puts it in the prompt
-        "family_abbr": (NOT_COMPARED, "a grouping label; no document cites or synthesis reads it"),
+        "family_abbr": (COMPARED, "family_abbr"),
         "baseline": (COMPARED, "baseline"),
         "control_statement": (COMPARED, "control_statement"),
         "discussion": (COMPARED, "discussion"),
@@ -88,10 +98,10 @@ FIELDS: dict[str, dict[str, tuple[str, str]]] = {
         "source_path": (NOT_COMPARED, "where the row came from, not what it requires"),
         "parameter_values": (COMPARED, "parameters"),
         "additional_requirements": (COMPARED, "additional_requirements"),
-        "objective_id": (NOT_COMPARED, "nothing outside ingest reads it"),
-        "objective_title": (NOT_COMPARED, "nothing outside ingest reads it"),
-        "objective_statement": (NOT_COMPARED, "nothing outside ingest reads it"),
-        "factor_type": (NOT_COMPARED, "nothing outside ingest reads it"),
+        "objective_id": (COMPARED, "objective_id"),
+        "objective_title": (COMPARED, "objective_title"),
+        "objective_statement": (COMPARED, "objective_statement"),
+        "factor_type": (COMPARED, "factor_type"),
         "requirements": (COMPARED, "each requirement under its own id"),
     },
     "ControlEnhancement": {
@@ -108,17 +118,91 @@ FIELDS: dict[str, dict[str, tuple[str, str]]] = {
         "level": (COMPARED, "level"),
         "statement": (COMPARED, "statement"),
         "level_kind": (COMPARED, "level_kind"),
-        "organizational_factors": (NOT_COMPARED, "nothing outside ingest reads it"),
-        "system_factors": (NOT_COMPARED, "nothing outside ingest reads it"),
-        "regulatory_factors": (NOT_COMPARED, "nothing outside ingest reads it"),
+        "organizational_factors": (COMPARED, "organizational_factors"),
+        "system_factors": (COMPARED, "system_factors"),
+        "regulatory_factors": (COMPARED, "regulatory_factors"),
         "mappings": (COMPARED, "mappings"),
     },
 }
 
 
+#: The fields no diff compares: each row's key (a changed key is a removal and
+#: an addition), the version the diff is between (it changes on every row at
+#: every update, and the report carries both versions), and where the row came
+#: from (a new edition's address, not what the row says).
+UNCOMPARED = frozenset(
+    {"control_id", "enhancement_id", "requirement_id", "framework_version", "source_path"}
+)
+
+#: The fields each level compares by its own rule, above. Every other field
+#: but `UNCOMPARED` goes to `_other_fields`.
+_OWN_RULE = {
+    "Control": frozenset(
+        {
+            "control_statement",
+            "baseline",
+            "enhancements",
+            "parameter_values",
+            "discussion",
+            "title",
+            "related_controls",
+            "family",
+            "source_crosswalk",
+            "additional_requirements",
+            "requirements",
+        }
+    ),
+    "ControlEnhancement": frozenset(
+        {
+            "description",
+            "baseline",
+            "parameter_values",
+            "title",
+            "source_crosswalk",
+            "additional_requirements",
+        }
+    ),
+    "Requirement": frozenset({"statement", "level", "level_kind", "mappings"}),
+}
+
+
+#: The first line of a report whose every change is editorial (product's
+#: condition at PR 972, 972/14455).
+EDITORIAL_ONLY = "Editorial only: no obligation, mapping or parameter changed."
+
+
 def _normalize(text: str) -> str:
     """Collapse whitespace so a reflow does not read as a rewrite."""
     return " ".join((text or "").split())
+
+
+def _plain(value):
+    """A field's value as compared by `_other_fields`: whitespace collapsed,
+    a list as a sorted tuple and a mapping as sorted pairs, so order and
+    reflow are not changes, as they are not for related controls."""
+    if value is None:
+        return ""
+    if isinstance(value, str):
+        return _normalize(value)
+    if isinstance(value, (list, tuple, set)):
+        return tuple(sorted((_plain(v) for v in value), key=repr))
+    if isinstance(value, dict):
+        return tuple(sorted((str(k), _plain(v)) for k, v in value.items()))
+    return value
+
+
+def _other_fields(level: str, a, b, fields: list[str]) -> None:
+    """Every field of `a` and `b` that no rule above compares and that is not
+    `UNCOMPARED`, compared by `_plain` and reported under its own name.
+    Appends each changed one to `fields`."""
+    import dataclasses
+
+    for each in dataclasses.fields(a):
+        name = each.name
+        if name in UNCOMPARED or name in _OWN_RULE[level]:
+            continue
+        if _plain(getattr(a, name, None)) != _plain(getattr(b, name, None)):
+            fields.append(name)
 
 
 @dataclass
@@ -129,7 +213,7 @@ class ControlChange:
     kind: str
     title: str = ""
     level: str = ""
-    #: Which fields differ. Named rather than summarised so a reader can
+    #: Which fields differ. Named rather than summarized so a reader can
     #: decide whether this one matters to them.
     fields: list[str] = field(default_factory=list)
     #: A few lines of the statement diff, for changes to the requirement.
@@ -141,6 +225,11 @@ class ControlChange:
         if self.kind in (ADDED, REMOVED):
             return True
         return any(f in SUBSTANTIVE_FIELDS for f in self.fields)
+
+    @property
+    def mapping_only(self) -> bool:
+        """Whether the mappings moved and nothing the organization must do did."""
+        return "mappings" in self.fields and not self.substantive
 
 
 @dataclass
@@ -223,6 +312,7 @@ def diff_catalogs(old_controls, new_controls) -> list[ControlChange]:
             fields.append("related_controls")
         if _normalize(old.family or "") != _normalize(new.family or ""):
             fields.append("family")
+        _other_fields("Control", old, new, fields)
         mapped = _carried_changes(old, new, fields)
         detail = f"{detail}\n{mapped}".strip() if detail and mapped else detail or mapped
 
@@ -255,7 +345,7 @@ def _enhancement_changes(old, new) -> list[ControlChange]:
     (80's ruling on #369).
 
     **Fields compared** (named so a later narrowing is visible): the
-    `description` (the requirement's text) and `title`, whitespace-normalised
+    `description` (the requirement's text) and `title`, whitespace-normalized
     as `control_statement` is; the `baseline` (HIPAA's Required/Addressable);
     and the parameter ids. Since 442, also its mappings, additional
     requirements and parameter values (`_carried_changes`), as at the control
@@ -282,6 +372,7 @@ def _enhancement_changes(old, new) -> list[ControlChange]:
             fields.append("parameters")
         if _normalize(a.title) != _normalize(b.title):
             fields.append("title")
+        _other_fields("ControlEnhancement", a, b, fields)
         mapped = _carried_changes(a, b, fields)
         detail = f"{detail}\n{mapped}".strip() if detail and mapped else detail or mapped
         if fields:
@@ -412,6 +503,7 @@ def _requirement_changes(old, new) -> list[ControlChange]:
             fields.append("mappings")
             map_diff = _mappings_diff(a.mappings, b.mappings)
             detail = f"{detail}\n{map_diff}".strip() if detail else map_diff
+        _other_fields("Requirement", a, b, fields)
         if fields:
             found.append(
                 ControlChange(
@@ -654,8 +746,10 @@ def documents_reached(
     scope = CatalogScope(index, frozenset(), declared, "drift")
     documents, _ = load_content_tree(root)
     for document in documents:
+        # A Procedure's citations are in its frontmatter (536), read back by
+        # the one reader `check` and `satisfies` use.
         for written, requirement_id, _, _ in parse_citations(
-            document.body, [framework], index, scope
+            document.cited_body, [framework], index, scope
         ):
             readings = resolutions(written, requirement_id)
             hits = set()
@@ -743,6 +837,10 @@ class DriftReport:
     new_version: str = ""
     changes: list[ControlChange] = field(default_factory=list)
     impacts: dict[str, Impact] = field(default_factory=dict)
+    #: How many entries, at any level, carry mappings on each side: a fresh
+    #: parse whose crosswalk step hasn't run has none (610).
+    old_mapped: int = 0
+    new_mapped: int = 0
 
     @property
     def substantive(self) -> list[ControlChange]:
@@ -750,7 +848,11 @@ class DriftReport:
 
     @property
     def editorial(self) -> list[ControlChange]:
-        return [c for c in self.changes if not c.substantive]
+        return [c for c in self.changes if not c.substantive and not c.mapping_only]
+
+    @property
+    def mapping_only(self) -> list[ControlChange]:
+        return [c for c in self.changes if c.mapping_only]
 
     @property
     def affected_topics(self) -> list[str]:
@@ -766,58 +868,173 @@ class DriftReport:
 
     @property
     def needs_review(self) -> bool:
-        return bool(self.substantive)
+        """What `--fail-on-change` fails on: a substantive change, or a
+        mapping that moved, since the mappings are the crosswalk."""
+        return bool(self.substantive or self.mapping_only)
 
-    def format_report(self, *, limit: int = 25, detail: bool = False) -> str:
+    def build_commands(self, build_options: str = "") -> list[str]:
+        import shlex
+
+        commands = [
+            f"policyforge build{build_options} --topic {shlex.quote(t)}"
+            for t in self.affected_topics
+        ]
+        if len(self.affected_topics) > 1:
+            commands.append(
+                f"policyforge build{build_options} "
+                + " ".join(f"--topic {shlex.quote(t)}" for t in self.affected_topics)
+            )
+        return commands
+
+    def rows(self, *, detail: bool = False) -> list[dict]:
+        """One row per change, classed by 610's ruling: what `format_report`
+        prints and `--json` emits (653, 651's rule). Only a substantive change
+        has a reach, because only that is what the blast radius counts: a
+        mapping that moved reaches no topic, whatever cites its control."""
+        rows = []
+        for name, changes in (
+            ("substantive", self.substantive),
+            ("mapping_only", self.mapping_only),
+            ("editorial", self.editorial),
+        ):
+            for change in changes:
+                reach = Impact(change.control_id)
+                if name == "substantive":
+                    reach = self.impacts.get(change.control_id, reach)
+                rows.append(
+                    {
+                        "control_id": change.control_id,
+                        "kind": change.kind,
+                        "class": name,
+                        "fields": list(change.fields),
+                        "topics": list(reach.topics),
+                        "documents": list(reach.documents),
+                        "reached_by_shape": list(reach.by_shape),
+                        "parameters": list(reach.parameters),
+                        "detail": (change.detail or None)
+                        if detail and name != "editorial"
+                        else None,
+                    }
+                )
+        return rows
+
+    def as_dict(
+        self,
+        *,
+        build_options: str = "",
+        detail: bool = False,
+        assessed: dict[str, bool] | None = None,
+    ) -> dict:
+        """The report as data. `rows` has every change, where the printed
+        report stops at its `limit`. `assessed` says whether `topics` and
+        `documents` were looked for, since an empty list reads the same either
+        way, and `mapped` is what the text's warning about a parse with no
+        crosswalk step is read from."""
+        rows = self.rows(detail=detail)
+        return {
+            "old_version": self.old_version,
+            "new_version": self.new_version,
+            "counts": {
+                name: sum(row["class"] == name for row in rows)
+                for name in ("substantive", "mapping_only", "editorial")
+            },
+            "needs_review": self.needs_review,
+            "rows": rows,
+            "topics": self.affected_topics,
+            "documents": self.affected_documents,
+            "parameters": self.affected_parameters,
+            "build": self.build_commands(build_options=build_options),
+            "mapped": {"old": self.old_mapped, "new": self.new_mapped},
+            "assessed": assessed or {},
+        }
+
+    def as_json(self, *, indent: int = 2, **options) -> str:
+        import json as json_mod
+
+        return json_mod.dumps(self.as_dict(**options), indent=indent)
+
+    def format_report(
+        self, *, limit: int = 25, detail: bool = False, build_options: str = ""
+    ) -> str:
         version = f"{self.old_version or 'previous'} -> {self.new_version or 'current'}"
         if not self.changes:
             return f"No change between {version}. Nothing to review."
 
-        added = [c for c in self.changes if c.kind == ADDED]
-        removed = [c for c in self.changes if c.kind == REMOVED]
-        changed = [c for c in self.changes if c.kind == CHANGED]
-        lines = [
+        rows = self.rows(detail=detail)
+        substantive = [r for r in rows if r["class"] == "substantive"]
+        mapped = [r for r in rows if r["class"] == "mapping_only"]
+        editorial = [r for r in rows if r["class"] == "editorial"]
+        added = [r for r in rows if r["kind"] == ADDED]
+        removed = [r for r in rows if r["kind"] == REMOVED]
+        changed = [r for r in rows if r["kind"] == CHANGED]
+        lines = []
+        if not substantive and not mapped:
+            # product at PR 972 (972/14455): an editorial-only red from
+            # `--fail-on-any-change` says so first, so it is triaged at a
+            # glance. An added or removed row is substantive, a moved
+            # parameter too, and a moved mapping is mapping-only, so none of
+            # them can reach this line.
+            lines.append(EDITORIAL_ONLY)
+        lines += [
             f"{version}: {len(added)} added, {len(removed)} removed, {len(changed)} changed.",
-            f"{len(self.substantive)} change(s) alter what the organization must do; "
-            f"{len(self.editorial)} are editorial.",
+            f"{len(substantive)} change(s) alter what the organization must do; "
+            f"{len(editorial)} are editorial.",
         ]
+        if mapped:
+            lines.append(
+                f"{len(mapped)} mapping-only change(s); the requirement text is unchanged."
+            )
+            if self.new_mapped == 0 < self.old_mapped:
+                lines.append(
+                    f"The new catalog carries no mappings and the old one carries "
+                    f"{self.old_mapped}: a parse whose crosswalk step hasn't run, not "
+                    "a change upstream. Attach the crosswalk to it and compare again "
+                    "(`policyforge drift --help` gives the steps)."
+                )
 
-        if self.substantive:
+        if substantive:
             lines += ["", "Worth reading:"]
-            for change in self.substantive[:limit]:
-                what = ", ".join(change.fields) or change.kind
-                impact = self.impacts.get(change.control_id, Impact(change.control_id))
+            for row in substantive[:limit]:
+                what = ", ".join(row["fields"]) or row["kind"]
                 reach = []
-                if impact.topics:
-                    reach.append(f"topics: {', '.join(impact.topics)}")
-                if impact.documents:
+                if row["topics"]:
+                    reach.append(f"topics: {', '.join(row['topics'])}")
+                if row["documents"]:
                     reach.append(
                         "docs: "
                         + ", ".join(
                             f"{d} (reached by id shape; citation did not resolve)"
-                            if d in impact.by_shape
+                            if d in row["reached_by_shape"]
                             else d
-                            for d in impact.documents
+                            for d in row["documents"]
                         )
                     )
-                if impact.parameters:
-                    reach.append(f"parameters: {', '.join(impact.parameters)}")
-                lines.append(f"  {change.kind.upper():7} {change.control_id}  ({what})")
+                if row["parameters"]:
+                    reach.append(f"parameters: {', '.join(row['parameters'])}")
+                lines.append(f"  {row['kind'].upper():7} {row['control_id']}  ({what})")
                 if reach:
                     lines.append(f"          {' | '.join(reach)}")
-                elif change.kind != REMOVED:
+                elif row["kind"] != REMOVED:
                     lines.append("          reaches nothing you have written yet")
-                if detail and change.detail:
-                    lines.append(change.detail)
-            if len(self.substantive) > limit:
-                lines.append(f"  ... and {len(self.substantive) - limit} more")
+                if row["detail"]:
+                    lines.append(row["detail"])
+            if len(substantive) > limit:
+                lines.append(f"  ... and {len(substantive) - limit} more")
 
-        if self.editorial:
+        if mapped:
             lines += [
                 "",
-                f"Editorial only ({len(self.editorial)}): "
-                + ", ".join(c.control_id for c in self.editorial[:limit])
-                + (" ..." if len(self.editorial) > limit else ""),
+                f"Mappings only ({len(mapped)}): "
+                + ", ".join(r["control_id"] for r in mapped[:limit])
+                + (" ..." if len(mapped) > limit else ""),
+            ]
+            lines += [r["detail"] for r in mapped[:limit] if r["detail"]]
+        if editorial:
+            lines += [
+                "",
+                f"Editorial only ({len(editorial)}): "
+                + ", ".join(r["control_id"] for r in editorial[:limit])
+                + (" ..." if len(editorial) > limit else ""),
             ]
 
         lines += ["", "Blast radius:"]
@@ -833,7 +1050,12 @@ class DriftReport:
             f"  {len(self.affected_parameters)} recorded parameter decision(s): "
             + (", ".join(self.affected_parameters) or "none")
         )
-        shaped = sorted({d for c in self.substantive for d in self.impacts[c.control_id].by_shape})
+        if self.affected_topics:
+            # What `build` skips is what did not change, so naming the topics
+            # this reaches is the whole instruction; drift regenerates nothing.
+            lines += ["", "Rebuild what this reaches (`build` runs only the steps that changed):"]
+            lines += [f"  {cmd}" for cmd in self.build_commands(build_options=build_options)]
+        shaped = sorted({d for r in substantive for d in r["reached_by_shape"]})
         if shaped:
             lines += [
                 "",
@@ -933,6 +1155,20 @@ def _catalog_ids(controls) -> set[str]:
     )
 
 
+def _mapped_entries(controls) -> int:
+    """Entries at any level that carry a mapping, compared as drift compares them."""
+    return sum(
+        1
+        for c in controls
+        for crosswalk in [
+            _crosswalk_ids(c.source_crosswalk),
+            *(_crosswalk_ids(e.source_crosswalk) for e in getattr(c, "enhancements", [])),
+            *(_normalize_mappings(r.mappings) for r in getattr(c, "requirements", [])),
+        ]
+        if crosswalk
+    )
+
+
 def analyze_drift(
     old_controls,
     new_controls,
@@ -979,6 +1215,8 @@ def analyze_drift(
         old_version=(old_controls[0].framework_version if old_controls else ""),
         new_version=(new_controls[0].framework_version if new_controls else ""),
         changes=changes,
+        old_mapped=_mapped_entries(old_controls or []),
+        new_mapped=_mapped_entries(new_controls or []),
         impacts=assess_impact(
             changes,
             topics=topics,

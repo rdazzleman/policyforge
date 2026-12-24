@@ -109,25 +109,30 @@ identifiers anywhere in its 122 pages. CPRT is the authoritative source.
 
 ### Reproducibility and auditing
 
-The exact CPRT responses this data was built from are committed verbatim at
-`tests/fixtures/cprt_hipaa_to_800-53r5.json`, so the mapping is auditable
-without network access and a NIST-side revision shows up as a fixture diff:
+The exact CPRT responses this data was built from are kept verbatim as a
+fixture in the project's private test suite, so the mapping is audited there
+without network access and a NIST-side revision shows up as a fixture diff.
+The same step runs offline from a saved copy of the three CPRT API
+responses the fetch makes, as one JSON object keyed `olir_entry`, `fde` and
+`rde`, each holding that element type's response as CPRT returned it (the
+project's fixture is one such file; no command writes one):
 
 ```
-policyforge etl-hipaa-crosswalk --fixture tests/fixtures/cprt_hipaa_to_800-53r5.json
+policyforge etl-hipaa-crosswalk --fixture <saved-cprt-responses.json>
 ```
 
-Both forms produce byte-identical output as of the retrieval date above.
+Fetching and the saved copy produced byte-identical output as of the
+retrieval date above.
 
 Two source-shape mismatches are reconciled by the `CITATION_ALIASES` table
 in `ingest/hipaa_crosswalk_loader.py` — CPRT cites some Standards one
 paragraph level higher than the CFR codifies them, and a few citations
 reflect a pre-Omnibus paragraph numbering. Every alias is asserted
-text-equivalent against the eCFR data in
-`tests/test_hipaa_crosswalk_loader.py`, so a CFR renumbering or CPRT
-revision fails the test suite instead of silently mis-mapping a
-requirement. Nothing is mapped by inference: `tests` also assert that every
-stored control ID traces back to an actual published CPRT row.
+text-equivalent against the eCFR data by the private test suite, so a CFR
+renumbering or CPRT revision fails that suite instead of silently
+mis-mapping a requirement. Nothing is mapped by inference: the suite also
+asserts that every stored control ID traces back to an actual published
+CPRT row.
 
 ## Which requirements are read together
 

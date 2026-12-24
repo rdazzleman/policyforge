@@ -37,7 +37,7 @@ a guard the wiki path already has:
   page, and a reformatted YAML block would put noise in the one diff this
   feature exists to make readable.
 * **A file changed since it was read is refused, not overwritten.** The
-  file analogue of the wiki's version guard. The model takes long enough
+  file analog of the wiki's version guard. The model takes long enough
   that somebody can save the file in between.
 * **A file with uncommitted changes is refused on apply.** A model edit
   written on top of an unreviewed human edit produces one diff containing
@@ -75,7 +75,7 @@ def split_frontmatter(text: str) -> tuple[str, str]:
 
 
 def join_frontmatter(frontmatter: str, body: str) -> str:
-    """The inverse of `split_frontmatter`, normalising only the final newline."""
+    """The inverse of `split_frontmatter`, normalizing only the final newline."""
     return frontmatter + body.rstrip("\n") + "\n"
 
 
@@ -83,7 +83,7 @@ def digest(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
-_TIER_ORDER = ("policy", "standard", "procedure")
+_TIER_ORDER = ("policy", "standard", "procedure", "plan")
 
 
 def _tier_rank(tier: str) -> tuple[int, str]:
@@ -113,6 +113,11 @@ class TreeFile:
     #: evals — measured against page titles — would stop describing this one.
     #: Same title, same document body, same prompt.
     title: str = ""
+
+
+def base_tier(key: str) -> str:
+    """The tier of a selection key: `procedure (cde)` is a Procedure (#200)."""
+    return key.split(" (", 1)[0]
 
 
 @dataclass
@@ -155,11 +160,12 @@ def select_topic_files(
     kinds = ["confluence"] + [
         k for k in (getattr(topic, "targets", None) or {}) if k != "confluence"
     ]
-    declared = {
-        (kind, tier.lower()): title
-        for kind in kinds
-        for tier, title in (topic.confluence_pages() if kind == "confluence" else topic.pages(kind))
-    }
+    # Every page title the topic declares for a tier, segment Procedures'
+    # included (#200): a file bound to any of them is the topic's.
+    declared: dict[tuple[str, str], set[str]] = {}
+    for kind in kinds:
+        for tier, title in topic.confluence_pages() if kind == "confluence" else topic.pages(kind):
+            declared.setdefault((kind, tier.lower()), set()).add(title)
     name = topic.name.strip().casefold()
 
     by_tier: dict[str, list[tuple[object, str]]] = {}
@@ -171,17 +177,20 @@ def select_topic_files(
             rule = "frontmatter topic"
         elif bound := next(
             (
-                declared[kind, tier]
+                document.target(kind).get("title")
                 for kind in kinds
-                if declared.get((kind, tier))
-                and document.target(kind).get("title") == declared[kind, tier]
+                if document.target(kind).get("title") in declared.get((kind, tier), set())
             ),
             "",
         ):
             rule = f"bound to page {bound!r}"
         else:
             continue
-        by_tier.setdefault(tier, []).append((document, rule))
+        # A segment Procedure is its own file (#200): `procedure (cde)` and
+        # `procedure (general)` are two, not one tier claimed twice.
+        segment = str(document.metadata.get("segment") or "").strip()
+        key = f"{tier} ({segment})" if segment else tier
+        by_tier.setdefault(key, []).append((document, rule))
 
     if policy is not None and "policy" not in by_tier and (not tiers or "policy" in tiers):
         wanted = policy.name.strip().casefold()
@@ -213,7 +222,9 @@ def select_topic_files(
     # uses, so a set reviewed from the tree reads the way the same set reads
     # from the wiki, top of the hierarchy first. Alphabetical would put the
     # Procedure before the Standard it implements.
-    for tier, matches in sorted(by_tier.items(), key=lambda item: _tier_rank(item[0])):
+    for tier, matches in sorted(
+        by_tier.items(), key=lambda item: (_tier_rank(base_tier(item[0])), item[0])
+    ):
         if len(matches) > 1:
             selection.ambiguous[tier] = sorted(d.relative_path for d, _ in matches)
             continue

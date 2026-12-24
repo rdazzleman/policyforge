@@ -13,7 +13,7 @@ a requirement reaches this report only when a document cites it, or cites a
 control the crosswalk maps it to, and a requirement the topic anchors while
 its documents never mention it is reported apart, under its own heading. That
 gap is the most useful line here: it is the difference between what a
-programme claims and what it has written down.
+program claims and what it has written down.
 
 **Every mapping says where it came from.** A pair from the catalog's own
 published crosswalk, a pair the organization reviewed and accepted, and a
@@ -32,10 +32,10 @@ satisfied.
 `content/tags.SOURCE_TAG_RE`, shared with `content/check`,
 `content/deontic`, `edit/apply` and `frameworks/drift`, so every reader
 agrees on what a tag is. It is a shape rather
-than a list of framework names: a capitalised name followed by a token
+than a list of framework names: a capitalized name followed by a token
 carrying a digit. What it excludes is a bracket with no digit-bearing
 identifier — `[Ticketing System]`, `[Assignment: organization-defined ...]`,
-`[HIPAA Documentation Review Frequency]` — which are the organisational
+`[HIPAA Documentation Review Frequency]` — which are the organizational
 placeholders `generate` writes on purpose, not citations.
 
 Deterministic: no model call and no network, like `coverage` and
@@ -49,6 +49,7 @@ from __future__ import annotations
 import re
 from collections import Counter
 from dataclasses import dataclass, field
+from functools import cached_property
 
 from policyforge.mapping.crosswalk import NIST_ANCHOR, normalize_framework
 from policyforge.topics.anchoring import (
@@ -58,7 +59,9 @@ from policyforge.topics.anchoring import (
     families_for,
     holds_member,
     id_stem,
+    item_cited,
     leaf_texts_for,
+    listed_items,
     member_readings,
     member_spelling,
     regulatory_families,
@@ -257,7 +260,7 @@ def named_catalogs(written: str, ids=None) -> list[str]:
     return [catalog] if catalog else []
 
 
-def split_citation(part: str, frameworks: list[str], ids=None) -> tuple[str, str, str]:
+def split_citation(part: str, frameworks: list[str], ids=None, items=None) -> tuple[str, str, str]:
     """One citation's (framework, requirement id, qualifier).
 
     None of the three can be found by counting words, in either direction.
@@ -273,7 +276,9 @@ def split_citation(part: str, frameworks: list[str], ids=None) -> tuple[str, str
     `CP-2 AE Mandatory`.
 
     So neither end is guessed. The framework is split on the names the
-    loaded catalogs declare, longest first and only at a word boundary;
+    loaded catalogs declare, longest first and only at a word boundary,
+    or failing those on a run of words that normalizes to a loaded
+    catalog with an id after it (`NIST SP 800-171 03.14.08`);
     then the identifier is the *longest run of words that the catalog
     actually has an id for*, and whatever follows is the qualifier. Asking
     the catalog means there is no vocabulary to keep up to date, and
@@ -283,6 +288,14 @@ def split_citation(part: str, frameworks: list[str], ids=None) -> tuple[str, str
     A citation whose id resolves to nothing is returned entire, with no
     qualifier split off, so it is reported as written rather than as a
     truncation this function invented.
+
+    The id is matched case aside (product's ruling 8424 on #603), and
+    returned as written: `ac-2 Moderate` splits as `ac-2` and `Moderate`,
+    and `CatalogScope.standing_for` reads `ac-2` as `AC-2`. With `items`
+    (`CatalogScope.items`), an item the cited text lists is an id too
+    (`topics.anchoring.item_cited`), so `IA-5(f) AE Mandatory` splits as
+    `IA-5(f)` and `AE Mandatory`; `IA-5(z) AE Mandatory`, a letter IA-5
+    doesn't list, is returned entire.
     """
     lowered = part.casefold()
     # Longest first HERE, not only in `parse_citations`: this docstring says
@@ -296,18 +309,64 @@ def split_citation(part: str, frameworks: list[str], ids=None) -> tuple[str, str
             framework, rest = name, part[len(name) :].strip()
             break
     else:
+        # A name no catalog declares, in a form the normalizer knows: `NIST SP
+        # 800-171` for the declared `NIST SP 800-171 Rev 3` (product's ruling
+        # 12777 on #911: a tag names the catalog `normalize_framework` keys
+        # it to). The normalizer reads past a name -- `NIST SP 800-171
+        # 03.14.08` keys to 800-171 too -- so a prefix counts only when its
+        # catalog has an id for the words after it, shortest first so the id
+        # keeps every word it can. Two words at least: one is the fallback
+        # below, which keeps a bare `NIST` 800-53's. A list or range after
+        # the name confirms it by its first member and is returned whole, as
+        # after a declared name, for `read_citation` to expand (eng5 on PR
+        # 914: `NIST SP 800-171 03.14.08, 03.13.08`).
+        words = part.split()
+        for count in range(2, len(words)):
+            name = " ".join(words[:count])
+            if normalize_framework(name) not in (ids or {}):
+                continue
+            rest = " ".join(words[count:])
+            found = _leading_id(name, rest, ids, items)
+            if found:
+                return name, *found
+            if _opens_a_list(name, rest, ids, items):
+                return name, rest, ""
         framework, _, rest = part.partition(" ")
         rest = rest.strip()
 
+    return framework, *(_leading_id(framework, rest, ids, items) or (rest, ""))
+
+
+def _leading_id(framework: str, rest: str, ids=None, items=None) -> tuple[str, str] | None:
+    """(the longest run of `rest`'s first words that a catalog `framework`
+    names has an id or a listed item for, the words after it), or None."""
     words = rest.split()
     known: set[str] = set()
+    listed: dict[str, frozenset[str]] = {}
     for catalog in named_catalogs(framework, ids):
-        known.update((ids or {}).get(catalog, ()))
+        known.update(i.casefold() for i in (ids or {}).get(catalog, ()))
+        for i, letters in (items or {}).get(catalog, {}).items():
+            listed[i.casefold()] = listed.get(i.casefold(), frozenset()) | letters
     for count in range(len(words), 0, -1):
         candidate = " ".join(words[:count])
-        if candidate in known:
-            return framework, candidate, " ".join(words[count:])
-    return framework, rest, ""
+        if candidate.casefold() in known or item_cited(listed, candidate.casefold()):
+            return candidate, " ".join(words[count:])
+    return None
+
+
+def _opens_a_list(framework: str, rest: str, ids=None, items=None) -> bool:
+    """Whether `rest` is a range or comma list whose first member a catalog
+    `framework` names has an id for: `03.14.08, 03.13.08`, `AC-2(1), (2)`,
+    `SI-4(1)-(3)`. No run of its words is one id, so `_leading_id` can't
+    see it; `citation_members` reads the whole."""
+    head = member_spelling(rest).split(",")[0].split()
+    if not head:
+        return False
+    named = named_catalogs(framework, ids)
+    limit = max((len((ids or {}).get(catalog, ())) for catalog in named), default=0)
+    readings = member_readings(head[0], limit)
+    first = readings[0][0] if readings else ""
+    return bool(first) and _leading_id(framework, first, ids, items) == (first, "")
 
 
 def citation_members(
@@ -381,7 +440,10 @@ def citation_members(
 def _member(scope: CatalogScope, framework: str, requirement_id: str) -> bool:
     """Whether `requirement_id` can be a range's member (80's 6189 on PR 437)."""
     catalog, standing = scope.standing_for(framework, requirement_id)
-    return bool(standing) and carries(scope.index.get(catalog, ()), requirement_id)
+    # Spelled as the catalog spells it, so `sa-8(1)-(3)` is carried as
+    # `SA-8(1)`-`(3)` (case aside, 8424 on #603).
+    spelled = scope._spelled(catalog, requirement_id) if catalog else requirement_id
+    return bool(standing) and carries(scope.index.get(catalog, ()), spelled)
 
 
 #: HHS's markers for a HIPAA implementation specification, written after it:
@@ -424,7 +486,9 @@ def read_citation(part: str, frameworks, scope: CatalogScope) -> tuple[str, str,
 
     The one reading for `parse_citations` and `content.sources`, so the
     report, drift, the tag form and `check` agree about a range."""
-    framework, requirement_id, qualifier = split_citation(part, frameworks, scope.index)
+    framework, requirement_id, qualifier = split_citation(
+        part, frameworks, scope.index, scope.items
+    )
     qualifies = bool(qualifier) and _is_qualifier(framework, qualifier, scope)
     if not framework or not requirement_id or qualifies:
         return framework, requirement_id, [requirement_id], qualifier
@@ -536,6 +600,32 @@ class CatalogScope:
     #: `leaf_parts: listed` (#441), `leaf_texts_for`. A family-rule catalog
     #: not in it keeps the residual: any part below one of its leaves stands.
     leaf_texts: dict[str, dict[str, str]] = field(default_factory=dict)
+    #: {catalog key: {id: the letters of the items its text lists}}
+    #: (`topics.anchoring.listed_items`, #603): what a cited item, `IA-5(f)`
+    #: or `AC-2(12)(a)`, is read against. A catalog not in it has no items.
+    items: dict[str, dict[str, frozenset[str]]] = field(default_factory=dict)
+
+    @cached_property
+    def _spellings(self) -> dict[str, dict[str, str]]:
+        """{catalog key: {an id case-folded: the id}}, less any two ids that
+        differ only in case, which no folded citation can choose between."""
+        spellings: dict[str, dict[str, str]] = {}
+        for catalog, ids in self.index.items():
+            folded = Counter(i.casefold() for i in ids)
+            spellings[catalog] = {i.casefold(): i for i in ids if folded[i.casefold()] == 1}
+        return spellings
+
+    def _spelled(self, catalog: str, requirement_id: str) -> str:
+        """`requirement_id` with its longest prefix that is one of the
+        catalog's ids, case aside, spelled as the catalog spells it:
+        `ac-2(3)` as `AC-2(3)`, `ac-2(f)` as `AC-2(f)`."""
+        spellings = self._spellings.get(catalog, {})
+        folded = requirement_id.casefold()
+        for end in range(len(requirement_id), 0, -1):
+            spelled = spellings.get(folded[:end])
+            if spelled is not None:
+                return spelled + requirement_id[end:]
+        return requirement_id
 
     def standing_for(self, framework: str, requirement_id: str) -> tuple[str, list[str]]:
         """(the catalog `framework` resolves to, the requirements a citation
@@ -546,16 +636,41 @@ class CatalogScope:
         id in every catalog: `[HIPAA AC-2]` names a real NIST control under
         the wrong framework, and an assessor following it finds nothing. An
         unresolvable framework name gives no catalog, and so nothing.
+
+        **Case aside** (product's ruling 8424 on #603): an id that stands for
+        nothing as written is read again spelled as the catalog spells it
+        (`_spelled`), so `[NIST ac-2]` is `AC-2` and the AI RMF's
+        `GOVERN 1.1` is its `Govern 1.1`.
+
+        **A listed item** (8424, the principle in 8439) stands for the control
+        or enhancement that lists it: `IA-5(f)`, `AU-2a`, `AT-2a.` and
+        `AC-2(12)(a)` (`topics.anchoring.item_cited`). A letter its text
+        doesn't list, `IA-5(z)`, stands for nothing.
         """
         # Usually the one catalog the name resolves to; a bare `HIPAA` is
         # the three of 45 CFR 164, each id found in exactly one (#420).
         named = named_catalogs(framework, self.index)
         if not named:
             return "", []
-        catalog = named[0]
+        found = self._standing(named, requirement_id)
+        if found is None:
+            for candidate in named:
+                spelled = self._spelled(candidate, requirement_id)
+                if spelled != requirement_id:
+                    found = self._standing([candidate], spelled)
+                    if found is not None:
+                        break
+        return found or (named[0], [])
+
+    def _standing(self, named: list[str], requirement_id: str) -> tuple[str, list[str]] | None:
+        """`standing_for` as written, in the catalogs `named`; None when the
+        id stands for nothing in any of them."""
         for candidate in named:
             if requirement_id in self.index.get(candidate, ()):
                 return candidate, [requirement_id]
+            item = item_cited(self.items.get(candidate, {}), requirement_id)
+            if item is not None:
+                return candidate, [item]
         # A regulatory catalog's requirement cited by a paragraph the
         # catalog does not carry: `[HIPAA Security Rule 164.308(a)(1)]`
         # is the standard `164.308(a)(1)(i)` (80's ruling on #423, one
@@ -579,7 +694,7 @@ class CatalogScope:
             found = regulatory_families(requirement_id, self.families.get(candidate, {}))
             if found:
                 return candidate, sorted(found)
-        return catalog, []
+        return None
 
     def leaf_residual(self) -> list[str]:
         """The loaded catalogs that keep the leaf residual (#441): each
@@ -594,13 +709,15 @@ class CatalogScope:
 
 
 def catalog_scope(controls, source: str = "the run's catalogs") -> CatalogScope:
-    """The scope loaded `controls` define: their ids, names and families."""
+    """The scope loaded `controls` define: their ids, names, families and
+    listed items."""
     return CatalogScope(
         _catalog_index(controls),
         frozenset(c.framework for c in controls),
         families_for(controls),
         source,
         leaf_texts_for(controls),
+        listed_items(controls),
     )
 
 
@@ -649,25 +766,7 @@ def document_evidence(
         topic=getattr(document, "topic", ""),
     )
 
-    cited: dict[tuple[str, str], Citation] = {}
-    for framework, requirement_id, qualifier, section in parse_citations(
-        document.body, scope.names, index, scope
-    ):
-        # Resolved by the scope, the same method the placeholder reader asks
-        # (#215). Nothing it stands for lands in `unknown` as written.
-        catalog, standing_for = scope.standing_for(framework, requirement_id)
-        if not standing_for:
-            label = f"{framework} {requirement_id}"
-            evidence.unknown_occurrences += 1
-            if label not in evidence.unknown:
-                evidence.unknown.append(label)
-            continue
-        for resolved in standing_for:
-            key = (catalog, resolved)
-            citation = cited.setdefault(key, Citation(catalog, resolved, qualifier))
-            citation.occurrences += 1
-            if section and section not in citation.sections:
-                citation.sections.append(section)
+    cited = _read_cited(document, scope, evidence)
     evidence.cited = sorted(cited.values(), key=lambda c: (c.framework, c.requirement_id))
 
     anchor_ids = set(evidence.nist_anchors)
@@ -725,6 +824,195 @@ def document_evidence(
             )
     evidence.reached = sorted(reached.values(), key=lambda r: (r.framework, r.requirement_id))
     return evidence
+
+
+def _read_cited(
+    document, scope: CatalogScope, evidence: DocumentEvidence | None = None
+) -> dict[tuple[str, str], Citation]:
+    """Each requirement `document` cites, keyed (catalog, id), resolved in
+    `scope`; a citation standing for nothing is counted into `evidence`'s
+    unknowns as written, where one is given.
+
+    The one reader of a document's citations: `document_evidence` reports
+    what it reads, and `cited_anchors` gives `check` and `generate` the
+    anchors of it (602), so the three can't disagree about what a document
+    cites. `document` is anything with `body` and, if it has frontmatter,
+    `metadata`."""
+    from policyforge.content.traceability import citation_text
+
+    cited: dict[tuple[str, str], Citation] = {}
+    # A Procedure's citations are in its frontmatter (536): read back on the
+    # headings and steps they were drafted on, as `check` and `drift` read them.
+    for framework, requirement_id, qualifier, section in parse_citations(
+        citation_text(document), scope.names, scope.index, scope
+    ):
+        # Resolved by the scope, the same method the placeholder reader asks
+        # (#215). Nothing it stands for lands in `unknown` as written.
+        catalog, standing_for = scope.standing_for(framework, requirement_id)
+        if not standing_for:
+            if evidence is not None:
+                label = f"{framework} {requirement_id}"
+                evidence.unknown_occurrences += 1
+                if label not in evidence.unknown:
+                    evidence.unknown.append(label)
+            continue
+        for resolved in standing_for:
+            key = (catalog, resolved)
+            citation = cited.setdefault(key, Citation(catalog, resolved, qualifier))
+            citation.occurrences += 1
+            if section and section not in citation.sections:
+                citation.sections.append(section)
+    return cited
+
+
+def _answered_anchors(citations) -> set[str]:
+    """The topic anchors `citations` answer for: each cited id of a catalog
+    topics anchor, and the control it hangs off. Citing AC-2(3) is
+    mentioning AC-2, and citing Govern 1.1 is mentioning Govern 1.
+    `coverage` reads the relation the other way round (anchoring AC-2 claims
+    AC-2(3)) through the same rule (#318, #377), so a topic that cites
+    IR-3(1) and IR-3(3) is not reported as never mentioning IR-3."""
+    answered: set[str] = set()
+    for citation in citations:
+        if _answers_for_an_anchor(citation.framework):
+            answered |= anchor_keys(citation.requirement_id, citation.framework)
+    return answered
+
+
+def cited_anchors(document, scope: CatalogScope) -> set[str]:
+    """The topic anchors `document` cites, read as `satisfies` reads it.
+
+    The instrument `satisfies` reads, not a second one (product's ruling on
+    602, 8376): `_read_cited` is `document_evidence`'s reader, and
+    `_answered_anchors` is `build_report`'s rule, so `check` and `generate`
+    report the same ids as `satisfies` by construction."""
+    return _answered_anchors(_read_cited(document, scope).values())
+
+
+@dataclass(frozen=True)
+class _Tags:
+    """Some tags, read as a document body with no frontmatter."""
+
+    body: str
+
+
+def cited_in(tags, scope: CatalogScope) -> set[tuple[str, str]]:
+    """The (catalog, id) of each requirement `tags` cite, resolved in `scope`
+    by `_read_cited`, the reader `satisfies` reads a document with: for a
+    caller reading one sentence's citations at a time (`coverage
+    --by-element`, 175). A tag standing for nothing gives nothing."""
+    return set(_read_cited(_Tags("\n".join(tags)), scope))
+
+
+def topic_anchors(registry) -> dict[str, list[str]]:
+    """{topic slug: its anchors, as the registry lists them}."""
+    from policyforge.zardoz.corpus import slugify
+
+    return {slugify(topic.name): list(topic.nist_controls) for topic in registry.topics}
+
+
+def anchor_ids(controls) -> set[str]:
+    """Every id in `controls` a topic may anchor: each control, enhancement
+    and level requirement id of a catalog topics anchor. A topic's anchor
+    outside this set is of a catalog these controls don't hold, so nothing
+    drawn from them could answer for it (a HIPAA citation never answers for
+    an 800-53 anchor, #335)."""
+    return _anchorable(_catalog_index(controls))
+
+
+def scope_anchor_ids(scope: CatalogScope) -> set[str]:
+    """`anchor_ids` of the catalogs `scope` reads citations against: the
+    anchors a document read in it could be credited with (`cited_anchors`).
+    `generate` looks for no other (602, 8398), so a Security Rule anchor, or
+    one no catalog of the run holds, is never warned about on every run."""
+    return _anchorable(scope.index)
+
+
+def _anchorable(index: dict[str, set[str]]) -> set[str]:
+    """The ids of `index` (`_catalog_index`'s shape) in a catalog topics anchor."""
+    from policyforge.mapping.crosswalk import anchors_a_topic
+
+    return {i for framework, ids in index.items() if anchors_a_topic(framework) for i in ids}
+
+
+def topic_slug(document, anchors_of) -> str:
+    """The slug of the topic in `anchors_of` that `document` belongs to.
+
+    Its frontmatter topic, or its filename: `generate` names the file for
+    the topic's slug but writes no `topic:` — that arrives at publish — so a
+    name-only match would report nothing for a tree that was just
+    generated. A slug in neither is returned as the filename's, and matches
+    nothing."""
+    from policyforge.zardoz.corpus import slugify
+
+    slug = slugify(getattr(document, "topic", "") or "")
+    if slug in anchors_of:
+        return slug
+    return slugify(getattr(document, "slug", "") or "")
+
+
+def anchor_gaps(cited_by_document, anchors_of) -> dict[str, tuple[list[str], int]]:
+    """{topic slug: (its anchors no document of it cites, sorted; how many
+    of its documents were searched)}, from (slug, anchors cited) for each
+    document; topics not in `anchors_of` are left out.
+
+    Settled across a topic's documents together, never per file: see
+    `build_report`, whose rule this is, and `check`'s (602)."""
+    cited: dict[str, set[str]] = {}
+    searched: Counter = Counter()
+    for slug, anchors in cited_by_document:
+        cited.setdefault(slug, set()).update(anchors)
+        searched[slug] += 1
+    return {
+        slug: (sorted(set(anchors_of[slug]) - found), searched[slug])
+        for slug, found in cited.items()
+        if slug in anchors_of
+    }
+
+
+def searched_scope(count: int) -> str:
+    """Which documents were searched before calling an anchor uncited."""
+    return f"across this topic's {count} documents" if count > 1 else "in this document alone"
+
+
+#: What `satisfies` says over a topic's anchors that nothing searched cites,
+#: and `check` says the same (602).
+ANCHOR_GAP_WHY = (
+    "The registry says this topic answers for these; nothing searched "
+    "mentions them. This is the gap between what is claimed and what is "
+    "written. Citing an enhancement counts as citing its control, so AC-2 "
+    "is not listed here when only AC-2(3) is cited."
+)
+
+
+def anchor_gap_heading(missing: list[str], scope: str) -> str:
+    """The line `satisfies` heads a topic's uncited anchors with."""
+    searched = f" — searched {scope}" if scope else ""
+    return f"Anchored by the topic, cited nowhere ({len(missing)}){searched}"
+
+
+def _anchor_pattern(anchor: str) -> re.Pattern[str]:
+    # Whole on both sides: `AC-1` is not in `AC-14`, `PAC-1` or `AC-10`, and
+    # `Govern 1.1` is not in `Govern 1.10`. What follows may open an
+    # enhancement or a subcategory, `AC-2(1)` or `Govern 1.1`, which
+    # mentions its control (`anchor_keys`' rule). Case aside, and a space or
+    # hyphen between the parts read as one: a model writes `GOVERN-1.1` for
+    # the catalog's `Govern 1.1`.
+    parts = [re.escape(p) for p in re.split(r"[\s-]+", anchor.strip()) if p]
+    return re.compile(r"(?<![A-Za-z0-9])" + r"[\s-]+".join(parts) + r"(?!\d)", re.IGNORECASE)
+
+
+def mentioned_anchors(body: str, anchors) -> set[str]:
+    """Which of `anchors` the text `body` mentions, each whole (602).
+
+    How a synthesis is read, where `cited_anchors` reads a document
+    (product's ruling on 602, 8376): a synthesis body takes no one form (one
+    run writes bracket tags, another `#### NIST 800-53 IA-4` headings and no
+    tags), so an anchor counts where its id stands whole in the text, and an
+    enhancement or subcategory counts for its control. `body` is the body
+    alone: the front matter lists every anchor, so a count over it passes a
+    truncated synthesis."""
+    return {anchor for anchor in anchors if _anchor_pattern(anchor).search(body)}
 
 
 def _answers_for_an_anchor(framework: str) -> bool:
@@ -789,10 +1077,8 @@ def build_report(
     from policyforge.zardoz.corpus import slugify
 
     # Keyed by slug, not by name, and the document is matched on its
-    # frontmatter topic *or* its filename: `generate` names the file for the
-    # topic's slug but writes no `topic:` — that arrives at publish — so a
-    # name-only match would report nothing for a tree that was just
-    # generated. See the same fallback in the `satisfies` command.
+    # frontmatter topic *or* its filename (`topic_slug`). See the same
+    # fallback in the `satisfies` command.
     anchors_of = {slugify(t.name): list(t.nist_controls) for t in topics}
     if declared_relationships is None:
         declared_relationships = _declared_relationships()
@@ -806,39 +1092,24 @@ def build_report(
             provenance=provenance,
             declared_relationships=declared_relationships,
         )
-        slug = slugify(evidence.topic)
-        if slug not in anchors_of:
-            slug = slugify(getattr(document, "slug", "") or "")
         evidences.append(evidence)
-        keys.append(slug)
+        keys.append(topic_slug(document, anchors_of))
 
-    cited_by_topic: dict[str, set[str]] = {}
+    gaps = anchor_gaps(
+        (
+            (slug, _answered_anchors(evidence.cited))
+            for evidence, slug in zip(evidences, keys, strict=True)
+        ),
+        anchors_of,
+    )
     for evidence, slug in zip(evidences, keys, strict=True):
-        reached = cited_by_topic.setdefault(slug, set())
-        for citation in evidence.cited:
-            if not _answers_for_an_anchor(citation.framework):
-                continue
-            # The citation, and the control it hangs off: citing AC-2(3) is
-            # mentioning AC-2, and citing Govern 1.1 is mentioning Govern 1.
-            # `coverage` reads the relation the other way round (anchoring
-            # AC-2 claims AC-2(3)) through the same rule (#318, #377), so a
-            # topic that cites IR-3(1) and IR-3(3) is not reported as never
-            # mentioning IR-3.
-            reached |= anchor_keys(citation.requirement_id, citation.framework)
-    searched = Counter(keys)
-    for evidence, slug in zip(evidences, keys, strict=True):
-        if slug in anchors_of:
-            evidence.anchored_not_cited = sorted(
-                set(anchors_of[slug]) - cited_by_topic.get(slug, set())
-            )
+        if slug in gaps:
+            evidence.anchored_not_cited, count = gaps[slug]
             # Said out loud rather than left to the reader. The same list
             # means two different things depending on how much was searched,
             # and a topic-level gap misread as a file-level one sends
             # somebody to rewrite a Policy that was never the problem.
-            count = searched[slug]
-            evidence.anchored_scope = (
-                f"across this topic's {count} documents" if count > 1 else "in this document alone"
-            )
+            evidence.anchored_scope = searched_scope(count)
     return evidences
 
 
@@ -864,6 +1135,114 @@ def _provenance_of(row) -> str:
     if "published" in (getattr(row, "sources", None) or []):
         return PUBLISHED
     return UNREVIEWED
+
+
+def require_one_selection(paths, topics, every: bool) -> None:
+    """`satisfies` answers one of three questions. A refusal is a `ValueError` in the
+    words to print."""
+    if sum(bool(x) for x in (paths, topics, every)) != 1:
+        raise ValueError(
+            "Choose exactly one of --document, --topic or --all. They are different "
+            "questions: one page, one topic's pages, or the whole tree."
+        )
+
+
+def select_documents(documents, root, paths, topics) -> list:
+    """The documents a `satisfies` selection names: by path, by topic, else all of them.
+    A refusal is a `ValueError` in the words to print."""
+    from policyforge.zardoz.corpus import slugify
+
+    if paths:
+        wanted = {p.resolve() for p in paths}
+        selected = [d for d in documents if d.path.resolve() in wanted]
+        missing = wanted - {d.path.resolve() for d in selected}
+        if missing:
+            raise ValueError(
+                "These are not in the content tree at "
+                f"{root}: {', '.join(sorted(str(m) for m in missing))}"
+            )
+        return selected
+    if topics:
+        # By frontmatter topic *or* by slug: `generate` writes `topic:` since 384,
+        # and a file written by hand may carry none.
+        wanted = {slugify(name) for name in topics}
+        selected = [d for d in documents if slugify(d.topic) in wanted or slugify(d.slug) in wanted]
+        if not selected:
+            raise ValueError(
+                f"No document in {root} belongs to {', '.join(topics)}. "
+                "Documents are matched on their frontmatter topic or their filename slug."
+            )
+        return selected
+    if not documents:
+        raise ValueError(f"No documents found in {root}.")
+    return list(documents)
+
+
+def selected_documents(
+    root,
+    *,
+    paths=(),
+    topics=(),
+    every: bool = False,
+    on_problem=lambda problem: None,
+) -> list:
+    """The documents of `root` that `satisfies` was asked about, by exactly one
+    of `paths`, `topics` or `every`. `on_problem` is told each file the tree
+    couldn't read. A refusal is a `ValueError` in the words to print."""
+    from policyforge.content.tree import load_content_tree
+
+    require_one_selection(paths, topics, every)
+    if not root.exists():
+        raise ValueError(
+            f"No content tree at {root}. Generate documents first, or pass --content-dir."
+        )
+    documents, problems = load_content_tree(root)
+    for problem in problems:
+        on_problem(problem)
+    return select_documents(documents, root, paths, topics)
+
+
+def documents_evidence(selected: list, controls: list, topics: list) -> list[DocumentEvidence]:
+    """`build_report` with the crosswalk and the overlay rows `controls` were loaded with."""
+    from policyforge.crosswalk.overlay import accepted_rows, load_overlays
+    from policyforge.mapping.crosswalk import build_crosswalk
+
+    return build_report(
+        selected,
+        controls=controls,
+        crosswalk=build_crosswalk(controls),
+        # Read again rather than reused from load_catalogs, which applies them
+        # and keeps no handle. Cheap, and the alternative is a second return
+        # value on a function six commands call.
+        provenance=accepted_rows(load_overlays()),
+        topics=topics,
+    )
+
+
+def residual_note(controls: list) -> str:
+    """Which loaded catalogs still count an invented part below a leaf (#441):
+    their manifests don't say `leaf_parts: listed`. Said every run, so a green
+    report over them isn't read as checked to the last paragraph. "" for none."""
+    residual = catalog_scope(controls).leaf_residual()
+    if not residual:
+        return ""
+    return (
+        "Below a paragraph these catalogs don't subdivide, a cited part is not checked "
+        "against the regulation's text, so an invented one still counts: "
+        + ", ".join(residual)
+        + "."
+    )
+
+
+def gate_failure(evidences, *, strict: bool, require_reviewed: bool) -> str:
+    """The line `satisfies` prints where `--strict` or `--require-reviewed` fails, else ""."""
+    unknown = sum(len(e.unknown) for e in evidences)
+    unreviewed = sum(len(e.unreviewed) for e in evidences)
+    if strict and unknown:
+        return f"{unknown} citation(s) resolve to nothing in the loaded catalogs."
+    if require_reviewed and unreviewed:
+        return f"{unreviewed} mapping(s) rest on an unreviewed overlay entry."
+    return ""
 
 
 def as_records(evidences: list[DocumentEvidence]) -> list[dict]:
@@ -923,6 +1302,67 @@ def _by_framework(items) -> dict[str, list]:
     for item in items:
         grouped.setdefault(item.framework, []).append(item)
     return grouped
+
+
+#: How many documents a summary names, each way (716).
+_SUMMARY_DOCUMENTS = 8
+_SUMMARY_UNCITING = 3
+
+
+def format_summary(evidences: list[DocumentEvidence]) -> str:
+    """The totals behind `format_report`, and the documents with the most
+    citations resolving to nothing (716). A requirement two documents name
+    counts once here, where the report lists it under each."""
+    cited = {(c.framework, c.requirement_id) for e in evidences for c in e.cited}
+    unknown = {u for e in evidences for u in e.unknown}
+    unresolved = sum(e.unknown_occurrences for e in evidences)
+    crosswalked = [r for e in evidences for r in e.reached if r.route != FAMILY_ROUTE]
+    families = {(r.framework, r.requirement_id) for e in evidences for r in e.reached} - {
+        (r.framework, r.requirement_id) for r in crosswalked
+    }
+    reached = {(r.framework, r.requirement_id) for r in crosswalked}
+    in_part = {(r.framework, r.requirement_id) for r in crosswalked if r.in_part}
+    unreviewed = {(r.framework, r.requirement_id) for e in evidences for r in e.unreviewed}
+    # A topic's uncited anchors are printed under each of its documents.
+    anchors = {(e.topic, anchor) for e in evidences for anchor in e.anchored_not_cited}
+    unciting = [e.path for e in evidences if not e.cited]
+    unanchored = sum(1 for e in evidences if e.cited and not e.nist_anchors)
+    lines = [
+        f"{len(evidences)} document(s): {sum(e.occurrences for e in evidences)} citation(s) of "
+        f"{len(cited) + len(unknown)} distinct requirement(s); {unresolved} resolving to "
+        f"nothing ({len(unknown)} distinct).",
+        f"  Reached through the crosswalk: {len(reached)} requirement(s), "
+        f"{len(in_part)} of them in part for some document.",
+        f"  Reached only through a family link, in part: {len(families)} requirement(s).",
+    ]
+    if unanchored:
+        lines.append(
+            f"  {unanchored} document(s) cite no NIST 800-53 requirement, so reach nothing "
+            "through the crosswalk, which is walked from those."
+        )
+    if unreviewed:
+        lines.append(
+            f"  {len(unreviewed)} requirement(s) rest on an overlay row marked accepted by "
+            "hand, NOT accepted through `policyforge crosswalk review`."
+        )
+    if anchors:
+        lines.append(f"  Topic anchors nothing in the topic cites: {len(anchors)}.")
+    if unciting:
+        more = len(unciting) - _SUMMARY_UNCITING
+        lines.append(
+            f"  Citing no framework requirement: {len(unciting)} document(s): "
+            + ", ".join(unciting[:_SUMMARY_UNCITING])
+            + (f" and {more} more" if more > 0 else "")
+        )
+    worst = sorted(
+        (e for e in evidences if e.unknown_occurrences), key=lambda e: -e.unknown_occurrences
+    )
+    if worst:
+        lines += ["", "Most citations resolving to nothing:"]
+        lines += [f"  {e.unknown_occurrences:>5}  {e.path}" for e in worst[:_SUMMARY_DOCUMENTS]]
+        if len(worst) > _SUMMARY_DOCUMENTS:
+            lines.append(f"  ... and {len(worst) - _SUMMARY_DOCUMENTS} more document(s)")
+    return "\n".join(lines)
 
 
 def format_report(evidences: list[DocumentEvidence]) -> str:
@@ -997,17 +1437,9 @@ def format_report(evidences: list[DocumentEvidence]) -> str:
             )
         if evidence.anchored_not_cited:
             lines.append("")
-            scope = f" — searched {evidence.anchored_scope}" if evidence.anchored_scope else ""
-            lines.append(
-                f"Anchored by the topic, cited nowhere ({len(evidence.anchored_not_cited)}){scope}"
-            )
+            lines.append(anchor_gap_heading(evidence.anchored_not_cited, evidence.anchored_scope))
             lines.append("-" * 60)
-            lines.append(
-                "  The registry says this topic answers for these; nothing searched "
-                "mentions them. This is the gap between what is claimed and what is "
-                "written. Citing an enhancement counts as citing its control, so AC-2 "
-                "is not listed here when only AC-2(3) is cited."
-            )
+            lines.append("  " + ANCHOR_GAP_WHY)
             for index in range(0, len(evidence.anchored_not_cited), 8):
                 lines.append("  " + ", ".join(evidence.anchored_not_cited[index : index + 8]))
         if evidence.unknown:

@@ -36,15 +36,17 @@ from __future__ import annotations
 import os
 
 from ..config import ProviderSetupError
+from . import ceiling
 from .base import (
     LLMProvider,
     LLMResponse,
     ProviderHttpError,
     ProviderRejected,
     recordable_endpoint,
+    unreachable,
 )
 
-#: Where AI Studio keys are honoured. Not a Vertex endpoint: Vertex lives on
+#: Where AI Studio keys are honored. Not a Vertex endpoint: Vertex lives on
 #: `*-aiplatform.googleapis.com` behind cloud credentials.
 DEFAULT_BASE_URL = "https://generativelanguage.googleapis.com"
 
@@ -117,6 +119,15 @@ class GeminiProvider(LLMProvider):
                 url, json=payload, headers=self._headers, timeout=self.timeout
             )
         except requests.exceptions.RequestException as exc:
+            # Nothing answered at the address: one line, not a traceback (710).
+            refused = unreachable(
+                url,
+                exc,
+                model=self.model,
+                advice="Check your network, and `llm.base_url` in config/config.yaml if it is set.",
+            )
+            if refused is not None:
+                raise refused from exc
             # "connection" is load-bearing: evals/runner.py grades a matching
             # message as infrastructure rather than as a failed case.
             raise RuntimeError(f"Connection to {url} failed: {exc}.") from exc
@@ -193,7 +204,7 @@ class GeminiProvider(LLMProvider):
         200 with no candidate text — a safety block, or a reply cut off
         before its first token — and the caller must be able to tell an
         empty reply from a missing field. `effort.document_text` raises
-        `EmptyReply` on the empty string, which is the behaviour wanted
+        `EmptyReply` on the empty string, which is the behavior wanted
         here; returning None instead would look like a provider that does
         not report text at all.
         """
@@ -221,6 +232,9 @@ class GeminiProvider(LLMProvider):
             stop_reason=first.get("finishReason"),
             request_id=data.get("responseId"),
             endpoint=endpoint,
+            # Every prompt token read (601): Gemini's count includes cached
+            # content.
+            prompt_tokens_read=usage.get("promptTokenCount"),
         )
 
     # -- the calls ---------------------------------------------------------
@@ -240,7 +254,7 @@ class GeminiProvider(LLMProvider):
 
         Accepted because the signature is the interface's, ignored because
         this provider does not implement them and says so through
-        `supports_effort()` and `supports_caching()`. A caller that honours
+        `supports_effort()` and `supports_caching()`. A caller that honors
         those flags never passes them; one that does not, gets a plain call
         rather than a crash.
         """
@@ -255,7 +269,7 @@ class GeminiProvider(LLMProvider):
         Honest about what is proven: `tests/test_gemini_provider.py` pins
         that a schema call sends `responseMimeType` and `responseSchema` in
         the request, so this project's half of the contract is enforced.
-        Whether the API honours it is Google's half and is documented
+        Whether the API honors it is Google's half and is documented
         rather than measured here — no live call is made by the test suite.
         """
         return True
@@ -308,8 +322,10 @@ class GeminiProvider(LLMProvider):
         different question."""
         return False
 
-    def check(self) -> bool:
-        """Cheap round trip: one token, so a wrong key or model fails here
-        rather than part-way through a document."""
-        self.generate(system="", prompt="ping", max_tokens=1, temperature=0.0)
-        return True
+    def max_output_tokens(self) -> int | None:
+        """The model's published output ceiling, or None if none is published.
+
+        `effort` re-sends a cut answer to it (801). Not on `LLMProvider`, for the
+        reason `LiteLLMProvider` gives.
+        """
+        return ceiling.published_output_ceiling(self.model)

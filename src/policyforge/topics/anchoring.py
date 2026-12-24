@@ -2,14 +2,14 @@
 
 "Which control does this id belong to" (`AC-2(3)` -> `AC-2`, `Govern 1.1` ->
 `Govern 1`) was written separately at least seven times: coverage, bundles,
-satisfies, drift, discover, the programme's parameter scope, and drift's
+satisfies, drift, discover, the program's parameter scope, and drift's
 own `_topic_keys`. Each copy was found broken on its own (#312, #318, #335,
 #339, #345, #369), and the commonest break was the same one: **a rule that
 reads no framework**. `Govern 1.1` is an AI RMF subcategory under the
 category `Govern 1`, and it is also the id of the Playbook's suggestions for
 that subcategory, which no topic owns. A rule given only the id cannot tell
 them apart, so it either misses the Core (discover, #345) or claims the
-Playbook (programme, #336).
+Playbook (program, #336).
 
 So the rule takes the framework, and the grammar is chosen by it:
 
@@ -52,7 +52,12 @@ import re
 from collections.abc import Callable
 from contextlib import suppress
 
-from policyforge.mapping.crosswalk import NIST_ANCHOR, TOPIC_ANCHORS, normalize_framework
+from policyforge.mapping.crosswalk import (
+    CROSSWALKED_ANCHORS,
+    NIST_ANCHOR,
+    TOPIC_ANCHORS,
+    normalize_framework,
+)
 
 #: How a child id names its parent, per catalog a topic may anchor. Keyed by
 #: normalized framework, and **held equal to `TOPIC_ANCHORS`** by
@@ -74,6 +79,11 @@ _PARENT_RES: dict[str, re.Pattern[str]] = {
     # are one control per section, every paragraph an enhancement of it (#420).
     "hipaa-privacy": re.compile(r"^(\d+\.\d+)\(.+\)$"),
     "hipaa-breach": re.compile(r"^(\d+\.\d+)\(.+\)$"),
+    # HITRUST: no parent. A topic anchors one level requirement by its own id
+    # (`99.y Level 2`, the id the overlay uses), and that claims no other
+    # level of its control (934, product's ruling: only ids on the direct
+    # list). Written out, so the catalog is not missing from this table.
+    "hitrust-csf": re.compile(r"(?!)"),
 }
 
 
@@ -186,10 +196,15 @@ def topic_keys(
     800-171 reach topics for the first time, through NIST's and HHS's own
     mappings. A catalog with no crosswalk (the Playbook, Part 2, ONC,
     Information Blocking) reaches none.
+
+    A catalog topics anchor that is still measured through its crosswalk
+    (`CROSSWALKED_ANCHORS`, HITRUST) reaches both: its own id, and what the
+    crosswalk maps it to (934).
     """
-    if normalize_framework(framework) in TOPIC_ANCHORS:
+    key = normalize_framework(framework)
+    if key in TOPIC_ANCHORS and key not in CROSSWALKED_ANCHORS:
         return anchor_keys(requirement_id, framework)
-    keys: set[str] = set()
+    keys: set[str] = set(anchor_keys(requirement_id, framework))
     for nist_id in crosswalked(requirement_id, framework, crosswalk, relationships):
         keys |= anchor_keys(nist_id, NIST_ANCHOR)
     return frozenset(keys)
@@ -346,7 +361,7 @@ def _sequences(first: str, last: str, limit: int) -> list[list[str]]:
 
 def _parts(text: str) -> tuple[str, list[str]] | None:
     """`164.316(b)(1)` -> ("164.316", ["b", "1"]); None if the text is more
-    than a base and parenthesised parts."""
+    than a base and parenthesized parts."""
     base = text.split("(", 1)[0]
     parts = _PAREN_RE.findall(text[len(base) :])
     return (base, parts) if base + "".join(f"({p})" for p in parts) == text else None
@@ -354,7 +369,7 @@ def _parts(text: str) -> tuple[str, list[str]] | None:
 
 def _range_readings(token: str, limit: int) -> list[list[str]]:
     """The member lists a SIMPLE range can mean (80's ruling on #421): two
-    endpoints identical except for their last parenthesised part, written
+    endpoints identical except for their last parenthesized part, written
     `164.316(b)(1)-(3)` or `164.316(b)(1)-(b)(3)`. Anything else, a
     cross-level `164.310(d)(1)-(d)(2)(iv)` included, has no reading."""
     left, dash, right = token.partition(")-(")
@@ -373,7 +388,7 @@ def _range_readings(token: str, limit: int) -> list[list[str]]:
 
 
 def id_stem(requirement_id: str) -> str | None:
-    """`requirement_id` without its last parenthesised part: `CP-9` of
+    """`requirement_id` without its last parenthesized part: `CP-9` of
     `CP-9(1)`, `164.316(b)` of `164.316(b)(1)`; None when it has none. What
     a bare `(2)` after a comma takes its stem from (#421)."""
     parsed = _parts(requirement_id)
@@ -387,19 +402,19 @@ def member_readings(token: str, limit: int) -> list[list[str]]:
     """The member lists one citation token can mean (#421): a simple range's
     readings (`_range_readings`), or the token itself when it is one id.
     Empty when it is neither: a range that isn't simple, or text that isn't
-    a base and parenthesised parts. A range reads as at most `limit`
+    a base and parenthesized parts. A range reads as at most `limit`
     members (`_sequences`)."""
     if ")-(" in token:
         return _range_readings(token, limit)
     return [[token]] if _parts(token) is not None else []
 
 
-#: A range's separator between two parenthesised parts, as written: a hyphen,
+#: A range's separator between two parenthesized parts, as written: a hyphen,
 #: an en dash or `through`, spaced or not (80's ruling 6185 on PR 437).
 _SEPARATOR_RE = re.compile(
     r"\)\s*(?:-|\u2013|\u2014|\bto\b|\bthrough\b|\bthru\b)\s*\(", re.IGNORECASE
 )
-#: A list's joiner between two parenthesised parts: `(1) and (3)`,
+#: A list's joiner between two parenthesized parts: `(1) and (3)`,
 #: `(1) & (2)`, `(1), and (3)` (80's 6197 on PR 437).
 _JOINER_RE = re.compile(r"\)\s*(?:,\s*)?(?:\band\b|&)\s*\(", re.IGNORECASE)
 #: A member-shaped part: a number, a letter or a roman numeral in brackets,
@@ -590,12 +605,82 @@ def _successors(enumerator: str) -> set[str]:
     return found
 
 
+#: A range with both ids written in full, `SA-8(1)-SA-8(32)` or with an en
+#: dash, as people write one (two Standards of the committed test corpus
+#: do; product's ruling 8424 on #603). The second id's base comes off when
+#: it is the first's, case aside, so it reads `SA-8(1)-(32)`; a range
+#: across controls, `SA-8(1)-SA-7(3)`, keeps both ids and has no reading.
+#: The base starts where an id can (the lookbehind), so a long run of
+#: letters is tried once, not from each of its letters: without it
+#: `SI-4(i)-(` and 100,000 letters took 172 s to be refused.
+_FULL_RANGE_RE = re.compile(
+    r"(?<![^\s(),])(?P<base>[^\s(),]+)(?P<parts>(?:\([^()\s]+\))+)\s*"
+    r"(?:-|\u2013|\u2014|\bto\b|\bthrough\b|\bthru\b)\s*(?P=base)(?=\()",
+    re.IGNORECASE,
+)
+
+
 def member_spelling(text: str) -> str:
     """`text` with each range separator written `)-(` and each list joiner
     `), (`: `CP-9(1) - (3)`, with an en or em dash, `to`, `through` or
     `thru`, reads `CP-9(1)-(3)`; `CP-9(1) and (3)` and `CP-9(1) & (3)` read
-    `CP-9(1), (3)` (80's 6185 and 6197 on PR 437)."""
+    `CP-9(1), (3)` (80's 6185 and 6197 on PR 437); `SA-8(1)-SA-8(32)` reads
+    `SA-8(1)-(32)` (`_FULL_RANGE_RE`)."""
+    text = _FULL_RANGE_RE.sub(r"\g<base>\g<parts>-", text)
     return _JOINER_RE.sub("), (", _SEPARATOR_RE.sub(")-(", text))
+
+
+#: A statement's top-level item, as 800-53 lists it: `a. ` opening a line of
+#: a control's statement, `(a) ` of an enhancement's (product's ruling 8424
+#: on #603, the principle in 8439: a letter the cited text lists as an item).
+_CONTROL_ITEM_RE = re.compile(r"^([a-z])\. ", re.MULTILINE)
+_ENHANCEMENT_ITEM_RE = re.compile(r"^\(([a-z])\) ", re.MULTILINE)
+#: A citation of one of those items (8424, 8439), each form as it is
+#: written:
+#: - `IA-5(f)`, a control's item in brackets: the generator writes it (the
+#:   committed test corpus's Standard 15d05e555677);
+#: - `AU-2a` and `AT-2a.`, a control's item after the id: NIST's own text
+#:   writes both, 50 times without the period and twice with it (800-53
+#:   Rev 5's statements, discussions and enhancements, measured 2026-10-27);
+#: - `AC-2(12)(a)`, an enhancement's item: NIST writes it 15 times there,
+#:   and ARC-AMPE `IA-5(1)(a)`.
+_ITEM_CITED_RE = re.compile(
+    r"(?P<id>[A-Z]{2}-\d+(?:\(\d+\))?)\((?P<bracketed>[a-z])\)"
+    r"|(?P<control>[A-Z]{2}-\d+)(?P<after>[a-z])\.?",
+    re.IGNORECASE,
+)
+
+
+def listed_items(controls) -> dict[str, dict[str, frozenset[str]]]:
+    """{catalog key: {id: the letters of the items its text lists}}, for
+    each 800-53-shaped control and enhancement whose text lists any: what
+    `item_cited` reads a cited item against."""
+    found: dict[str, dict[str, frozenset[str]]] = {}
+    for control in controls:
+        texts = [(control.control_id, _CONTROL_ITEM_RE, control.control_statement)]
+        texts += [
+            (e.enhancement_id, _ENHANCEMENT_ITEM_RE, e.description) for e in control.enhancements
+        ]
+        for requirement_id, pattern, text in texts:
+            letters = frozenset(pattern.findall(text or ""))
+            if letters and is_800_53_shaped(requirement_id):
+                key = normalize_framework(control.framework)
+                found.setdefault(key, {})[requirement_id] = letters
+    return found
+
+
+def item_cited(items: dict[str, frozenset[str]], requirement_id: str) -> str | None:
+    """The control or enhancement `requirement_id` cites one listed item of
+    (`IA-5(f)`, `AU-2a`, `AT-2a.`, `AC-2(12)(a)`); None when it is no item
+    form, or names a letter that text doesn't list (`IA-5(z)`). The id is
+    matched as `items` spells it, the letter case aside (`IA-5(F)`):
+    `CatalogScope.standing_for` spells the id first."""
+    match = _ITEM_CITED_RE.fullmatch(requirement_id)
+    if not match:
+        return None
+    cited = match.group("id") or match.group("control")
+    letter = (match.group("bracketed") or match.group("after")).lower()
+    return cited if letter in items.get(cited, ()) else None
 
 
 def holds_member(text: str) -> bool:
@@ -727,3 +812,19 @@ def _declared_rules() -> dict:
 
         _RULES = declared_family_rules(config_or_defaults("family rules were read"))
     return _RULES
+
+
+def direct_anchor_block(direct_anchors: list[str]) -> str:
+    """The lines both prompts carry for a topic's direct anchors (934): the
+    level is the requirement the sentence answers, so its tag names the
+    level, and a tag naming only the control credits none of them."""
+    example = direct_anchors[0]
+    return "\n".join(
+        [
+            "Requirements this topic answers for directly, by their level id. No NIST "
+            "control states these, so cite each by its own id, level included, with no "
+            f"NIST id (e.g. `[{example}]`), on every statement drawn from it; a tag "
+            "naming only the control does not cite the level:",
+            *(f"- {anchor}" for anchor in direct_anchors),
+        ]
+    )

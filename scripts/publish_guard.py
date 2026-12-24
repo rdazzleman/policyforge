@@ -32,11 +32,21 @@ instruments, because each misses what another catches:
                 Catches a renamed AND edited copy that keeps the parser's
                 structure, which L2 cannot.
     L4 data     a `.json` blob that PARSES as a licensed catalog envelope
-                (`{"licence": "licensed", ...}`, #10). Parsed, not grepped:
+                (`{"license": "licensed", ...}`, #10). Parsed, not grepped:
                 the marker's text appears in seven public files (docs,
                 `schema.py`, tests), and 0 blobs parse as an envelope.
                 Every `.json` blob is parsed, at any size and in any
                 encoding `json` detects; there is no size cap to hide under.
+
+L5 SUITE (806). From the 1.9 cut the public tree carries no `tests/` and
+nothing only the suite needs (the user, 2026-11-01: "remove it from the released
+code mirror"). P's TREE is refused if it still holds any of `SUITE_ONLY`. This
+is a rule about the PUBLIC tree, not a licensing layer: the CI candidate
+(`publish_public`'s push to `policyforge-ci`) is the release tree whole, suite
+included, on purpose, and says so with `--with-suite`. It is a literal list kept
+here beside the check, not imported from `publish_public.PUBLIC_DROPPED`: a guard
+that read its list from the exporter would pass whatever the exporter forgot to
+drop (a test pins that the two agree today).
 
 THE ONE CONSTANT. `LICENSED_MODULES`, from `scripts/licensed_modules.py`
 (#48), names the seven modules #32 part 3 moved: that list IS the user's
@@ -56,7 +66,7 @@ WHAT IT CANNOT SEE, stated so it is not read as proof (1d; b5 on #35):
   edited so that no definition line survives as written, passes.
 The guard stops accidental publication of the parsers and of catalogs
 built from licensed content; it cannot prove a deliberate rewrite or an
-unrecognisable format absent. Reviewing P is what covers those.
+unrecognizable format absent. Reviewing P is what covers those.
 
 L4 ALSO refuses a JSON catalog (a list, or an envelope's `controls`) whose
 rows name a licensed framework, by the parsers' own `FRAMEWORK` constants
@@ -65,7 +75,7 @@ HITRUST export dropped into `data/frameworks/` is the ordinary accident.
 
 ONE IMPLEMENTATION OF EACH CONTENT LAYER (80's ruling on #237). L2 to L4
 also run on a downloaded release archive: `release_check`'s assertion 5
-reads the artefact users get, after publishing. So the layers are a core
+reads the artifact users get, after publishing. So the layers are a core
 over CONTENTS, never a copy beside the original: `scan_contents` is L3 and
 L4 over `(path, bytes)` pairs, and `check_blobs` is L2 over blob ids.
 `check_content` feeds the core blobs read through `git cat-file`.
@@ -76,8 +86,9 @@ and refuses an empty derivation.
 
 THE FORMAT HINTS ARE NOT MARKERS. The user ruled that format knowledge
 (SSRS textbox headers, caption conventions, level-label shapes) stays
-public in `generate-parser` (#32, comment 501). Keying on it would refuse
-the public generator, so it is deliberately not a layer.
+public (#32, comment 501); until 1.9 the public parser generator carried
+it. Keying on it would refuse public text, so it is deliberately not a
+layer.
 
 EXIT: 0 clean; 1 refused, every finding named; 2 nothing to check (an empty
 range, an unknown ref, or a source that carries none of the modules). A
@@ -104,12 +115,12 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 #: The licensed modules, from the ONE list every check reads (#48). Read
 #: from this tool's own checkout, never from the tree being checked.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from licensed_modules import LICENSED_MODULES, LICENSED_PATHS, MODULE_DIR  # noqa: E402
+from licensed_modules import LICENSED_MODULES, LICENSED_PATHS  # noqa: E402
 
 
 def _schema():
     """This checkout's own `ingest/schema.py`, by file path (#320): the one
-    licence rule, from the tool's checkout and never from the tree being
+    license rule, from the tool's checkout and never from the tree being
     checked, as `licensed_modules` is read. It imports only the standard
     library, so no install is needed."""
     import importlib.util
@@ -127,16 +138,16 @@ _SCHEMA = _schema()
 
 
 def _licensed_envelope(data: dict) -> bool:
-    """L4's licence test (#320). An envelope (an object with a `controls`
+    """L4's license test (#320). An envelope (an object with a `controls`
     list, `parse_catalog`'s own definition) is judged by `is_licensed`, fail
     closed: `Licensed`, `licenced` or the key `license` all count. Any other
-    object counts when its licence names a licensed spelling (`licen...`,
+    object counts when its license names a licensed spelling (`licen...`,
     any case), not merely any value: a `package.json`'s `"license": "MIT"`
     is not a catalog."""
-    licence = _SCHEMA.envelope_licence(data)
+    license = _SCHEMA.envelope_license(data)
     if isinstance(data.get("controls"), list):
-        return _SCHEMA.is_licensed(licence)
-    return licence.strip().casefold().startswith("licen")
+        return _SCHEMA.is_licensed(license)
+    return license.strip().casefold().startswith("licen")
 
 
 #: An import of a licensed module, in code or in a string (monkeypatch
@@ -165,6 +176,29 @@ class Finding:
 
 class NothingToCheck(RuntimeError):
     """The range or the derivation is empty: refused, never passed."""
+
+
+#: What only the private suite needs, by path prefix (806): a directory ends in
+#: a slash. Runtime requirements (`requirements/runtime.txt`, `build.txt`) are
+#: NOT here: `pip install` of the public tree reads them.
+SUITE_ONLY = (
+    "tests/",
+    "requirements/ci.txt",
+    ".devcontainer/",
+)
+
+
+def check_suite(candidate: str, root: Path) -> list[Finding]:
+    """One finding per top-level suite-only entry P's TREE still carries."""
+    carried: dict[str, int] = {}
+    for path in _git("ls-tree", "-r", "--name-only", candidate, root=root).splitlines():
+        for entry in SUITE_ONLY:
+            if path == entry or (entry.endswith("/") and path.startswith(entry)):
+                carried[entry] = carried.get(entry, 0) + 1
+    return [
+        Finding("L5 suite", entry, f"the public tree must not carry the suite: {n} file(s)")
+        for entry, n in carried.items()
+    ]
 
 
 def _git(*args: str, root: Path = REPO_ROOT, check: bool = True) -> str:
@@ -290,8 +324,9 @@ def licensed_only_names(source: str, root: Path) -> set[str]:
     first version subtracted P's own definitions, so a renamed-and-edited
     parser in P exempted its own names and passed: the thing being checked
     defined what was allowed. The test for that arm caught it. Assembly that
-    moves public under #32 (`levelled.py`) lands on the train before P is
-    built, so it is exempted here; a copy that exists only in P is not.
+    moves public under #32 (`levelled.py`, `leveled.py` from 1031) lands on
+    the train before P is built, so it is exempted here; a copy that exists
+    only in P is not.
 
     **The licensed names come from the source's HISTORY, as L2's blobs do**
     (9b on #35). The first version read each module from the source's TREE.
@@ -392,35 +427,48 @@ def _parse(code: str) -> ast.Module | None:
         return None
 
 
+def _framework_names(source: str, path: str, root: Path, seen: set[str]) -> set[str]:
+    """`FRAMEWORK`'s literal values in `path` at its last version in the
+    source's history, and in each file it imports `FRAMEWORK` from, to any
+    depth; each path is read once, so an import cycle ends."""
+    if path in seen:
+        return set()
+    seen.add(path)
+    tree = _parse(_last_version(source, path, root))
+    if tree is None:
+        return set()
+    found = {_framework_key(v) for v in _assigned_constant(tree, "FRAMEWORK")}
+    for node in tree.body:
+        if isinstance(node, ast.ImportFrom) and any(a.name == "FRAMEWORK" for a in node.names):
+            module = (node.module or "").replace(".", "/")
+            if node.level:  # relative to the importing file's own package
+                package = path.rsplit("/", node.level)[0]
+                target = f"{package}/{module}.py" if module else f"{package}/__init__.py"
+            else:
+                target = f"src/{module}.py"
+            found |= _framework_names(source, target, root, seen)
+    return found
+
+
 def licensed_frameworks(source: str, root: Path) -> set[str]:
     """The framework names the licensed parsers write into their rows, from
     TWO instruments, unioned, so one changing form cannot silently drop a name:
 
     1. each licensed module's `FRAMEWORK` at its last version in the source's
-       history, following ONE re-export (`from .levelled import FRAMEWORK`):
+       history, following each re-export (`from .levelled import FRAMEWORK`)
+       to wherever the literal is, each file at its own last version:
        #38 moved HITRUST's constant into the public assembler, and reading
        only the assignment form lost `HITRUST-CSF` from this set while
-       GovRAMP and SOC 2 kept the floor quiet (1d, reviewing #38);
+       GovRAMP and SOC 2 kept the floor quiet (1d, reviewing #38). One hop
+       was enough until 1031 renamed the assembler to `leveled.py` and left
+       a shim at `levelled.py` for the licensed plugin: the shim is that
+       path's last version, holds the re-export and no literal, and one hop
+       lost the name again;
     2. the public fixed list `plugins.LICENSED_FRAMEWORK_NAMES` at the source
        (#36; 80's ruling 562 keeps it public), read from history too."""
     found: set[str] = set()
     for path in LICENSED_PATHS:
-        tree = _parse(_last_version(source, path, root))
-        if tree is None:
-            continue
-        found.update(_framework_key(v) for v in _assigned_constant(tree, "FRAMEWORK"))
-        for node in tree.body:
-            if isinstance(node, ast.ImportFrom) and any(a.name == "FRAMEWORK" for a in node.names):
-                module = node.module or ""
-                if node.level:  # relative to the licensed modules' own package
-                    target = f"{MODULE_DIR}/{module.replace('.', '/')}.py"
-                else:
-                    target = f"src/{module.replace('.', '/')}.py"
-                imported = _parse(_last_version(source, target, root))
-                if imported is not None:
-                    found.update(
-                        _framework_key(v) for v in _assigned_constant(imported, "FRAMEWORK")
-                    )
+        found |= _framework_names(source, path, root, set())
     public = _parse(_last_version(source, PUBLIC_NAMES_PATH, root))
     if public is not None:
         found.update(_framework_key(v) for v in _assigned_constant(public, PUBLIC_NAMES_CONSTANT))
@@ -523,7 +571,7 @@ def reference(source: str, root: Path = REPO_ROOT) -> Reference:
     if not frameworks:
         raise NothingToCheck(
             f"no licensed framework names (FRAMEWORK constants) could be derived from "
-            f"{source!r}'s history, so L4 could not recognise an unmarked catalog."
+            f"{source!r}'s history, so L4 could not recognize an unmarked catalog."
         )
     return Reference(frozenset(forbidden), frozenset(names), frozenset(frameworks))
 
@@ -541,8 +589,18 @@ def check_files(files: list[tuple[str, bytes]], ref: Reference) -> list[Finding]
     ]
 
 
-def guard(candidate: str, base: str | None, source: str, root: Path = REPO_ROOT) -> list[Finding]:
-    """Every finding for a push of `candidate` over `base`; raises NothingToCheck."""
+def guard(
+    candidate: str,
+    base: str | None,
+    source: str,
+    root: Path = REPO_ROOT,
+    *,
+    suite: bool = False,
+) -> list[Finding]:
+    """Every finding for a push of `candidate` over `base`; raises NothingToCheck.
+
+    `suite=True` means the candidate may carry the suite (the CI candidate);
+    the default refuses a tree that does (806, layer L5)."""
     commits = range_commits(candidate, base, root)
     if not commits:
         raise NothingToCheck(f"{base}..{candidate} holds no commit: nothing would be published")
@@ -555,6 +613,7 @@ def guard(candidate: str, base: str | None, source: str, root: Path = REPO_ROOT)
     blobs = {**tree_blobs(candidate, root), **range_blobs(candidate, base, root)}
     return [
         *check_paths(commits, root),
+        *([] if suite else check_suite(candidate, root)),
         *check_blobs(blobs, set(ref.blobs)),
         *check_content(blobs, set(ref.names), root, set(ref.frameworks)),
     ]
@@ -566,9 +625,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--base", help="what GitHub already has (B); omit on a first publish")
     parser.add_argument("--source", required=True, help="a ref still carrying the parsers")
     parser.add_argument("--root", type=Path, default=REPO_ROOT, help="the repository to read")
+    parser.add_argument(
+        "--with-suite",
+        action="store_true",
+        help="the candidate may carry tests/ (the CI candidate only; the public tree may not)",
+    )
     args = parser.parse_args(argv)
     try:
-        findings = guard(args.candidate, args.base, args.source, args.root)
+        findings = guard(args.candidate, args.base, args.source, args.root, suite=args.with_suite)
     except NothingToCheck as exc:
         print(f"publish_guard: NOTHING TO CHECK, refused: {exc}")
         return 2
@@ -579,6 +643,8 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  {finding}")
         return 1
     print(f"publish_guard: clean. {scope} carries no licensed parser, blob, import or envelope.")
+    if not args.with_suite:
+        print("publish_guard: and no suite (tests/, the test lock, the devcontainer).")
     return 0
 
 

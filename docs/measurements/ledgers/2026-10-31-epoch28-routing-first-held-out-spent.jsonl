@@ -1,0 +1,12 @@
+{"set": "held_out", "question": "who owns access reviews and how often?", "expect": "documents", "plan": ["bundle"], "seconds": 38.7}
+{"set": "held_out", "question": "how often do we rotate API keys?", "expect": "documents", "plan": ["documents"], "seconds": 5.3}
+{"set": "held_out", "question": "how long do we retain backups?", "expect": "documents", "plan": ["documents"], "seconds": 7.0}
+{"set": "held_out", "question": "what's the session timeout for the admin console?", "expect": "documents", "plan": ["documents"], "seconds": 5.5}
+{"set": "held_out", "question": "how many failed logins before an account locks?", "expect": "documents", "plan": ["documents"], "seconds": 8.0}
+{"set": "held_out", "question": "how frequently must risk assessments be performed?", "expect": "documents", "plan": ["documents"], "seconds": 5.6}
+{"set": "held_out", "question": "who is responsible for approving vendor access?", "expect": "documents", "plan": ["bundle"], "seconds": 34.0}
+{"set": "held_out", "question": "what's the deadline for closing a high severity finding?", "expect": "documents", "plan": ["documents"], "seconds": 9.3}
+{"set": "held_out", "question": "which parameters are still undecided?", "expect": "parameters", "plan": ["parameters"], "seconds": 17.7}
+{"set": "held_out", "question": "how many parameters have we not decided yet?", "expect": "parameters", "plan": ["parameters"], "seconds": 16.5}
+{"set": "held_out", "question": "which placeholders still have no value?", "expect": "parameters", "plan": ["parameters"], "seconds": 17.4}
+{"set": "held_out", "question": "which frequencies has nobody chosen yet?", "expect": "parameters", "plan": ["parameters"], "seconds": 28.5}

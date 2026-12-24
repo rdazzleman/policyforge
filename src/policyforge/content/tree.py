@@ -33,13 +33,16 @@ the wrong page.
 
 from __future__ import annotations
 
+import hashlib
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from policyforge.topics.registry import owner_name
+
 #: Directory name -> tier. **The one table** for where a tier's documents
-#: live: `check` reads it one way and every writer (`generate`,
-#: `import-confluence`, `pull`) reads it the other, through
+#: live: `check` reads it one way and every writer (`generate`, `pull`)
+#: reads it the other, through
 #: `TIER_DIRECTORY`. Until #411 this comment said these were "the names
 #: `policyforge generate` already writes into"; generate spelled its own
 #: directory `f"{tier}s"`, so every generated Policy went to `policys/`,
@@ -48,15 +51,27 @@ TIER_DIRS = {
     "policies": "policy",
     "standards": "standard",
     "procedures": "procedure",
+    # The plans 800-53 programs require by name (450): owned like a Policy,
+    # operational like a Procedure, and no topic's, so a tier of their own.
+    "plans": "plan",
 }
 
 #: Tier -> its directory, for every writer (#411).
 TIER_DIRECTORY = {tier: directory for directory, tier in TIER_DIRS.items()}
 
-#: Directories an earlier version wrote that no reader here recognises ->
+#: Tiers no topic owns: `TIER_DIRS` gives plans a tier of their own for that reason.
+TOPICLESS_TIERS = {"plan"}
+
+#: File names that describe a directory rather than being a document in it.
+DIRECTORY_PAGES = {"readme", "index"}
+
+#: Why `is_topicless` said so, in the words a report prints.
+NOT_A_TOPIC = "not a governance document (content/tree.py)"
+
+#: Directories an earlier version wrote that no reader here recognizes ->
 #: where their documents belong. `check` names them rather than passing
-#: them over, and `import-confluence` still reads a predecessor there, so
-#: an existing tree's content class is not lost in the move (#411).
+#: them over; until 1.9 `import-confluence` read a predecessor there, so
+#: an existing tree's content class was not lost in the move (#411).
 LEGACY_TIER_DIRS = {"policys": "policies"}
 
 #: Directories that are never documents. `synthesis/` holds requirement
@@ -84,13 +99,29 @@ class ContentDocument:
     path: Path
     #: Path relative to the content root, with forward slashes on every
     #: platform. This is the citation target, so it has to be the string a
-    #: reader can paste into a repo URL rather than a Windows-flavoured one.
+    #: reader can paste into a repo URL rather than a Windows-flavored one.
     relative_path: str
     title: str
     body: str
     tier: str = ""
     slug: str = ""
     metadata: dict = field(default_factory=dict)
+    #: How many lines of the file come before the body: its front matter and
+    #: the blank lines around it. Line N of `body` is line N + this of the file.
+    body_offset: int = 0
+    #: `text_digest` of the file as `load_content_tree` read it; "" for a
+    #: document that was not read from a tree.
+    digest: str = ""
+
+    @property
+    def cited_body(self) -> str:
+        """The body as every reader of its citations reads it (536; product's
+        ruling (c), 7592): a Procedure's `traceability:` block put back on the
+        headings and steps it was drafted on, at the same line numbers
+        (`traceability.citation_text`). Any other document's body, as is."""
+        from .traceability import citation_text
+
+        return citation_text(self)
 
     @property
     def targets(self) -> dict:
@@ -152,7 +183,12 @@ class ContentDocument:
 
     @property
     def owner(self) -> str:
-        return str(self.metadata.get("owner") or "")
+        return owner_name(self.metadata.get("owner"))
+
+    @property
+    def segment(self) -> str:
+        """The segment slug this document belongs to, or empty if unsegmented (#200)."""
+        return str(self.metadata.get("segment") or "")
 
     @property
     def references(self) -> list[str]:
@@ -204,6 +240,29 @@ def _tier_from_path(path: Path, root: Path) -> str:
     return ""
 
 
+def is_topicless(doc: ContentDocument) -> bool:
+    """Whether this tree says a file is no topic's: a plan, or a README or index
+    describing a directory. **The one classification** `zardoz discover` (722) and
+    `zardoz sync` (764) read.
+    A file's own `topic:` still wins, as frontmatter does everywhere here. `tier`
+    rather than the directory, since `tier: plan` makes a plan wherever it sits."""
+    if doc.topic:
+        return False
+    return (
+        doc.tier.lower() in TOPICLESS_TIERS
+        or Path(doc.relative_path).stem.lower() in DIRECTORY_PAGES
+    )
+
+
+def body_offset(text: str, body: str) -> int:
+    """How many lines of `text`, a file as read, come before `body`, the content
+    its front matter's parser returned: the file's own tail, stripped."""
+    from policyforge.textfile import without_bom
+
+    text = without_bom(text)
+    return text[: text.rfind(body)].count("\n") if body else 0
+
+
 def parse_document(text: str, *, path: Path, root: Path) -> ContentDocument:
     """Resolve one markdown file's text into a document.
 
@@ -224,7 +283,7 @@ def parse_document(text: str, *, path: Path, root: Path) -> ContentDocument:
     # reads as a frontmatter block whose YAML is a string, a list or only a
     # comment (a heading). python-frontmatter drops a block that isn't a
     # mapping without a word, and the text between the rules went with it:
-    # `publish` and `export-confluence` sent the page without it (9b, PR
+    # `publish` (and `export-confluence`, until 1.9) sent the page without it (9b, PR
     # 405). Refused by name instead. An empty block is fine.
     from frontmatter.default_handlers import YAMLHandler
 
@@ -263,6 +322,7 @@ def parse_document(text: str, *, path: Path, root: Path) -> ContentDocument:
         tier=str(metadata.get("tier") or _tier_from_path(path, root)),
         slug=slug,
         metadata=metadata,
+        body_offset=body_offset(text, body),
     )
 
 
@@ -301,25 +361,58 @@ def load_content_tree(
     this tool keeps its own state, and a corpus that ingested its own
     snapshot would be answering questions from a copy of itself.
     """
-    skip = EXCLUDED_DIRS if excluded is None else excluded
     documents: list[ContentDocument] = []
     problems: list[tuple[str, str]] = []
 
-    if not root.exists():
-        return documents, problems
-
-    for path in sorted(root.rglob("*.md")):
+    for path in document_paths(root, excluded=excluded):
         relative = path.relative_to(root)
-        if any(part.startswith(".") or part.lower() in skip for part in relative.parts[:-1]):
-            continue
         try:
             text = path.read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError) as exc:
             problems.append((relative.as_posix(), f"could not be read: {exc}"))
             continue
         try:
-            documents.append(parse_document(text, path=path, root=root))
+            document = parse_document(text, path=path, root=root)
         except ContentError as exc:
             problems.append((relative.as_posix(), str(exc)))
+            continue
+        document.digest = text_digest(text)
+        documents.append(document)
 
     return documents, problems
+
+
+def document_paths(root: Path, *, excluded: set[str] | None = None) -> list[Path]:
+    """The files under `root` that are documents, in order; none when it isn't there.
+
+    One walk, so that what `load_content_tree` reads and what a comparison
+    against an earlier read looks at can't be two different populations.
+    """
+    skip = EXCLUDED_DIRS if excluded is None else excluded
+    if not root.exists():
+        return []
+    return [
+        path
+        for path in sorted(root.rglob("*.md"))
+        if not any(
+            part.startswith(".") or part.lower() in skip
+            for part in path.relative_to(root).parts[:-1]
+        )
+    ]
+
+
+def text_digest(text: str) -> str:
+    """A document's text as a stamp to compare later.
+
+    Taken over the text `read_text` gives, which reads CRLF as LF, so a
+    checkout's line endings don't read as an edit.
+    """
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def file_digest(path: Path) -> str:
+    """`text_digest` of a file, or "" when it can't be read as text."""
+    try:
+        return text_digest(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError):
+        return ""

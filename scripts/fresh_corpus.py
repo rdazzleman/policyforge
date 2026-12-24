@@ -3,8 +3,8 @@
 in it with what they find in the committed one (#262).
 
     python scripts/fresh_corpus.py run       fetch release/1.8's tip, generate, compare
-    python scripts/fresh_corpus.py run --heavy C:\\policyforge-local\\bin\\heavy
-                                             the same, each step through the `heavy`
+    python scripts/fresh_corpus.py run --queue C:\\policyforge-local\\bin\\pfq
+                                             the same, each step through the machine's
                                              queue: use it when after hours is off
     python scripts/fresh_corpus.py compare --new <corpus dir>
                                              compare an existing fresh corpus again
@@ -13,9 +13,9 @@ in it with what they find in the committed one (#262).
 128 documents generated weeks ago. Several defects since were shapes only real
 output shows, so fresh output on today's prompts is evidence at $0.
 
-**What `run` does**, in its own worktree of the tip (as `scheduled_eval.py`
-fetches one, so the shared clone's HEAD never moves), with the same
-credential-free environment and pinned local config:
+**What `run` does**, in its own worktree of the tip (so the shared clone's
+HEAD never moves), with a credential-free environment and a pinned local
+config:
 
 1. `policyforge map` over the six public-domain catalogs the committed corpus
    was generated from: NIST SP 800-53, the HIPAA Security Rule, FedRAMP,
@@ -28,7 +28,7 @@ credential-free environment and pinned local config:
 3. `compare`: the committed corpus and the fresh one through the tip's own
    `check_tree` and placeholder reader.
 
-The organisation is **Example Org**, as in the committed corpus, and no
+The organization is **Example Org**, as in the committed corpus, and no
 licensed catalog is loaded.
 
 **What `compare` reports**, written to `comparison.md` beside the corpus:
@@ -64,18 +64,97 @@ import sys
 import tempfile
 import time
 from collections import Counter, defaultdict
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+#: The local model the runs pin (the user, relayed by 80 on 2026-10-04: one that
+#: fits wholly on the GPU). qwen3:14b-pf with num_ctx 32768.
+PINNED_MODEL = "qwen3:14b-pf32"
+OLLAMA = "http://localhost:11434"
+REPO_URL = "http://localhost:3000/policyforge/policyforge.git"
+BRANCH = "release/1.8"
+CLONE = Path(r"C:\policyforge")
 
-from scripts.scheduled_eval import (
-    BRANCH,
-    PINNED_MODEL,
-    _tip,
-    pinned_config,
-    run_env,
-)
+#: The only variables a run inherits. Every one is about locating the system,
+#: the user's profile or a temporary directory; none is a credential.
+_ALLOWED_ENV = (
+    "PATH", "PATHEXT", "SYSTEMROOT", "SYSTEMDRIVE", "WINDIR", "COMSPEC", "TEMP", "TMP",
+    "USERPROFILE", "HOME", "HOMEDRIVE", "HOMEPATH", "LOCALAPPDATA", "APPDATA",
+    "NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE", "OS",
+)  # fmt: skip
+_CREDENTIAL = re.compile(r"KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL", re.IGNORECASE)
+
+
+def run_env(base: dict[str, str], extra: dict[str, str]) -> dict[str, str]:
+    """The run's environment: the allow-list from `base`, then `extra`.
+
+    Refuses rather than filters if `extra` names a credential, since that is a
+    caller's mistake and quietly dropping it would hide it.
+    """
+    env = {name: base[name] for name in _ALLOWED_ENV if name in base}
+    named = [name for name in extra if _CREDENTIAL.search(name)]
+    if named:
+        raise ValueError(f"a run never carries a credential: {', '.join(named)}")
+    env.update(extra)
+    return env
+
+
+def pinned_config(model: str, ledger: Path) -> str:
+    """The config the run reads: the local provider and one model, nothing else."""
+    return (
+        "llm:\n"
+        "  provider: local\n"
+        f"  model: {model}\n"
+        f"  base_url: {OLLAMA}/v1\n"
+        "  ledger:\n"
+        f"    path: {ledger.as_posix()}\n"
+    )
+
+
+def _git(*args: str, cwd: Path | None = None) -> str:
+    return subprocess.run(
+        ["git", *args],
+        cwd=cwd,
+        check=True,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    ).stdout.strip()
+
+
+def _tip(state: Path, handle: str, fj: Path, bash: Path, branch: str = BRANCH) -> tuple[Path, str]:
+    """Fetch `branch` (release/1.8) into the run's own worktree and check it out there.
+
+    The worktree is this job's alone, so moving its HEAD moves nobody else's.
+    The fetch is read-only, as `handle`'s bot.
+    """
+    tree = state / "tree"
+    if not (tree / ".git").exists():
+        _git("-C", str(CLONE), "worktree", "add", "--no-checkout", "--detach", str(tree))
+    subprocess.run(
+        [
+            str(bash),
+            str(fj),
+            handle,
+            "git",
+            "-C",
+            str(tree),
+            "fetch",
+            "-q",
+            "--no-tags",
+            REPO_URL,
+            branch,
+        ],
+        check=True,
+        capture_output=True,
+        timeout=300,
+    )
+    sha = _git("rev-parse", "FETCH_HEAD", cwd=tree)
+    _git("checkout", "-q", "-f", "--detach", sha, cwd=tree)
+    _git("clean", "-q", "-fdx", cwd=tree)
+    return tree, sha
+
 
 STATE = Path(r"C:\policyforge-local\fresh-corpus")
 
@@ -98,7 +177,7 @@ COMMITTED = Path("tests") / "fixtures" / "deontic_corpus" / "documents"
 
 
 #: The scope facts the run's registry is built from (22, part 3): the example
-#: organisation, as 80's R2 ruling describes it. 25 topics at the tip.
+#: organization, as 80's R2 ruling describes it. 25 topics at the tip.
 PROFILE = {
     "builds_software": True,
     "own_facilities": False,
@@ -259,7 +338,7 @@ def label_form(label: str) -> str:
 
 def placeholder_classes(text: str) -> dict[str, list[str]]:
     """What the generator's own placeholder reader leaves in a document with no
-    organisation configured: roles left, unfilled, unresolved citations, and the
+    organization configured: roles left, unfilled, unresolved citations, and the
     bracketed prose the reader leaves as written (267)."""
     from policyforge.org.context import OrgProfile, apply_substitutions
 
@@ -385,13 +464,18 @@ def unread_brackets(text: str) -> list[str]:
 # --------------------------------------------------------------------------
 
 
-def queued(command: list[str], heavy: Path | None, bash: Path, handle: str) -> list[str]:
-    """`command`, through the machine's one-slot `heavy` queue when `heavy` names
-    it. Each step takes the slot for itself, so a corpus run never holds it for
-    the hour and a half the whole run takes."""
-    if heavy is None:
+def queued(command: list[str], queue: Path | None, handle: str) -> list[str]:
+    """`command`, through the machine's queue when `queue` names `pfq`. Each step queues
+    for itself, so a corpus run never holds the queue for the hour and a half the whole
+    run takes."""
+    if queue is None:
         return command
-    return [str(bash), str(heavy), handle, "fresh-corpus", "--", *command]
+    # A zipapp: Windows can't start an extensionless file, and bash would read it as a
+    # script. Its python is this one's business only until it starts the command.
+    return [
+        sys.executable, str(queue), "run", "--owner", handle, "--label", "fresh-corpus",
+        "--class", "cpu", "--cores", "4", "--", *command,
+    ]  # fmt: skip
 
 
 def _org_config(model: str, ledger: Path, content_dir: Path | None = None) -> str:
@@ -407,7 +491,7 @@ def _org_config(model: str, ledger: Path, content_dir: Path | None = None) -> st
 
 def cmd_run(args) -> int:
     state: Path = args.state
-    when = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    when = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     tree, sha = _tip(state, args.handle, args.fj, args.bash, args.branch)
     out = state / "corpora" / f"{when}-{sha[:12]}"
     config = out / "config.yaml"
@@ -427,7 +511,7 @@ def cmd_run(args) -> int:
     policyforge = [sys.executable, "-c", "from policyforge.cli import cli; cli()"]
 
     def call(command: list[str]) -> subprocess.CompletedProcess:
-        command = queued(command, args.heavy, args.bash, args.handle)
+        command = queued(command, args.queue, args.handle)
         return subprocess.run(command, cwd=tree, env=env, capture_output=True, text=True,
                               encoding="utf-8", errors="replace", timeout=args.timeout)  # fmt: skip
 
@@ -505,9 +589,19 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--bash", type=Path, default=Path(r"C:\Program Files\Git\bin\bash.exe"))
     parser.add_argument("--timeout", type=int, default=3600, help="seconds per command")
     parser.add_argument(
-        "--heavy", type=Path, default=None, help="run each step through this heavy queue script"
+        "--queue", type=Path, default=None, help="run each step through this queue: pfq's path"
+    )
+    parser.add_argument(
+        "--heavy", dest="heavy_alias", type=Path, default=None, help=argparse.SUPPRESS
     )
     args = parser.parse_args(argv)
+    if args.heavy_alias is not None:
+        print(
+            "fresh_corpus: --heavy is deprecated; use --queue instead",
+            file=sys.stderr,
+        )
+        if args.queue is None:
+            args.queue = args.heavy_alias
     return {"run": cmd_run, "compare": cmd_compare}[args.command](args)
 
 

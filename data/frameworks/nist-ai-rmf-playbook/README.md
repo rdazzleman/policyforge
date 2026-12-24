@@ -37,7 +37,7 @@ too. Limits:
   phrased "Acme Health requires ..." is not.
 - A NIST-subject sentence that states an obligation in the passive, such as
   "NIST recommends that inventories are required for every system", passes:
-  "are required for" is not one of the binding forms the check recognises.
+  "are required for" is not one of the binding forms the check recognizes.
 - **Procedures.** A Procedure's steps are instructions, so a Playbook action
   under one reads as NIST's instruction wherever its tag sits. In a local
   test, a generated Procedure moved every Playbook tag onto its steps, and the
@@ -69,7 +69,7 @@ action and attribute it to NIST without PolicyForge inventing it.
 
 The Playbook export restates each subcategory's outcome. On the pinned export,
 that wording **differs from the AI RMF 1.0 Core's in 30 of the 72
-subcategories**, and in 8 more only in capitalisation (observed when this catalog was built). For example:
+subcategories**, and in 8 more only in capitalization (observed when this catalog was built). For example:
 
 | Subcategory | AI RMF 1.0 Core                                        | Playbook export                            |
 | ----------- | ------------------------------------------------------ | ------------------------------------------ |

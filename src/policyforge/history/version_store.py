@@ -26,10 +26,10 @@ import difflib
 import hashlib
 import json
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
-from policyforge.textfile import normalise_newlines, write_text_lf
+from policyforge.textfile import normalize_newlines, write_text_lf
 
 
 @dataclass
@@ -41,6 +41,38 @@ class VersionRecord:
     lines_added: int
     lines_removed: int
     metadata: dict = field(default_factory=dict)
+
+
+#: What an edited synthesis file is recorded as when `build --rebuild` or
+#: `parameters --fill` replaces it (680): the file is neither of the document
+#: tiers, and a tier-less stream is one `history --tier` cannot open.
+SYNTHESIS_TIER = "synthesis"
+
+#: The first part of every slug an engine writer records under. `history
+#: --tier` offers these. `parameters --fill` lowercases a frontmatter tier and
+#: refuses one still outside them, so a stream outside them is one written
+#: before this version (680).
+HISTORY_TIERS = ("standard", "policy", "procedure", "plan", SYNTHESIS_TIER, "confluence")
+
+
+def stream_slug(tier: str, stem: str) -> str:
+    """The name of a document's history stream, `<tier>/<stem>`: the one
+    spelling every writer records under and `history --tier --name` opens
+    (680). Writers differ in where they take `tier` and `stem` from; none
+    spells the join itself. The tier is lowercased, as the engine compares
+    tiers (`content/check.py`): a frontmatter's `Policy` is the `policy`
+    stream, not a stream of its own."""
+    return f"{tier.lower()}/{stem}"
+
+
+def is_older_shape(slug: str) -> bool:
+    """True for a slug written before this version: no tier part (`build
+    --rebuild` once recorded a replaced edit under the topic's stem) or a
+    first part that is not in `HISTORY_TIERS` (`parameters --fill` once
+    recorded `document/<stem>`, and a frontmatter's own spelling,
+    `Policy/<stem>`)."""
+    parts = slug.split("/")
+    return len(parts) != 2 or parts[0] not in HISTORY_TIERS
 
 
 def _slug_dir(history_dir: Path, slug: str) -> Path:
@@ -122,7 +154,7 @@ def record_version(
     which was always written with LF and reads back folded: equal text
     records nothing. The old hash stays in the index as written.
     """
-    content = normalise_newlines(content)
+    content = normalize_newlines(content)
     history = load_history(history_dir, slug)
     new_hash = _content_hash(content)
 
@@ -148,7 +180,7 @@ def record_version(
     version_number = previous_version + 1
     record = VersionRecord(
         version=version_number,
-        timestamp=datetime.now(timezone.utc).isoformat(),
+        timestamp=datetime.now(UTC).isoformat(),
         content_hash=new_hash,
         source=source,
         lines_added=lines_added,
@@ -168,6 +200,96 @@ def record_version(
     return record
 
 
+#: The metadata key a version of a document tier states its shape under, and
+#: the one shape it states (1020): the file's body, as `document_body` reads
+#: it back from the file.
+SHAPE = "shape"
+BODY_SHAPE = "body"
+#: Set on the first version of a stream recorded in the body's shape after
+#: versions recorded otherwise: its difference from the version before
+#: includes how the earlier record differed from the file (1020).
+RESHAPED = "reshaped"
+
+
+def document_body(text: str) -> str:
+    """What a version of a document tier holds (1020): `text`, a document
+    file as written, read as its readers read it. That is everything after
+    its frontmatter and the blank lines below it, without its canned blocks
+    (`content.canned`: written from config and the registry, and replaced by
+    every build), with LF line endings. A text with no frontmatter, or one
+    whose opening fence is never closed, is all body.
+
+    So the history of a Standard, Policy, Procedure or plan is the file's
+    body however the file was written (`generate`, `edit-body`, `parameters
+    --fill`), and a diff between two versions is a change to that body. The
+    synthesis, Confluence and attestation streams hold what their writers
+    give them, whole."""
+    from policyforge.content.canned import strip_canned_blocks
+    from policyforge.textfile import frontmatter_body
+
+    text = normalize_newlines(text)
+    try:
+        body = frontmatter_body(text)
+    except ValueError:
+        body = text
+    if len(body) != len(text):
+        body = body.lstrip("\n")
+    return strip_canned_blocks(body)
+
+
+def record_document(
+    history_dir: Path,
+    slug: str,
+    text: str,
+    *,
+    source: str,
+    metadata: dict | None = None,
+) -> VersionRecord | None:
+    """`record_version` of a document file's text, in the shape every version
+    of a document tier holds: its body (`document_body`), stated in the
+    version's metadata. The first such version after versions recorded
+    otherwise (before 1020, `generate` recorded the model's draft) also says
+    that it is where the shape changed (`RESHAPED`). The older versions are
+    left as they were recorded."""
+    stated = {**(metadata or {}), SHAPE: BODY_SHAPE}
+    history = load_history(history_dir, slug)
+    if history and (history[-1].metadata or {}).get(SHAPE) != BODY_SHAPE:
+        stated[RESHAPED] = True
+    return record_version(history_dir, slug, document_body(text), source=source, metadata=stated)
+
+
+def record_written(
+    history_dir: Path,
+    slug: str,
+    path: Path,
+    *,
+    source: str,
+    metadata: dict | None = None,
+) -> VersionRecord | None:
+    """`record_document` of the file at `path` as it is now: read back after
+    it is written, so the version is what the writer wrote, after every
+    normalization it made on the way to the file."""
+    text = Path(path).read_text(encoding="utf-8")
+    return record_document(history_dir, slug, text, source=source, metadata=metadata)
+
+
+def next_version(history_dir: Path, slug: str, content: str) -> int:
+    """The version number `record_version` gives `content` if it is called
+    now: the latest's when `content` is that version again (nothing is
+    recorded), else one more, and 1 for a slug with no history. For a caller
+    that writes the number into the document before recording it (537)."""
+    content = normalize_newlines(content)
+    history = load_history(history_dir, slug)
+    if not history:
+        return 1
+    latest = history[-1]
+    if latest.content_hash == _content_hash(content):
+        return latest.version
+    if load_version_content(history_dir, slug, latest.version) == content:
+        return latest.version
+    return latest.version + 1
+
+
 def diff_versions(history_dir: Path, slug: str, v1: int, v2: int) -> str:
     """Unified diff between two already-recorded versions of `slug`."""
     content1 = load_version_content(history_dir, slug, v1)
@@ -180,3 +302,159 @@ def diff_versions(history_dir: Path, slug: str, v1: int, v2: int) -> str:
             tofile=f"v{v2}",
         )
     )
+
+
+@dataclass
+class StreamSummary:
+    """One stream in the store: its slug, how many versions, and the UTC date
+    of the latest."""
+
+    slug: str
+    versions: int
+    latest_date: str
+
+
+def parse_since(value: str) -> datetime:
+    """An ISO date or timestamp as an aware datetime; a date, or a time with no
+    offset, is read as UTC, the zone every recorded timestamp is written in.
+    Raises ValueError for anything else."""
+    parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
+
+
+def list_streams(
+    history_dir: Path,
+    *,
+    tier: str | None = None,
+    name: str | None = None,
+    since: datetime | None = None,
+) -> list[StreamSummary]:
+    """Every stream under `history_dir` (a directory holding an `index.jsonl`),
+    sorted by slug; `tier` matches the slug's first part, `name` its last, and
+    `since` keeps the streams whose latest version is on or after it.
+
+    Found by walking for the index, not by assuming `<tier>/<name>`: a stream
+    recorded under any other shape (`build --rebuild` records a replaced edit
+    under the topic's stem alone) is still in the store, and a listing that
+    skipped it would answer "what has history" with less than there is.
+    """
+    streams: list[StreamSummary] = []
+    if not history_dir.is_dir():
+        return streams
+    for index_path in history_dir.rglob("index.jsonl"):
+        parts = index_path.parent.relative_to(history_dir).parts
+        if not parts or any(part.startswith(".") for part in parts):
+            continue
+        if tier is not None and (len(parts) < 2 or parts[0] != tier):
+            continue
+        if name is not None and parts[-1] != name:
+            continue
+        slug = "/".join(parts)
+        records = load_history(history_dir, slug)
+        if not records:
+            continue
+        latest = records[-1].timestamp
+        if since is not None and parse_since(latest) < since:
+            continue
+        streams.append(StreamSummary(slug=slug, versions=len(records), latest_date=latest[:10]))
+    return sorted(streams, key=lambda s: s.slug)
+
+
+@dataclass
+class StreamListing:
+    """The streams in a store, as `history` with no document lists them (653)."""
+
+    streams: list[StreamSummary]
+
+    def rows(self) -> list[dict]:
+        return [
+            {
+                "slug": s.slug,
+                "versions": s.versions,
+                "latest_date": s.latest_date,
+                "older_shape": is_older_shape(s.slug),
+            }
+            for s in self.streams
+        ]
+
+    def as_json(self, indent: int = 2) -> str:
+        return json.dumps({"streams": self.rows()}, indent=indent)
+
+    def format_text(self) -> str:
+        rows = self.rows()
+        width = max((len(row["slug"]) for row in rows), default=0)
+        lines = []
+        for row in rows:
+            count = row["versions"]
+            versions = f"{count} version{'' if count == 1 else 's'}"
+            older = "  (older version: open it with --stream)" if row["older_shape"] else ""
+            lines.append(
+                f"{row['slug'].ljust(width)}  {versions}  latest {row['latest_date']}{older}"
+            )
+        return "\n".join(lines)
+
+
+def _version_row(record: VersionRecord) -> dict:
+    """One version as `history` shows it. `asked` is what the version's plan or
+    edit was asked to do, None where nobody asked, and "" for a plan recording
+    no instruction, whose `asked:` line prints empty; `summary` is that, or the
+    line counts the listing prints where there is nothing else to say."""
+    metadata = record.metadata or {}
+    plan = metadata.get("plan") or {}
+    asked = plan.get("instruction", "") if plan else metadata.get("instruction") or None
+    counts = f"+{record.lines_added}/-{record.lines_removed}"
+    return {
+        "number": record.version,
+        "when": record.timestamp,
+        "who": record.source,
+        "summary": asked or counts,
+        "lines_added": record.lines_added,
+        "lines_removed": record.lines_removed,
+        "content_hash": record.content_hash,
+        "asked": asked,
+        "steps": plan.get("steps") or [],
+        "risks": plan.get("risks") or [],
+        "out_of_scope": plan.get("out_of_scope") or [],
+        # Where a stream's versions start holding the file's body (1020).
+        "reshaped": metadata.get(RESHAPED) is True,
+    }
+
+
+@dataclass
+class HistoryReport:
+    """One document's versions, as `history` prints them and as `--json` emits
+    them (653, 651's rule): the text is rendered from these rows."""
+
+    stream: str
+    records: list[VersionRecord]
+
+    def rows(self) -> list[dict]:
+        return [_version_row(record) for record in self.records]
+
+    def as_json(self, indent: int = 2) -> str:
+        return json.dumps({"stream": self.stream, "versions": self.rows()}, indent=indent)
+
+    def format_text(self) -> str:
+        lines = []
+        for row in self.rows():
+            lines.append(
+                f"v{row['number']}  {row['when']}  {row['who']:<22} "
+                f"+{row['lines_added']}/-{row['lines_removed']}  {row['content_hash']}"
+            )
+            if row["reshaped"]:
+                lines.append(
+                    "        note: the first version recorded as the file's body; its "
+                    f"difference from v{row['number'] - 1} includes how the earlier "
+                    "record differed from the file"
+                )
+            if row["asked"] is not None:
+                lines.append(f"        asked: {row['asked']}")
+            for step in row["steps"]:
+                lines.append(
+                    f"        - [{step.get('kind')}] {step.get('target')}: {step.get('summary')}"
+                )
+            for risk in row["risks"]:
+                lines.append(f"        ! flagged: {risk}")
+            for skipped in row["out_of_scope"]:
+                lines.append(f"        ~ not done: {skipped}")
+        return "\n".join(lines)

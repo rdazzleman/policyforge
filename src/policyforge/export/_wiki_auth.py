@@ -74,7 +74,7 @@ def repository_visibility(repository: str, token_env: str = "") -> bool | None: 
     """True when the repository is public, False when private, None unknown.
 
     None is not an error to swallow: the caller refuses to publish on it,
-    the same direction `llm/boundary.py` takes when it cannot classify.
+    the same direction `llm/boundary/` takes when it cannot classify.
     Every failure lands there — no network, no permission, a renamed
     repository, a response that is not the JSON this expects — because
     every one of them leaves the question unanswered, and the answer is

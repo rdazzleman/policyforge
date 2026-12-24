@@ -1,7 +1,7 @@
 """What the registry leaves out of the scope the facts declare (22, part 3).
 
 `coverage` measures controls: which in-scope controls no topic owns. This is
-the question one level up: of the areas a security programme is expected to
+the question one level up: of the areas a security program is expected to
 have a topic for, which has none here, and is the registry past the ceiling.
 
 **An area has a topic when any registry topic anchors a control the area's pool
@@ -93,7 +93,7 @@ def format_scope(report: ScopeReport) -> list[str]:
         lines.append(
             "Scope facts not declared, so their topics are not expected: "
             + ", ".join(report.undeclared)
-            + ". Declare them under `programme:` in config/config.yaml."
+            + ". Declare them under `program:` in config/config.yaml."
         )
     return lines
 

@@ -7,9 +7,9 @@
 # registry, licensed content and output directory come in at run time, never
 # at build time, and credentials come in as environment variables.
 #
-# The base image is pinned by digest and Dependabot moves it. The same digest
-# is used by .devcontainer/Dockerfile and scripts/ci_in_docker.py, and
-# tests/test_container.py fails if they drift apart.
+# The base image is pinned by digest, and it is moved by hand. The same digest
+# is used by .devcontainer/Dockerfile, and tests/test_container.py, which CI and
+# the nightly run, fails if they drift apart.
 
 FROM python:3.12-slim@sha256:78387bc3881b8273120a12ebe6c1ab22b018ccc2c9adf565ae1ac9b536e184ea AS build
 

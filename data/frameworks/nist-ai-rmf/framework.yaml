@@ -1,6 +1,10 @@
 id: nist-ai-rmf
 name: NIST AI Risk Management Framework 1.0
 framework_id: nist-ai-rmf
+citation_names:
+- AI RMF
+- AI RMF 1.0
+- AI Risk Management Framework
 licence: public-domain
 source: NIST AIRC (airc.nist.gov), via policyforge etl-ai-rmf
 notes: A US government work, so freely redistributable. Bundled with this project and safe

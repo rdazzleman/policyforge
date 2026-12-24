@@ -10,9 +10,9 @@ they're gone: the release PR. #118 was that, found with the user waiting. So
 this builds that tree before the cut does and runs the tests on it.
 
 **The cut's own code, not a copy of it.** In a throwaway worktree of HEAD,
-this tree's `scripts/release.py` runs its `changelog`, `version` and
-`install-pins` steps exactly as the cut would: each step's gate, its action,
-then its postcondition. The result is committed, so `git ls-files` sees what
+this tree's `scripts/release` runs its `changelog`, `version`,
+`install-pins` and `commands-doc` steps exactly as the cut would: each step's
+gate, its action, then its postcondition. The result is committed, so `git ls-files` sees what
 a release commit would, and pytest runs there with that tree's `src/` first.
 
 **Wired into the cut:** `release.py`'s `changelog` step runs it as part of
@@ -39,7 +39,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 PASSES = REPO_ROOT / "output" / ".check" / "cut-rehearsal"
 
 #: Run inside the throwaway worktree, with its own scripts/ first on the path:
-#: the three steps of release.py that write the release commit, in its order.
+#: the four steps of release.py that write the release commit, in its order.
 _CUT = """
 import subprocess, sys
 from pathlib import Path
@@ -56,6 +56,12 @@ for name, gate, act, post in (
     ("changelog", release._fragments_ready, release._assemble, release._changelog_cut),
     ("version", release._bump_ready, release._bump, release._bumped),
     ("install-pins", release._pins_ready, release._repin, release._pins_current),
+    (
+        "commands-doc",
+        release._commands_doc_ready,
+        release._generate_commands_doc,
+        release._commands_doc_current,
+    ),
 ):
     check = gate(ctx)
     if not check.ok:

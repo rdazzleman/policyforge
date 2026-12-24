@@ -30,7 +30,7 @@ import re
 from dataclasses import dataclass, field
 from datetime import date
 
-from policyforge.crosswalk.candidates import CatalogEntry, WordIndex, candidates_for
+from policyforge.crosswalk.candidates import CatalogEntry, WordIndex, candidate_origins
 from policyforge.crosswalk.grounding import grounded, is_whole_text
 from policyforge.crosswalk.overlay import (
     ACCEPTED,
@@ -41,7 +41,7 @@ from policyforge.crosswalk.overlay import (
     printable,
     published_pairs,
 )
-from policyforge.llm.base import SchemaReplyError, TruncatedResponse
+from policyforge.llm.base import ReplyRefused, SchemaReplyError, TruncatedResponse
 from policyforge.llm.prompts import REGISTRY, Prompt, register
 from policyforge.llm.spend import SpendRefused, SpendStopped
 
@@ -135,6 +135,13 @@ class Proposal:
     #: Rows that named no control on the candidate list — usually no `control`
     #: key at all, which the schema requires and a provider may not enforce.
     nameless: int = 0
+    #: How each candidate reached the list (`candidates.candidate_origins`),
+    #: recorded on a proposed row as `candidate_from`.
+    origins: dict[str, list[str]] = field(default_factory=dict)
+    #: The first reply was an empty list and the requirement was asked once
+    #: more (`retry_empty`); `recovered` is whether the second reply kept a row.
+    retried_empty: bool = False
+    recovered: bool = False
 
 
 def requirements_of(controls, framework: str, vacated: dict | None = None) -> list[Requirement]:
@@ -145,6 +152,10 @@ def requirements_of(controls, framework: str, vacated: dict | None = None) -> li
     synthesis reads it, so no mapping is proposed for text that binds nobody,
     and a revised paragraph is proposed from the wording that binds.
     `vacated` defaults to the manifests on disk.
+
+    A control stated per level gives its requirement statements, each under
+    its own id with the control reference as its parent, and not the
+    reference itself: the statements are what an overlay maps (897).
     """
     from policyforge.mapping.crosswalk import normalize_framework
 
@@ -165,6 +176,13 @@ def requirements_of(controls, framework: str, vacated: dict | None = None) -> li
             control = for_generation(control, status)
             if control is None:
                 continue
+        if control.requirements:
+            parent = f"{control.control_id} — {control.title}: {control.control_statement or ''}"
+            found.extend(
+                Requirement(r.requirement_id, control.title, r.statement or "", parent=parent)
+                for r in control.requirements
+            )
+            continue
         found.append(
             Requirement(control.control_id, control.title, control.control_statement or "")
         )
@@ -178,6 +196,31 @@ def requirements_of(controls, framework: str, vacated: dict | None = None) -> li
                     parent=parent,
                 )
             )
+    return found
+
+
+def routes_of(controls, framework: str) -> dict[str, dict[str, list[str]]]:
+    """`{requirement id: {anchor id: ["route:<framework>", ...]}}` for `framework`.
+
+    Only a requirement statement publishes a mapping to other frameworks
+    (HITRUST's do), so only those get routes; each is read through the loaded
+    catalogs' own published mapping (`candidates.route_table`). Empty when
+    no route framework's catalog is loaded.
+    """
+    from policyforge.crosswalk.candidates import route_table, routes_for
+
+    table = route_table(controls)
+    if not table:
+        return {}
+    wanted = framework.casefold()
+    found = {}
+    for control in controls:
+        if control.framework.casefold() != wanted:
+            continue
+        for requirement in control.requirements:
+            routes = routes_for(requirement.mappings, table)
+            if routes:
+                found[requirement.requirement_id] = routes
     return found
 
 
@@ -253,6 +296,22 @@ def parse_reply(text: str) -> list:
 #: The output allowed for one requirement's reply (#125 prices the run at it).
 PROPOSE_TOKENS = 6000
 
+#: How many word-index matches the candidate list takes. Measured on 352
+#: HITRUST statements with their own 800-53 pairs withheld (897): one of
+#: those pairs reached the list for 67.3% at 15 and 72.7% at 25; with routes,
+#: 76.4% at 15 and 79.5% at 25. Product's ruling raised it to 25 because 15
+#: with routes stayed under 80%.
+PROPOSE_K = 25
+
+#: The temperature of the one further attempt an empty reply gets under
+#: `retry_empty`. The first attempt is at 0.0. Measured on qwen3:14b-pf32
+#: over 36 requirements it had answered empty at k=15: 8 were empty again at
+#: k=25 with routes, and a retry at 0.6 kept a control for 2 of them. Those 2
+#: were not empty on a fresh 0.0 ask either (the local server is not
+#: deterministic between calls), and on the other 6 neither 0.6 nor 0.0 kept
+#: anything, so 0.6 recovered nothing 0.0 did not.
+RETRY_TEMPERATURE = 0.0
+
 
 def _render(requirement: Requirement, framework: str, candidates, entries) -> str:
     catalog = "\n\n".join(f"{i} — {entries[i].title}\n{entries[i].text[:900]}" for i in candidates)
@@ -272,24 +331,39 @@ def propose_for(
     entries: dict[str, CatalogEntry],
     index: WordIndex,
     provider,
+    routes: dict[str, list[str]] | None = None,
+    retry_empty: bool = False,
 ) -> Proposal:
+    """One requirement's proposal.
+
+    `routes` adds the anchor controls other frameworks' published mappings
+    give (`candidates.routes_for`) to the list, unlabeled like every other
+    candidate. `retry_empty` asks once more when the first reply is an empty
+    list, at `RETRY_TEMPERATURE`; the second attempt is the one an
+    unreadable reply would have had, so a requirement is never asked more
+    than twice, and an unreadable second reply leaves the empty answer.
+    """
     from policyforge.llm import effort
 
-    candidates = candidates_for(
+    origins = candidate_origins(
         f"{requirement.title} {requirement.text}",
         published=published,
         entries=entries,
         index=index,
+        routes=routes,
+        k=PROPOSE_K,
     )
-    proposal = Proposal(requirement.requirement_id, candidates)
+    candidates = list(origins)
+    proposal = Proposal(requirement.requirement_id, candidates, origins=origins)
     rows = None
     unusable = None
+    temperature = 0.0
     # Two attempts, and only for a reply that could not be read at all. On
     # the full HIPAA run glm-5.3-flash answered 6 of 75 requirements with its
     # reasoning in prose ("Let me analyze the requirement carefully…") and no
     # rows anywhere in it; one failure in twelve is a requirement nobody gets
     # a proposal for. A timeout or a refused request is not retried.
-    for _attempt in range(2):
+    for attempt in range(2):
         try:
             response = effort.call_json(
                 provider,
@@ -297,8 +371,11 @@ def propose_for(
                 system=PROPOSE_PROMPT,
                 prompt=_render(requirement, framework, candidates, entries),
                 schema=_schema(candidates),
-                temperature=0.0,
+                temperature=temperature,
                 max_tokens=PROPOSE_TOKENS,
+                # A reply `parse_reply` refuses is kept and its row names the
+                # check (1013); it is read below as it was before.
+                reply_check=parse_reply,
             )
             rows = parse_reply(response.text)
             if _named_nothing(rows, candidates):
@@ -312,11 +389,25 @@ def propose_for(
                 unusable = rows
                 rows = None
                 proposal.error = "every row named no control on the candidate list"
+                if proposal.retried_empty:
+                    break
+                continue
+            if not rows and retry_empty and attempt == 0:
+                # 29 of the 352 calibration statements and 7 of a 40-statement
+                # sample got an empty list from the local model (897). Product
+                # ruled one more attempt for those before a statement is left
+                # for a direct anchor; whether it recovers any is reported.
+                # Only the first reply: an empty second one, after an
+                # unreadable first, is the answer, with no third call.
+                proposal.retried_empty = True
+                temperature = RETRY_TEMPERATURE
                 continue
         except (SpendRefused, SpendStopped):
             # A ceiling ends the run; it is not one requirement's failure.
             raise
         except TruncatedResponse as exc:
+            if proposal.retried_empty:
+                break  # the first, empty, answer stands
             # Never retried here. `effort.call_json` has already asked again
             # at a larger budget, so a second attempt would buy a third
             # billed call and the same cut-off reply. The requirement keeps
@@ -324,6 +415,10 @@ def propose_for(
             proposal.error = str(exc)[:300]
             proposal.truncated = True
             return proposal
+        except ReplyRefused as exc:
+            # `parse_reply` refused it (1013): the same error, and the same
+            # second attempt, as when it raised here.
+            proposal.error = f"{type(exc.__cause__).__name__}: {exc}"[:300]
         except SchemaReplyError as exc:
             try:
                 rows = parse_reply(exc.text)
@@ -332,6 +427,8 @@ def propose_for(
         except ValueError as exc:
             proposal.error = f"{type(exc).__name__}: {exc}"[:300]
         except Exception as exc:  # noqa: BLE001 - one requirement's failure must not end the run
+            if proposal.retried_empty:
+                break  # the first, empty, answer stands
             # Provider SDKs raise their own types (LiteLLM's rate-limit error
             # is not a RuntimeError), and a 75-call run that stops on the
             # first one loses the rest. Recorded, not retried.
@@ -340,6 +437,9 @@ def propose_for(
         if rows is not None:
             proposal.error = ""
             break
+    if rows is None and proposal.retried_empty:
+        # The first reply was a readable empty list; that answer stands.
+        rows, unusable, proposal.error = [], None, ""
     if rows is None:
         # Nothing usable, but what was refused is still worth reporting.
         if unusable is not None:
@@ -347,6 +447,7 @@ def propose_for(
         return proposal
 
     _read_rows(rows, proposal, requirement, entries, candidates)
+    proposal.recovered = proposal.retried_empty and bool(proposal.mappings)
     return proposal
 
 
@@ -396,7 +497,9 @@ class MergeReport:
     confirmed: int = 0
     not_confirmed: int = 0
     proposed: int = 0
-    #: Rows a person has already decided, left exactly as they were.
+    #: Rows a person has already decided. No decision field changes; the one
+    #: thing written is the proposer, added to `also_proposed_by` when the
+    #: model named the pair and is not listed yet.
     left_reviewed: int = 0
     #: Pairs a person rejected, which the model named again. Not re-proposed.
     rejected_again: int = 0
@@ -415,7 +518,7 @@ def merge(
     today: date | None = None,
     keep_quotes: bool = True,
 ) -> MergeReport:
-    """Record `proposals` on `overlay`, in place. Never changes a decision.
+    """Record `proposals` on `overlay`, in place. Never changes a person's decision.
 
     A requirement the overlay does not list yet is first seeded from the
     published mapping, so recording a proposal on it does not unmap the
@@ -424,6 +527,13 @@ def merge(
     Nothing here changes what reaches the pipeline. `status` is left alone,
     and a suggested relationship goes to `proposed_relationship`, never
     `relationship`, which coverage reads.
+
+    A proposer is its model and prompt. The first to name a pair keeps the
+    row's `proposed_by`, `proposed_relationship` and `evidence`; a different
+    proposer naming it later, on a row a person has decided or not, is
+    appended to `also_proposed_by` with the relationship it asserted, and
+    that list is the one thing written on a decided row. The same proposer
+    again adds nothing.
 
     `keep_quotes=False` records a digest of each quote instead of its words,
     for a licensed catalog: the overlay lives in the organization's
@@ -457,11 +567,16 @@ def merge(
         asserted = {m.control: m for m in proposal.mappings}
 
         for row in rows:
+            mapping = asserted.get(row.control)
             if row.reviewed_by:
+                # A person's decision is never changed; who else proposed the
+                # pair is provenance, not a decision, and is the one thing
+                # recorded on it.
+                if mapping is not None:
+                    _also_proposed(row, mapping, proposed_by)
                 report.left_reviewed += 1
                 continue
             row.flags = [flag for flag in row.flags if flag not in MODEL_FLAGS]
-            mapping = asserted.get(row.control)
             if mapping is None:
                 # Shown to the model and not asserted. Only meaningful for a
                 # row that is live or waiting; a control that was never a
@@ -471,9 +586,23 @@ def merge(
                     report.not_confirmed += 1
                 continue
             if row.status == REJECTED:
+                _also_proposed(row, mapping, proposed_by)
                 continue
-            _annotate(row, mapping, proposed_by, keep_quotes)
-            if row.status == ACCEPTED and mapping.relationship != row.relationship:
+            if not (row.proposed_by.get("model") or row.proposed_by.get("person")):
+                _annotate(row, mapping, proposed_by, keep_quotes)
+            else:
+                # The first proposer keeps the row: a later one is listed
+                # beside it, and the same one again changes nothing.
+                _also_proposed(row, mapping, proposed_by)
+            # The flags were cleared above, so every listed proposer's
+            # suggestion is weighed again beside this one's: a proposer run
+            # again must not clear what another suggested.
+            suggested = {
+                mapping.relationship,
+                row.proposed_relationship or row.relationship,
+                *(other.get("relationship", "unspecified") for other in row.also_proposed_by),
+            }
+            if row.status == ACCEPTED and suggested != {row.relationship}:
                 row.flags.append(RELATIONSHIP_PROPOSED)
             report.confirmed += row.status == ACCEPTED
 
@@ -484,7 +613,12 @@ def merge(
                 # the same proposals must not report them as fresh.
                 report.rejected_again += existing.status == REJECTED
                 continue
-            row = MappingRow(control=control, status=PROPOSED, sources=["model"])
+            row = MappingRow(
+                control=control,
+                status=PROPOSED,
+                sources=["model"],
+                candidate_from=list(proposal.origins.get(control, [])),
+            )
             _annotate(row, mapping, proposed_by, keep_quotes)
             rows.append(row)
             report.proposed += 1
@@ -521,3 +655,24 @@ def _annotate(
     if "model" not in row.sources:
         row.sources.append("model")
     row.proposed_by = dict(proposed_by)
+
+
+def _proposer(who: dict) -> tuple:
+    """A proposer is its model and prompt (or the person), not the day it ran."""
+    if who.get("model"):
+        return ("model", who.get("model"), who.get("prompt"))
+    return ("person", who.get("person"))
+
+
+def _also_proposed(row: MappingRow, mapping: ProposedMapping, proposed_by: dict) -> None:
+    """List `proposed_by` beside the row's first proposer, once.
+
+    Nothing else on the row changes: `proposed_by`, `proposed_relationship`
+    and `evidence` stay the first proposer's.
+    """
+    me = _proposer(proposed_by)
+    if row.proposed_by and _proposer(row.proposed_by) == me:
+        return
+    if any(_proposer(other) == me for other in row.also_proposed_by):
+        return
+    row.also_proposed_by.append({**proposed_by, "relationship": mapping.relationship})

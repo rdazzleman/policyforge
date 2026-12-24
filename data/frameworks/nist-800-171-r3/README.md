@@ -68,7 +68,7 @@ Read the 800-53 way, `control_id` comes out as `Account Management (03.01.01)`: 
 anyone would cite. Every count check passes on that catalog. The real
 identifier is the `sort-id` prop, which is what this catalog uses.
 
-`tests/test_oscal_800_171.py` pins the *shape* — `^\d{2}\.\d{2}\.\d{2}$`
+The private test suite pins the *shape* — `^\d{2}\.\d{2}\.\d{2}$`
 for a requirement and `^\d{2}\.\d{2}$` for a family — because shape is the
 only thing that separates this catalog from the well-formed wrong one.
 
@@ -115,7 +115,7 @@ Until recently every catalog went in as that scope, so a HIPAA or CFR
 requirement was an orphan the moment its catalog was installed — no topic
 anchors to its identifiers — and the denominator grew while the numerator
 did not. Installing 800-171 moved the headline from 49% to 46% with
-nothing about the programme changing.
+nothing about the program changing.
 
 Now the non-NIST catalogs are reported where they belong, through the
 crosswalk:
@@ -167,7 +167,7 @@ control from a publication, so `oscal_loader` keeps 800-53-shaped
 titles, skips publications, and refuses a title that is neither.
 
 NIST writes the ids zero-padded (`AC-02(03)`) and the 800-53 catalog
-does not (`AC-2(3)`), so they are normalised. `etl-800-171` refuses to
+does not (`AC-2(3)`), so they are normalized. `etl-800-171` refuses to
 write unless every one resolves to an 800-53 control or enhancement.
 Read as written, only 22 of the 157 would resolve; keyed on control ids
 alone, 114. Both are partial mappings that look like working ones.

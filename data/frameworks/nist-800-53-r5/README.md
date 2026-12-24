@@ -28,13 +28,6 @@ transcription, this can always be regenerated and diffed against what NIST
 currently publishes. `--no-baselines` skips the profile fetch, at the cost
 of losing the baseline tagging that `policyforge ssp --baseline` needs.
 
-## Alternative source
-
-`policyforge etl-vault` parses the same controls out of an Obsidian vault's
-markdown notes (see `ingest/nist_vault_loader.py`). That path only works if
-you already have a vault in that specific shape; `etl-oscal` needs nothing
-but network access, so it is the better default.
-
 ## Parsing notes
 
 See `ingest/oscal_loader.py` for the full detail. The parts worth knowing:
@@ -60,7 +53,7 @@ See `ingest/oscal_loader.py` for the full detail. The parts worth knowing:
 
 ## Verification
 
-`tests/test_oscal_loader.py` checks the parser against a verbatim excerpt of
+The private test suite checks the parser against a verbatim excerpt of
 the real catalog, and asserts three invariants over the generated file:
 every identifier is well-formed, no OSCAL placeholder survives, and the
 Low/Moderate/High baselines select exactly **149 / 287 / 370** items —

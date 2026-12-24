@@ -1,0 +1,72 @@
+{"set": "documents", "question": "what's our access review cadence?", "expect": "documents", "plan": ["documents"], "seconds": 8.1}
+{"set": "documents", "question": "how often do we review privileged access?", "expect": "documents", "plan": ["documents"], "seconds": 6.5}
+{"set": "documents", "question": "how fast do we have to patch a critical vulnerability?", "expect": "documents", "plan": ["documents"], "seconds": 8.4}
+{"set": "documents", "question": "who approves an emergency change?", "expect": "documents", "plan": ["documents"], "seconds": 9.0}
+{"set": "documents", "question": "do contractors have to do security training?", "expect": "documents", "plan": ["documents"], "seconds": 5.0}
+{"set": "documents", "question": "how long do we keep audit logs?", "expect": "documents", "plan": ["documents"], "seconds": 6.3}
+{"set": "documents", "question": "what do we do when a laptop is lost?", "expect": "documents", "plan": ["documents"], "seconds": 9.3}
+{"set": "documents", "question": "what encryption do we require for PHI at rest?", "expect": "documents", "plan": ["documents"], "seconds": 5.8}
+{"set": "documents", "question": "how quickly do we notify patients after a breach?", "expect": "documents", "plan": ["documents"], "seconds": 8.3}
+{"set": "documents", "question": "who can approve a firewall rule exception?", "expect": "documents", "plan": ["documents"], "seconds": 5.5}
+{"set": "documents", "question": "what's the password length requirement?", "expect": "documents", "plan": ["documents"], "seconds": 2.7}
+{"set": "documents", "question": "does MFA apply to service accounts?", "expect": "documents", "plan": ["documents"], "seconds": 6.1}
+{"set": "documents", "question": "how often do we test backup restores?", "expect": "documents", "plan": ["documents"], "seconds": 7.0}
+{"set": "documents", "question": "when does a terminated employee lose access?", "expect": "documents", "plan": ["documents"], "seconds": 6.4}
+{"set": "documents", "question": "do vendors need a BAA before they touch PHI?", "expect": "documents", "plan": ["documents"], "seconds": 6.0}
+{"set": "documents", "question": "what's our RTO for the production platform?", "expect": "documents", "plan": ["documents"], "seconds": 4.7}
+{"set": "documents", "question": "how do we handle a request from a patient for their records?", "expect": "documents", "plan": ["documents"], "seconds": 3.3}
+{"set": "documents", "question": "who owns access reviews and how often do they happen?", "expect": "documents", "plan": ["documents"], "seconds": 5.4}
+{"set": "documents", "question": "what does the incident response procedure say about on-call escalation?", "expect": "documents", "plan": ["documents"], "seconds": 3.5}
+{"set": "documents", "question": "is there a standard for AI model evaluation?", "expect": "documents", "plan": ["documents"], "seconds": 7.8}
+{"set": "analysis", "question": "which controls does nobody own?", "expect": "coverage", "plan": ["coverage"], "seconds": 24.5}
+{"set": "analysis", "question": "what organization-defined parameters are still undecided?", "expect": "parameters", "plan": ["parameters"], "seconds": 16.7}
+{"set": "analysis", "question": "what does the IAM Engineering team own?", "expect": "bundle", "plan": ["bundle"], "seconds": 21.2}
+{"set": "analysis", "question": "who answers for AC-2?", "expect": "addresses", "plan": ["addresses"], "seconds": 21.1}
+{"set": "analysis", "question": "which frameworks are loaded?", "expect": "frameworks", "plan": ["frameworks"], "seconds": 10.6}
+{"set": "analysis", "question": "what changed in the catalog with the new version?", "expect": "drift", "plan": ["drift"], "seconds": 12.9}
+{"set": "analysis", "question": "are there any broken links in the content tree?", "expect": "check", "plan": ["check"], "seconds": 11.6}
+{"set": "analysis", "question": "may licensed content be sent to this model?", "expect": "boundary", "plan": ["boundary"], "seconds": 10.0}
+{"set": "repeats", "question": "what's our access review cadence?", "expect": "documents", "plan": ["documents"], "seconds": 6.1}
+{"set": "repeats", "question": "what's our access review cadence?", "expect": "documents", "plan": ["documents"], "seconds": 5.4}
+{"set": "repeats", "question": "what's our access review cadence?", "expect": "documents", "plan": ["documents"], "seconds": 5.4}
+{"set": "repeats", "question": "what's our access review cadence?", "expect": "documents", "plan": ["documents"], "seconds": 5.4}
+{"set": "repeats", "question": "what's our access review cadence?", "expect": "documents", "plan": ["documents"], "seconds": 5.4}
+{"set": "repeats", "question": "how quickly do we notify patients after a breach?", "expect": "documents", "plan": ["documents"], "seconds": 8.4}
+{"set": "repeats", "question": "how quickly do we notify patients after a breach?", "expect": "documents", "plan": ["documents"], "seconds": 7.4}
+{"set": "repeats", "question": "how quickly do we notify patients after a breach?", "expect": "documents", "plan": ["documents"], "seconds": 7.4}
+{"set": "repeats", "question": "how quickly do we notify patients after a breach?", "expect": "documents", "plan": ["documents"], "seconds": 7.4}
+{"set": "repeats", "question": "how quickly do we notify patients after a breach?", "expect": "documents", "plan": ["documents"], "seconds": 7.4}
+{"set": "repeats", "question": "how long do we keep audit logs?", "expect": "documents", "plan": ["documents"], "seconds": 6.1}
+{"set": "repeats", "question": "how long do we keep audit logs?", "expect": "documents", "plan": ["documents"], "seconds": 8.2}
+{"set": "repeats", "question": "how long do we keep audit logs?", "expect": "documents", "plan": ["documents"], "seconds": 8.1}
+{"set": "repeats", "question": "how long do we keep audit logs?", "expect": "documents", "plan": ["documents"], "seconds": 8.2}
+{"set": "repeats", "question": "how long do we keep audit logs?", "expect": "documents", "plan": ["documents"], "seconds": 8.1}
+{"set": "repeats", "question": "how often do we test backup restores?", "expect": "documents", "plan": ["documents"], "seconds": 8.2}
+{"set": "repeats", "question": "how often do we test backup restores?", "expect": "documents", "plan": ["documents"], "seconds": 6.9}
+{"set": "repeats", "question": "how often do we test backup restores?", "expect": "documents", "plan": ["documents"], "seconds": 6.9}
+{"set": "repeats", "question": "how often do we test backup restores?", "expect": "documents", "plan": ["documents"], "seconds": 6.9}
+{"set": "repeats", "question": "how often do we test backup restores?", "expect": "documents", "plan": ["documents"], "seconds": 6.9}
+{"set": "held_out", "question": "who owns access reviews and how often?", "expect": "documents", "plan": ["bundle"], "seconds": 36.1}
+{"set": "held_out", "question": "how often do we rotate API keys?", "expect": "documents", "plan": ["documents"], "seconds": 5.2}
+{"set": "held_out", "question": "how long do we retain backups?", "expect": "documents", "plan": ["documents"], "seconds": 6.9}
+{"set": "held_out", "question": "what's the session timeout for the admin console?", "expect": "documents", "plan": ["documents"], "seconds": 5.2}
+{"set": "held_out", "question": "how many failed logins before an account locks?", "expect": "documents", "plan": ["documents"], "seconds": 7.9}
+{"set": "held_out", "question": "how frequently must risk assessments be performed?", "expect": "documents", "plan": ["documents"], "seconds": 5.6}
+{"set": "held_out", "question": "who is responsible for approving vendor access?", "expect": "documents", "plan": ["bundle"], "seconds": 33.9}
+{"set": "held_out", "question": "what's the deadline for closing a high severity finding?", "expect": "documents", "plan": ["documents"], "seconds": 9.3}
+{"set": "held_out", "question": "which parameters are still undecided?", "expect": "parameters", "plan": ["parameters"], "seconds": 17.7}
+{"set": "held_out", "question": "how many parameters have we not decided yet?", "expect": "parameters", "plan": ["parameters"], "seconds": 16.6}
+{"set": "held_out", "question": "which placeholders still have no value?", "expect": "parameters", "plan": ["parameters"], "seconds": 17.3}
+{"set": "held_out", "question": "which frequencies has nobody chosen yet?", "expect": "parameters", "plan": ["parameters"], "seconds": 28.5}
+{"set": "held_out_second", "question": "who is accountable for the disaster recovery plan?", "expect": "documents", "plan": ["bundle"], "seconds": 22.6}
+{"set": "held_out_second", "question": "whose job is it to rotate encryption keys?", "expect": "documents", "plan": ["documents"], "seconds": 15.4}
+{"set": "held_out_second", "question": "which team approves new vendors?", "expect": "documents", "plan": ["bundle"], "seconds": 22.3}
+{"set": "held_out_second", "question": "who signs off on a risk acceptance?", "expect": "documents", "plan": ["documents"], "seconds": 5.8}
+{"set": "held_out_second", "question": "who reviews firewall rules and how often?", "expect": "documents", "plan": ["documents"], "seconds": 7.0}
+{"set": "held_out_second", "question": "what role owns the incident response plan?", "expect": "documents", "plan": ["bundle"], "seconds": 45.1}
+{"set": "held_out_second", "question": "what does the GRC team have to keep current?", "expect": "bundle", "plan": ["bundle"], "seconds": 20.4}
+{"set": "held_out_second", "question": "what is the network team responsible for?", "expect": "bundle", "plan": ["bundle"], "seconds": 23.1}
+{"set": "held_out_second", "question": "show me the Compliance team's obligations", "expect": "bundle", "plan": ["bundle"], "seconds": 19.0}
+{"set": "held_out_second", "question": "what am I accountable for?", "expect": "bundle", "plan": ["bundle"], "seconds": 30.3}
+{"set": "held_out_second", "question": "who answers for SC-7?", "expect": "addresses", "plan": ["addresses"], "seconds": 22.2}
+{"set": "held_out_second", "question": "which team owns SC-7?", "expect": "addresses", "plan": ["addresses"], "seconds": 38.7}

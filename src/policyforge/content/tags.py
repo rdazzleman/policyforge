@@ -19,9 +19,9 @@ that said so in its docstring. Adding `ARC` to four lists fixes the tags
 seen today and none of the tags a new catalog, or a model with a different
 habit, writes tomorrow.
 
-So a tag is recognised by its shape, not by a roll call:
+So a tag is recognized by its shape, not by a roll call:
 
-* it opens with a framework name — one or more capitalised tokens
+* it opens with a framework name — one or more capitalized tokens
   (`NIST`, `ARC-AMPE`, `HIPAA Security Rule`);
 * the name is followed by a requirement identifier, which is any token
   carrying a digit (`AC-2`, `164.308(a)`, `01.a`, `800-53`);
@@ -72,7 +72,7 @@ _NAME = rf"{_NAME_WORD}(?: {_NAME_WORD})*"
 #: quietly turn that into the framework name alone.
 SOURCE_TAG_RE = re.compile(
     r"(?<!\[)\[(?!\[)"  # an opening bracket, not part of a `[[wikilink]]`
-    rf"(?:{_NAME})"  # capitalised name tokens
+    rf"(?:{_NAME})"  # capitalized name tokens
     r"\s+(?=[^\]\s]*\d)"  # then a token carrying a digit: the requirement id
     r"[^\]]*\]"  # the rest of the tag
     r"(?!\()"  # and not `[text](url)`
@@ -132,6 +132,7 @@ def reset_known_framework_names() -> None:
     _KNOWN_NAMES = None
     _KNOWN_IDS = None
     _DISK_SCOPE = None
+    _LEAD_WORDS.clear()
 
 
 @dataclass(frozen=True)
@@ -140,7 +141,7 @@ class TagPart:
 
     #: The known framework name the part begins with or inherits; "" if none.
     framework: str
-    #: The part after that name, whitespace-normalised: the id and qualifier.
+    #: The part after that name, whitespace-normalized: the id and qualifier.
     rest: str
     #: True when `framework` came from an earlier part of the same tag.
     inherited: bool = False
@@ -174,13 +175,41 @@ def _names_a_known_framework(word: str, names) -> bool:
     return False
 
 
-def _comma_citations(rest: str, names_one=None) -> list[str]:
+_LEAD_WORDS: dict[str, frozenset[str]] = {}
+
+
+def _id_lead_words(framework: str) -> frozenset[str]:
+    """The words an id of `framework`'s catalog opens with when that word
+    carries no digit (890): the AI RMF's `Govern`, `Map`, `Measure`,
+    `Manage`, whose ids are `Measure 2.13`. Read from the catalogs on disk
+    (`known_requirement_index`), the source of every caller's names, so
+    every reader of a tag splits its list alike. Empty for a name that
+    resolves to no catalog."""
+    if not framework:
+        return frozenset()
+    if framework not in _LEAD_WORDS:
+        from policyforge.topics.satisfies import named_catalogs
+
+        index = known_requirement_index()
+        _LEAD_WORDS[framework] = frozenset(
+            words[0].casefold()
+            for catalog in named_catalogs(framework, index)
+            for words in (i.split() for i in index.get(catalog, ()))
+            if len(words) > 1 and not any(ch.isdigit() for ch in words[0])
+        )
+    return _LEAD_WORDS[framework]
+
+
+def _comma_citations(rest: str, names_one=None, lead_words=frozenset()) -> list[str]:
     """The citations a part lists after one framework name (5928 on #17):
     `IR-1, IR-8` is two. A comma starts a new citation only when the next
-    item opens with an id-shaped token (one carrying a digit), so a
-    qualifier list stays whole: `IR-4(1) Moderate, High` is one. An item
-    opening with `(` continues the citation before it too, as an enhancement
-    list does (`CP-9(1), (2), (3)`): read alone, `(2)` names nothing (b5 on
+    item opens with an id-shaped token: one carrying a digit, or a word the
+    framework's own ids open with, `lead_words`, followed by one carrying a
+    digit, as those ids are shaped (`Measure 1.2, Measure 2.13` is two, 890;
+    `Govern 1.1, Map and Measure functions` stays one and is refused whole,
+    1d on PR 893). So a qualifier list stays whole: `IR-4(1) Moderate, High`
+    is one. An item opening with `(` continues the citation before it too, as
+    an enhancement list does (`CP-9(1), (2), (3)`): read alone, `(2)` names nothing (b5 on
     PR 429). The list is then one citation that resolves to no id, and is
     reported whole, as before #17, never silenced as a qualifier (1d on
     PR 429); expanding it is ranges' work (421). An item opening with a
@@ -191,13 +220,37 @@ def _comma_citations(rest: str, names_one=None) -> list[str]:
         segment = segment.strip()
         if not segment:
             continue
-        first = segment.split()[0]
+        first, *after = segment.split()
         named = names_one is not None and names_one(first)
-        if out and not named and (first.startswith("(") or not any(ch.isdigit() for ch in first)):
+        id_shaped = any(ch.isdigit() for ch in first) or (
+            first.casefold() in lead_words and bool(after) and any(ch.isdigit() for ch in after[0])
+        )
+        if out and not named and (first.startswith("(") or not id_shaped):
             out[-1] = f"{out[-1]}, {segment}"
         else:
             out.append(segment)
     return out
+
+
+def _named_run(text: str, first: str, names_framework=None) -> str:
+    """The framework a part opening with the name `first` names: the
+    shortest run of its words, two at least and short of all, that the
+    caller resolves under another key than `first` alone gives, else
+    `first`. `NIST SP 800-171` of `NIST SP 800-171 03.14.08, 03.13.08`, so
+    the list's later ids are 800-171's, as `split_citation` reads the first
+    (eng5 on PR 914). `HITRUST 01.a` keys as `HITRUST` does, so it stays
+    `HITRUST`."""
+    if names_framework is None:
+        return first
+    from policyforge.mapping.crosswalk import normalize_framework
+
+    words = text.split()
+    key = normalize_framework(first)
+    for count in range(2, len(words)):
+        run = " ".join(words[:count])
+        if normalize_framework(run) != key and names_framework(run):
+            return run
+    return first
 
 
 def tag_parts(tag: str, frameworks, names_framework=None) -> list[TagPart]:
@@ -278,7 +331,8 @@ def tag_parts(tag: str, frameworks, names_framework=None) -> list[TagPart]:
             # (`ARC` for ARC-AMPE, `NIST` for NIST 800-53): it names a
             # framework, so it neither inherits nor is inherited past. Kept
             # as written; resolving it is the caller's job.
-            return first, rest, False
+            name = _named_run(text, first, names_framework)
+            return name, text[len(name) + 1 :], False
         return current, text, bool(current)
 
     for raw in tag.strip("[]").replace("\\", "").split("|"):
@@ -288,7 +342,7 @@ def tag_parts(tag: str, frameworks, names_framework=None) -> list[TagPart]:
         framework, rest, inherited = attribute(text)
         if not rest:
             parts.append(TagPart(framework=framework, rest=""))
-        citations = _comma_citations(rest, names_one)
+        citations = _comma_citations(rest, names_one, _id_lead_words(framework))
         word = rest.split()[0] if rest else ""
         if not framework and len(citations) > 1 and not any(ch.isdigit() for ch in word):
             # A part naming no known framework (`HITRUST` with no HITRUST
@@ -387,7 +441,7 @@ def names_a_framework(name: str, scope=None) -> bool:
     uses. Ambiguity doesn't matter here: `NIST` names several catalogs and is
     still a framework, not a role.
 
-    A framework with no catalog anywhere on disk can't be recognised alone
+    A framework with no catalog anywhere on disk can't be recognized alone
     (`[ISO]`), so it reads as a role; written with an id (`[ISO 27001
     A.5.1]`) it is citation-shaped and `is_unresolved_citation` catches it.
     """
@@ -418,7 +472,7 @@ def is_unresolved_citation(span: str, scope=None) -> bool:
       `CatalogScope`. A bracket that resolves is a citation and never lands
       in either list.
     - **whether it is written as one** is `SOURCE_TAG_RE`, the shape
-      `is_citation_tag` and `satisfies` read a citation by: capitalised name
+      `is_citation_tag` and `satisfies` read a citation by: capitalized name
       tokens, then a token with a digit (`[ISO 27001 A.5.1]`, `[NIST
       ZZ-99]`, `[NIST AI RMF Govern 1.1]` outside the run's set). `satisfies`
       reports every such bracket that doesn't resolve as an unknown citation,

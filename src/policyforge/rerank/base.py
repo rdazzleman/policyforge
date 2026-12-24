@@ -14,7 +14,7 @@ stage — retrieve widely with BM25, rerank, keep a few — it is the standard
 fix for exactly this.
 
 Deliberately optional. No `rerank:` block in config means no reranking and
-the behaviour this project already had, because a second model is a second
+the behavior this project already had, because a second model is a second
 thing to run and a second thing to be down.
 """
 

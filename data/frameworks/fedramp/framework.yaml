@@ -1,9 +1,10 @@
 id: fedramp
 name: FedRAMP Consolidated Rules for 2026 (control tailoring)
 framework_id: fedramp
+tailors: nist-800-53-r5
 licence: public-domain
 source: FedRAMP/rules consolidated rules dataset, via policyforge etl-fedramp
-version: 2026.09.13.02
+version: 2026.11.02.01
 notes: 'A US federal program''s own published rules, so freely redistributable. Bundled with
   this project and safe to commit to any repository.
 
@@ -14,7 +15,7 @@ notes: 'A US federal program''s own published rules, so freely redistributable. 
   FedRAMP''s own two additions to the 79 controls it speaks to: the organization-defined values
   it has already decided, and the guidance it layers on top, joined onto the 800-53 text those
   controls tailor.'
-source_ref: 58487bda77d76d9ce334304ec2e779ece7cc7d54
-source_url: https://raw.githubusercontent.com/FedRAMP/rules/58487bda77d76d9ce334304ec2e779ece7cc7d54/fedramp-consolidated-rules.json
-content_sha256: 56dcc1442b27b7fc4abfa5596e7a2bb0b3d4048e7827c38cd50b431d81c80215
-fetched_at: '2026-09-16'
+source_ref: 64fa769510416fa75fd00a4689466094265b8083
+source_url: https://raw.githubusercontent.com/FedRAMP/rules/64fa769510416fa75fd00a4689466094265b8083/fedramp-consolidated-rules.json
+content_sha256: 735ffda62030da13b33538181ef2b1afbd75455a09a038807e6912823bd4bcb6
+fetched_at: '2026-11-15'

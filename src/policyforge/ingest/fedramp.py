@@ -61,7 +61,7 @@ assurance that a cloud service offering supplies to federal government
 customers … increasing from minimal assurance at Class A to significant
 assurance at Class D". They are the 2026 successor to the Low/Moderate/High
 axis, and they are not the same thing: a class is an assurance category, not
-a FIPS 199 categorisation of the system.
+a FIPS 199 categorization of the system.
 
 They are also not a selection. `varies_by_class` says this control's
 guidance and parameter values read differently depending on the class
@@ -89,13 +89,16 @@ from .schema import Control, ControlEnhancement
 #: `_sources.json` as the revision FedRAMP built its own published content
 #: from, which makes it the closest thing the dataset has to a release.
 #:
-#: Verified before pinning: the file at this commit and at `main` were byte
-#: identical (sha256 64915d88e723…), so pinning changed nothing about the
-#: content — only about whether it can be named.
+#: First pinned at `58487bda` (2026.09.13.02; the file then byte identical to
+#: `main`, sha256 64915d88e723…). Moved 2026-11-15 (eng2, on 962) to
+#: `64fa7695`, 2026.11.02.01, the sha `_sources.json` records by then and
+#: `main` that day (file sha256 782faecae3ee…, 588,800 bytes). The `CTL`
+#: section this parser reads is byte-equal across the two, so the move
+#: changes only the catalog's version stamp and provenance.
 #:
 #: Moving this is a deliberate act: bump the ref, re-run `etl-fedramp`, and
 #: let the diff on `controls.json` be reviewed.
-FEDRAMP_RULES_REF = "58487bda77d76d9ce334304ec2e779ece7cc7d54"
+FEDRAMP_RULES_REF = "64fa769510416fa75fd00a4689466094265b8083"
 
 RULES_URL = (
     f"https://raw.githubusercontent.com/FedRAMP/rules/{FEDRAMP_RULES_REF}"
@@ -148,7 +151,7 @@ def normalize_control_id(key: str) -> tuple[str, str]:
 def _render_guidance(entry: dict) -> str:
     """FedRAMP's guidance for one control, as one block of normative prose.
 
-    Uniform guidance comes first and unlabelled; per-class guidance follows
+    Uniform guidance comes first and unlabeled; per-class guidance follows
     under a heading naming the class, because a reader who needs Class C has
     to be able to tell which sentences are theirs. Verbatim and
     line-preserved: these are sentences an assessor reads, not a summary.
@@ -417,6 +420,22 @@ def _enhancement_number(enhancement_id: str) -> int:
     return int(match.group(1)) if match else 0
 
 
+#: A commit or branch name `rules_url` will put in the URL: no slash, no `..`.
+_REF = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+
+
+def rules_url(ref: str) -> str:
+    """The rules dataset's URL at `ref`, a commit or a branch (`main`).
+
+    For comparing an upstream revision with the shipped catalog
+    (`etl-fedramp --ref`, which the scheduled framework-drift job runs at
+    `main`). The shipped catalog is only ever written from `FEDRAMP_RULES_REF`.
+    """
+    if not _REF.fullmatch(ref) or ".." in ref:
+        raise ValueError(f"{ref!r} is not a commit or branch name")
+    return RULES_URL.replace(f"/{FEDRAMP_RULES_REF}/", f"/{ref}/", 1)
+
+
 def fetch_fedramp_rules(*, url: str = RULES_URL) -> dict:
     """The FedRAMP consolidated rules dataset, as published.
 
@@ -440,4 +459,5 @@ __all__ = [
     "index_catalog",
     "normalize_control_id",
     "parse_fedramp_rules",
+    "rules_url",
 ]

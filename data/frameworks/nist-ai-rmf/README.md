@@ -11,8 +11,8 @@ across the four functions NIST defines.
 | Manage    | 4          | 13            |
 | **Total** | **19**     | **72**        |
 
-Every number above is derived from `controls.json` by
-`tests/test_ai_rmf_catalog.py`, which fails if this table and the catalog
+Every number above is derived from `controls.json` by a test in the
+project's private suite, which fails if this table and the catalog
 disagree. Five of the six catalog READMEs here were audited in September
 2026 and three carried claims that could not be derived from their own
 `controls.json`; this table is checked so it cannot join them.
@@ -76,11 +76,11 @@ follows from the section above and is not a generation defect: the source
 states outcomes, and PolicyForge does not decompose them into obligations,
 because NIST publishes the actions separately, in the Playbook.
 
-The obligations an AI programme draws on (governance, risk assessment,
+The obligations an AI program draws on (governance, risk assessment,
 secure development, training, third-party risk and incident response) are
 800-53 controls. They are owned by the security topics in the same
 registry, because every control has exactly one owning topic. **Which of
-them serve which AI RMF outcome is your organisation's decision.**
+them serve which AI RMF outcome is your organization's decision.**
 PolicyForge does not make that pairing for you, for the reason the next
 section gives.
 
@@ -96,7 +96,7 @@ Framework and marked it voluntary. Publishing one here would put this
 project's name on an assertion its source deliberately withheld.
 
 If a crosswalk is ever added, it needs a defensible basis — NIST's own
-published mapping, or a documented organisational decision — and it should
+published mapping, or a documented organizational decision — and it should
 record which, per entry. `crosswalk seed` will happily generate the shape;
 the shape is not the problem.
 
@@ -105,7 +105,7 @@ the shape is not the problem.
 |          |                                                                      |
 | -------- | -------------------------------------------------------------------- |
 | Source   | NIST AIRC, `https://airc.nist.gov/airmf-resources/airmf/5-sec-core/` |
-| Licence  | Public domain (a US government work)                                 |
+| License  | Public domain (a US government work)                                 |
 | Revision | **1.0, pinned**                                                      |
 | Command  | `policyforge etl-ai-rmf`                                             |
 
@@ -128,7 +128,7 @@ structure rather than only emptiness:
 
 - no rows at all,
 - any row with empty text,
-- an unrecognised function name,
+- an unrecognized function name,
 - a subcategory whose parent category is missing,
 - categories not contiguous from 1 within a function,
 - any shape other than the one pinned under `shape:` in this catalog's

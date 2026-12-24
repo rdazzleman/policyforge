@@ -35,3 +35,15 @@ tests/fixtures/ecfr_164_subparts_d_e/** -text
 # Byte-exact: nist_rev4_rev5 refuses any copy of NIST's comparison workbook
 # whose SHA-256 is not the pinned one (#410).
 tests/fixtures/sp800-53r4-to-r5-comparison-workbook.xlsx -text
+
+# Shipped data arrives with the same bytes on every platform: the catalogs and
+# manifests under data/frameworks/, the data files under src/policyforge/, and
+# the example configs `policyforge init` lays out. The engine reads, hashes and
+# stamps these, and the repository stores them with LF, so a Windows checkout
+# with core.autocrlf=true must not rewrite them (1155). The engine still accepts
+# CRLF copies, since a person's own checkout or editor can produce one.
+data/frameworks/**/*.json text eol=lf
+data/frameworks/**/*.yaml text eol=lf
+src/policyforge/**/*.json text eol=lf
+src/policyforge/**/*.yaml text eol=lf
+config/*.example.yaml text eol=lf

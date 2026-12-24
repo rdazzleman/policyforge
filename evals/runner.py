@@ -5,7 +5,7 @@ right: fixtures are fast, free, and answer the same way every time. But four
 things here are prompts, and a prompt cannot be tested that way. Whether the
 answerer refuses when the passages do not support a claim, whether the
 router picks the right analysis, whether the rewriter invents a detail — all
-of that is a property of a model's behaviour, and the only way to know it is
+of that is a property of a model's behavior, and the only way to know it is
 to ask the model.
 
 **One run is not evidence.** That is the lesson this harness is built
@@ -52,6 +52,9 @@ _INFRASTRUCTURE = (
     "overloaded",
     "connection",
     "timeout",
+    # `llm/_anthropic_compat.py`'s line for a proxy's or gateway's page, whose own
+    # words it drops: whatever the status, the model's API never answered.
+    "a web page, not the api",
 )
 
 
@@ -188,7 +191,7 @@ def run_routing(case: dict, provider, corpora: dict | None = None) -> Outcome:
     hijacks "what is our access review cadence?" into an analysis has made
     the shell worse, not better.
     """
-    from policyforge.zardoz.skills import route
+    from policyforge.zardoz.routing import route
 
     chosen = route(case["question"], provider)
     expected = case["expect"]
@@ -206,7 +209,7 @@ def run_chaining(case: dict, provider, corpora: dict | None = None) -> Outcome:
     case that comes back with a second analysis has attached a report nobody
     asked for, which is the failure this suite exists to catch.
     """
-    from policyforge.zardoz.skills import route_plan
+    from policyforge.zardoz.routing import route_plan
 
     chosen = [routed.skill for routed in route_plan(case["question"], provider)]
     expected = case["expect"] if isinstance(case["expect"], list) else [case["expect"]]
@@ -217,7 +220,12 @@ def run_chaining(case: dict, provider, corpora: dict | None = None) -> Outcome:
 
 def run_resolution(case: dict, provider, corpora: dict | None = None) -> Outcome:
     """Does a follow-up become the question it obviously means?"""
-    from policyforge.zardoz.conversation import Conversation, Turn, resolve_question
+    from policyforge.zardoz.conversation import (
+        Conversation,
+        NoRewrite,
+        Turn,
+        resolve_question,
+    )
 
     conversation = Conversation(
         turns=[
@@ -225,7 +233,10 @@ def run_resolution(case: dict, provider, corpora: dict | None = None) -> Outcome
             for t in case.get("history", [])
         ]
     )
-    resolved, rewritten = resolve_question(case["question"], conversation, provider)
+    try:
+        resolved, rewritten = resolve_question(case["question"], conversation, provider)
+    except NoRewrite:
+        resolved, rewritten = case["question"], False
 
     if "rewritten" in case and bool(rewritten) != bool(case["rewritten"]):
         state = "rewritten" if rewritten else "left alone"
@@ -378,7 +389,7 @@ def _answering(case: dict, provider, corpora: dict | None, notes: list[str]) -> 
 
     # Collected here, before any of the graded checks can return, so a run
     # that fails for another reason still reports what the judge said about
-    # it. Recognised by the words the warnings open with, which is why those
+    # it. Recognized by the words the warnings open with, which is why those
     # words are constants rather than literals.
     if _ENTAILER is not None:
         from policyforge.zardoz.answer import (
@@ -859,11 +870,10 @@ def run_generation(case: dict, provider, corpora: dict | None = None) -> Outcome
         if modal and binding / modal < floor:
             return Outcome(False, f"binding share {binding}/{modal} below {floor:.0%}", document)
 
-    # Over the blocks that carry a citation, not the whole document, and
-    # casefolded because the check casefolds each value it finds and
-    # compares it against the haystack as given — a document writing
-    # "Quarterly" at the start of a sentence would otherwise read as an
-    # invention of the word its synthesis states in lower case.
+    # Over the blocks that carry a citation, not the whole document. The
+    # check reads the quantity each side states, in any case, so a document
+    # writing "Quarterly" at the start of a sentence is the word its synthesis
+    # states in lower case; the casefold changes nothing it compares.
     ungrounded = sorted(
         {
             value
@@ -1030,7 +1040,7 @@ def run_synthesis(case: dict, provider, corpora: dict | None = None) -> Outcome:
 
     **What it must allow, stated because a guard with no passing case is a
     guard nobody can satisfy:** a single bullet naming two frameworks is a
-    *merge*, which the prompt asks for and this must never penalise; a
+    *merge*, which the prompt asks for and this must never penalize; a
     placeholder with no framework-defined value stays as it is; and a
     baseline qualifier inside a tag is part of the citation, not noise.
     """
@@ -1559,7 +1569,7 @@ def format_report(results: list[CaseResult], *, repeat: int, requested: Sequence
     this report is what becomes an epoch in `docs/measurements/epochs.md`. Every
     requested suite now gets a line, and one that contributed nothing says
     so. It has no default, so a caller that forgets it fails rather than
-    quietly getting the old behaviour back.
+    quietly getting the old behavior back.
     """
     unknown = sorted(set(requested) - set(SUITES))
     if unknown:

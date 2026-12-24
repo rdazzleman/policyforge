@@ -9,7 +9,7 @@ four divergent fetchers and four places to fix the next time eCFR changes
 its API.
 
 The title is a parameter, not only the part: 42 CFR Part 2 is a different
-title, so a fetcher that generalised the part alone would have looked
+title, so a fetcher that generalized the part alone would have looked
 general and failed on the second catalog.
 
 **What this module does not do is parse.** Every regulation has its own

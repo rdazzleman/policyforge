@@ -14,7 +14,7 @@ unless its criteria **equal** a set that two independent sources agree on. See
 ## What an entry is
 
 **One criterion is one control**, cited the way developers and ONC's own
-programme documents cite them:
+program documents cite them:
 
 ```
 170.315(g)(10)   Standardized API for patient and population services
@@ -66,7 +66,7 @@ subset, not the whole proposal. **No count of the proposed removals is given
 here, because none has been independently measured.** No final rule amending
 § 170.315 has been published since HTI-4 (last amended 2025-10-01, per eCFR)
 as of 2026-09-24, so every criterion in this catalog is still live. **If that rule
-is finalised, the framework-drift job goes red, and that is the job working.**
+is finalized, the framework-drift job goes red, and that is the job working.**
 A person then re-derives the agreed set and re-pins the catalog; the
 loader refuses a changed set rather than absorbing it.
 
@@ -104,7 +104,7 @@ A framework name beginning with a digit is **not a legal source tag**, because
 catalog declaring `45 CFR 170` could not be cited by any document. The declared
 name comes from the section's own heading, "ONC certification criteria for
 Health IT", and is pinned to this catalog's key in `mapping/crosswalk`. Other
-ONC programme names are not pinned, because nobody has read them in a catalog
+ONC program names are not pinned, because nobody has read them in a catalog
 yet.
 
 ## Regenerating it

@@ -28,6 +28,18 @@
           "fingerprint": "1bc54ff2e02b",
           "first_seen": "28d066a2b3c9a91302481e911e355adafcb1748b"
         }
+      ],
+      "2": [
+        {
+          "fingerprint": "544ec990be9c",
+          "first_seen": "483b4c04a4ad4eeb04d924962f6c575abb838139"
+        }
+      ],
+      "3": [
+        {
+          "fingerprint": "05113d021077",
+          "first_seen": "c9fc9dae7ae65232388f4161c8c465c4883a2e3b"
+        }
       ]
     },
     "edit.plan": {
@@ -35,6 +47,24 @@
         {
           "fingerprint": "49afd7cad918",
           "first_seen": "2dcdfcf5d25149ce09f72d7a607fc8dc508c525d"
+        }
+      ],
+      "3": [
+        {
+          "fingerprint": "e7bfab12dd51",
+          "first_seen": "483b4c04a4ad4eeb04d924962f6c575abb838139"
+        }
+      ],
+      "4": [
+        {
+          "fingerprint": "53f97a9af83a",
+          "first_seen": "609e856eb42ed8ec6528ea3cc9ab02b6c6ea6a82"
+        }
+      ],
+      "5": [
+        {
+          "fingerprint": "435c2094064f",
+          "first_seen": "c9fc9dae7ae65232388f4161c8c465c4883a2e3b"
         }
       ]
     },
@@ -82,6 +112,48 @@
           "fingerprint": "1c0806cc96c8",
           "first_seen": "5ee301a44ed11de8733493ac738a7fb39751774d"
         }
+      ],
+      "5": [
+        {
+          "fingerprint": "615fc5e78f11",
+          "first_seen": "08c67a07d75e6f585660c7aceb7325e7e8034fd1"
+        }
+      ],
+      "6": [
+        {
+          "fingerprint": "2d1906b96e66",
+          "first_seen": "26c3fa0404a5ccc01e5ebda4cc9520560ecd8bef"
+        }
+      ],
+      "7": [
+        {
+          "fingerprint": "74cbfeee1f8d",
+          "first_seen": "b211cf2efcd52c01b8ba41581783b4981547288d"
+        }
+      ],
+      "8": [
+        {
+          "fingerprint": "0208b1f7deff",
+          "first_seen": "64a4b344e226fd28f51d5d245257f57a55fe9894"
+        }
+      ],
+      "9": [
+        {
+          "fingerprint": "e7db01f625f7",
+          "first_seen": "bb1671d0e288778fb4430035c7a048f8590fd7e8"
+        }
+      ],
+      "10": [
+        {
+          "fingerprint": "3e08b8dd88f6",
+          "first_seen": "c55f44725e4856de679e8b18c876a554976fb28a"
+        }
+      ],
+      "11": [
+        {
+          "fingerprint": "c9eccb9ce0ae",
+          "first_seen": "5bf782a2e7e022640e4c87a4faeedbb0f6eb7ab9"
+        }
       ]
     },
     "generate.standard": {
@@ -124,6 +196,36 @@
           "fingerprint": "ff0ae6aa2d13",
           "first_seen": "1b239323cbce2b77d431bebe1764d26608d0e9b5"
         }
+      ],
+      "8": [
+        {
+          "fingerprint": "2a518249caff",
+          "first_seen": "08c67a07d75e6f585660c7aceb7325e7e8034fd1"
+        }
+      ],
+      "9": [
+        {
+          "fingerprint": "f5e5a3521ccc",
+          "first_seen": "26c3fa0404a5ccc01e5ebda4cc9520560ecd8bef"
+        }
+      ],
+      "10": [
+        {
+          "fingerprint": "f34f40d153f8",
+          "first_seen": "b211cf2efcd52c01b8ba41581783b4981547288d"
+        }
+      ],
+      "11": [
+        {
+          "fingerprint": "9ca8eda9fa96",
+          "first_seen": "64a4b344e226fd28f51d5d245257f57a55fe9894"
+        }
+      ],
+      "12": [
+        {
+          "fingerprint": "3bcdf71e9b2e",
+          "first_seen": "beabeecbaab249edb77e544b1c83f718688566a8"
+        }
       ]
     },
     "synthesis.merge": {
@@ -131,6 +233,18 @@
         {
           "fingerprint": "21158dc4300b",
           "first_seen": "e735b51cd7abca4a1d533d159df83744958b8cd5"
+        }
+      ],
+      "2": [
+        {
+          "fingerprint": "1639a380b4dc",
+          "first_seen": "08c67a07d75e6f585660c7aceb7325e7e8034fd1"
+        }
+      ],
+      "3": [
+        {
+          "fingerprint": "03fc3d3f9254",
+          "first_seen": "26c3fa0404a5ccc01e5ebda4cc9520560ecd8bef"
         }
       ]
     },
@@ -180,6 +294,12 @@
           "fingerprint": "78f4d56ba1aa",
           "first_seen": "28d066a2b3c9a91302481e911e355adafcb1748b"
         }
+      ],
+      "2": [
+        {
+          "fingerprint": "2df1626ce4f6",
+          "first_seen": "d8efaf4679811fabe1875c3bba31c3daac3dad07"
+        }
       ]
     },
     "zardoz.route.also": {
@@ -204,6 +324,18 @@
           "fingerprint": "6851712b9c8c",
           "first_seen": "f67f3d0d48f59c857ee907e8084e88a0c19c4501"
         }
+      ],
+      "2": [
+        {
+          "fingerprint": "fa91cb860545",
+          "first_seen": "bd5b584442f75b582ade3cb58ade1683d790960c"
+        }
+      ],
+      "3": [
+        {
+          "fingerprint": "e6f266089dd8",
+          "first_seen": "4d040d945eae7bd6d41c945d3236f866770db364"
+        }
       ]
     },
     "generate.acceptable_use": {
@@ -211,6 +343,58 @@
         {
           "fingerprint": "97bd2b64fa49",
           "first_seen": "e45ae37c57146342c30084a00892aee1e88be5b4"
+        }
+      ]
+    },
+    "generate.plan": {
+      "1": [
+        {
+          "fingerprint": "34bc5368a45a",
+          "first_seen": "90874291b6a20d8530857ec254c1ea867a0312ce"
+        }
+      ],
+      "2": [
+        {
+          "fingerprint": "89dc94157b4d",
+          "first_seen": "1541841bada8a36ee2fe02c782ed5ca053ba1149"
+        }
+      ],
+      "3": [
+        {
+          "fingerprint": "2d1e2161fabd",
+          "first_seen": "08c67a07d75e6f585660c7aceb7325e7e8034fd1"
+        }
+      ],
+      "4": [
+        {
+          "fingerprint": "8b27f377a237",
+          "first_seen": "26c3fa0404a5ccc01e5ebda4cc9520560ecd8bef"
+        }
+      ],
+      "5": [
+        {
+          "fingerprint": "d30ad8e9b1c4",
+          "first_seen": "b211cf2efcd52c01b8ba41581783b4981547288d"
+        }
+      ]
+    },
+    "elements.propose": {
+      "1": [
+        {
+          "fingerprint": "a39b8155baa3",
+          "first_seen": "a512c5235dda27fcfd65fa3b1d58225befdcb476"
+        }
+      ],
+      "2": [
+        {
+          "fingerprint": "66ef52857f16",
+          "first_seen": "60824fd475c982efdcdc33b24cf21c74fa1cc8f8"
+        }
+      ],
+      "3": [
+        {
+          "fingerprint": "f2c9a1e1c971",
+          "first_seen": "0a344638df1f602e401cd3f0c79139b58bfd24ac"
         }
       ]
     }

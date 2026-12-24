@@ -1,9 +1,9 @@
-"""The programme's scope facts: what the organisation is, as far as the topic
+"""The program's scope facts: what the organization is, as far as the topic
 set goes (22, part 3; 80's 5925 and 5927).
 
-Five facts, declared under `programme:` in `config/config.yaml`:
+Five facts, declared under `program:` in `config/config.yaml`:
 
-    programme:
+    program:
       builds_software: true     # turns Secure Development on
       own_facilities: false     # turns Physical & Environmental on
       personal_data: phi        # none | pii | phi: splits Privacy out
@@ -13,12 +13,12 @@ Five facts, declared under `programme:` in `config/config.yaml`:
 
 **Unset is not `none`.** A fact nobody declared is `None` here, and a reader
 that must decide (the topic rule, the Acceptable Use Policy's AI section)
-says which it did. An organisation that has not said whether it builds
+says which it did. An organization that has not said whether it builds
 software is not one that has said it doesn't.
 
 A value outside the vocabulary refuses, naming the key and the allowed
 values, rather than being read as off: a misspelt `phi` that silently meant
-`none` would leave an organisation's PHI topics out of its registry.
+`none` would leave an organization's PHI topics out of its registry.
 """
 
 from __future__ import annotations
@@ -41,7 +41,7 @@ class ScopeFactError(ValueError):
 
 @dataclass(frozen=True)
 class ScopeFacts:
-    """What the programme declared. `None` is "not declared", never "no"."""
+    """What the program declared. `None` is "not declared", never "no"."""
 
     builds_software: bool | None = None
     own_facilities: bool | None = None
@@ -79,35 +79,35 @@ class ScopeFacts:
         return self.baseline in ("800-53", "fedramp", "govramp")
 
 
-def parse_scope_facts(programme: object) -> ScopeFacts:
-    """The facts in a `programme:` block (a mapping, or None).
+def parse_scope_facts(program: object) -> ScopeFacts:
+    """The facts in a `program:` block (a mapping, or None).
 
     Keys other than the five are left alone: `catalogs:` lives there too.
     """
-    if programme is None:
+    if program is None:
         return ScopeFacts()
-    if not isinstance(programme, dict):
-        raise ScopeFactError("`programme:` in config must be a mapping.")
+    if not isinstance(program, dict):
+        raise ScopeFactError("`program:` in config must be a mapping.")
     values: dict[str, object] = {}
     for name in FLAGS:
-        if name not in programme or programme[name] is None:
+        if name not in program or program[name] is None:
             continue
-        value = programme[name]
+        value = program[name]
         if not isinstance(value, bool):
             raise ScopeFactError(
-                f"`programme.{name}` must be true or false (YAML booleans, unquoted); "
+                f"`program.{name}` must be true or false (YAML booleans, unquoted); "
                 f"it is {value!r}."
             )
         values[name] = value
     for name, allowed in CHOICES.items():
-        if name not in programme or programme[name] is None:
+        if name not in program or program[name] is None:
             continue
-        value = programme[name]
+        value = program[name]
         # `none` written bare is YAML null, handled above as "not declared";
         # `"none"` and the other words arrive as strings.
         if not isinstance(value, str) or value.strip().lower() not in allowed:
             raise ScopeFactError(
-                f"`programme.{name}` must be one of {', '.join(allowed)}; it is {value!r}."
+                f"`program.{name}` must be one of {', '.join(allowed)}; it is {value!r}."
             )
         values[name] = value.strip().lower()
     return ScopeFacts(**values)
@@ -115,4 +115,4 @@ def parse_scope_facts(programme: object) -> ScopeFacts:
 
 def load_scope_facts(config: dict | None) -> ScopeFacts:
     """The facts in a loaded config dict."""
-    return parse_scope_facts((config or {}).get("programme"))
+    return parse_scope_facts((config or {}).get("program"))

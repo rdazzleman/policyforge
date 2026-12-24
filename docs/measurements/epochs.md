@@ -198,7 +198,7 @@ Cost: glm $0.0171 before, $0.0192 after; deepseek $0.0078 and $0.0080.
 **Neither change moved an outcome, and that was checked rather than
 assumed.** All 26 cases retrieve identical passages before and after A-02.
 Every failing reply was read raw: glm's two failures contain no sentinel —
-they are honest "the passages do not say" answers with a cited neighbouring
+they are honest "the passages do not say" answers with a cited neighboring
 fact, and they fail the same way on the old code — and deepseek's two are a
 bare `INSUFFICIENT_CONTEXT`, which both rules read as a refusal. Its move
 from 2/3 to 0/3 on those two cases is variance. glm's epoch-6 25/26 against
@@ -261,7 +261,7 @@ writing that exception with "may" is being faithful, not permissive. And a
 document that merges two requirements cites both controls in one tag, which
 as a string looked like a citation the synthesis never carried. Each is now
 a unit test in `tests/test_eval_harness.py`. A grader that fails correct
-behaviour produces a number that looks like a model getting worse.
+behavior produces a number that looks like a model getting worse.
 
 Cost is not close: $0.00285 per call against $0.00019, because the stronger
 model writes longer documents. Against a suite this small that is cents;
@@ -273,7 +273,7 @@ against a document set it is the difference worth knowing before choosing.
 
 `build_edit_plan` and `cluster_leftovers` both described a shape in the
 system prompt and recovered it with a parser. Both now send a JSON Schema
-where the provider can honour one, keeping the parser and the prompt for
+where the provider can honor one, keeping the parser and the prompt for
 providers that cannot — see `llm/effort.py::call_shaped` for why these two
 fall back where the entailer refuses to.
 
@@ -447,7 +447,7 @@ Six new routing cases, taking the suite from 12 to 18. Four are the new
 skills; two exist only to pin the boundary between the three ownership
 skills, which is the part that could plausibly break — `coverage`, `bundle`
 and `addresses` are all questions about who owns what, and they differ by
-*scope* rather than by subject. The whole programme is `coverage`, one team
+*scope* rather than by subject. The whole program is `coverage`, one team
 is `bundle`, one requirement is `addresses`. A router reading the subject
 and not the scope would collapse them.
 
@@ -461,7 +461,7 @@ worth recording: the risk was never that "what does the platform team own"
 fails to route, it was that it routes to `coverage`, which would answer a
 different question convincingly. Both models kept the three apart on every
 run, and the two deliberately-adjacent cases
-(`programme-wide-not-one-team`, `one-team-not-the-programme`) passed
+(`program-wide-not-one-team`, `one-team-not-the-program`) passed
 throughout.
 
 Not comparable with epoch 12's routing row: the suite gained six cases, so
@@ -926,7 +926,7 @@ commit with the same subject line has the same code under
 **The probe, before anything was built.** A scratch script, not the shipped
 code: for each of the 75 HIPAA Security Rule requirements, a model was shown
 a candidate list — BM25 top 15 over 800-53, plus NIST's published CPRT pairs
-mixed in unlabelled — and asked which candidates address the requirement,
+mixed in unlabeled — and asked which candidates address the requirement,
 with a relationship and a quote from each text. Quotes were verified; an
 unverified mapping was dropped. Cost was not captured for either round.
 
@@ -998,7 +998,7 @@ malformed reply — `{` then `{"mappings": …` — with the right answer inside
 it (PS-4, an empty list for the compliance date, SC-7(4) with SC-8), the
 defect epoch 16 saw on the edit planner. None was a wrong mapping.
 
-**This suite does not separate these models on judgement.** Every graded
+**This suite does not separate these models on judgment.** Every graded
 mapping all three returned was right; the failures were formatting. It is a
 floor: it catches a prompt change that starts mapping on shared words, or
 stops mapping what carries the obligation. Telling a better mapper from a
@@ -1211,7 +1211,7 @@ fastest Standard in the run by a wide margin**. The timing data did carry the
 anomaly, and it carried it in the direction nobody reads as a fault: fast
 looked like efficient.
 
-**One anomaly left unexplained rather than theorised about.** That Standard's
+**One anomaly left unexplained rather than theorized about.** That Standard's
 call records `cost_usd: 0.0` against 1,358 output tokens, and the document's
 frontmatter carries the same zero. Other calls in the run priced normally. It
 does not move the run total materially and it has not been investigated; it
@@ -1418,7 +1418,7 @@ written extractor:
 
 **Four suite-halves reaching exactly zero from four different pre-fix
 figures.** The differing befores are what make the zeros mean something: a
-shared artefact in how the two extractors read the log would have produced
+shared artifact in how the two extractors read the log would have produced
 the same before as well as the same after.
 
 **The suite gap disappearing is a result, not an absence.** Before the fix,
@@ -1516,7 +1516,7 @@ exists to prevent — so the verdict rests on collapse-versus-drift and not
 on the 10%.
 
 **The real gap is in the registration, not in the run.** It fixed a
-*direction* with no tolerance and **nobody characterised the variance
+*direction* with no tolerance and **nobody characterized the variance
 before data existed** — which matters more than the 1.6%, because arm A
 turns out to be **bimodal at the document level**: 9 documents short-form,
 11 qualified, and *not one mixed document in either arm*. The old prompt
@@ -1595,15 +1595,15 @@ a form problem. They are invented identifiers — `NIST 800-53 SA-3(2)(a)`
 and `SA-3(2)(b)` are sub-paragraphs of a control rather than control ids,
 and `FedRAMP CM-2` attributes an 800-53 id to a framework that is not
 800-53. **Fabrication is not mis-formation**, six is small enough to
-characterise exactly, and nothing here was designed to detect it.
+characterize exactly, and nothing here was designed to detect it.
 
 ### 24. What a document set costs, one provider — 2026-09-21
 
 > **Source retained:** [`docs/measurements/ledgers/2026-09-21-document-set-sonnet-4.5.jsonl`](ledgers/2026-09-21-document-set-sonnet-4.5.jsonl). Every figure in this section's tables was re-derived on 2026-09-24.
 
-**Authorised in advance at ~$8.70 and 25 topics**, one provider, Standard
+**Authorized in advance at ~$8.70 and 25 topics**, one provider, Standard
 tier only. The full three-tier matrix and a second provider were **not**
-authorised. Run from a worktree pinned to `6244fb1`, against
+authorized. Run from a worktree pinned to `6244fb1`, against
 `openrouter/anthropic/claude-sonnet-4.5`.
 
 |            |                                                           |
@@ -1703,14 +1703,14 @@ population is one".**
 
 #### What could not be measured, and why
 
-**Claude-direct was not authorised for this release.** It is the most
+**Claude-direct was not authorized for this release.** It is the most
 informative cell in the matrix — direct against via-OpenRouter differ by
 *code path*, so a difference between them is a finding about this project
 rather than about a model — and it is absent by decision rather than by
 oversight.
 
 **Stated because a missing row has no incoherence to notice.** The totals
-are correct, every figure present is true, and nothing inside the artefact
+are correct, every figure present is true, and nothing inside the artifact
 contradicts anything else. A reader cannot detect it by reading; only the
 person who knew what was requested can record what did not happen, at the
 time of the run.
@@ -1718,7 +1718,7 @@ time of the run.
 **Not "absent because no key exists"** — that phrasing is false and invites
 the wrong remedy. A reader who goes looking may find an `ANTHROPIC_API_KEY`
 in some environment and conclude the row can simply be re-run; a credential
-that happens to be reachable is not an authorisation to spend against it.
+that happens to be reachable is not an authorization to spend against it.
 
 ______________________________________________________________________
 
@@ -1726,7 +1726,7 @@ ______________________________________________________________________
 
 > **Source retained:** the call ledgers, both run records and each eval step's own summary line, in [`docs/measurements/ledgers/`](ledgers/README.md) (`2026-09-28-epoch25-*`, `2026-09-29-epoch25-issue3-*`). The spend, the eval scores and the first-budget token counts below are re-derived from those files. **The document counts are not, in full.** The ledgers re-derive the attempts per tier (deepseek: 25 syntheses, 24 Standards, 23 Policies, 23 Procedures, so 95) and the one failure that raised an error (`ReasoningBudgetExhausted`). The other two failures ended as ordinary calls (`stop`, with output tokens, no error), and only PolicyForge's refusal in the run's step logs, and the missing file, shows that no document came back. Neither the documents nor the step logs are committed: the documents are generated output, and the logs carry session paths.
 
-**Authorised by the user directly to b5, in b5's session**: *"Approve the cost"* for this stage at a hard stop of **$19**, then *"raise to 23"* (never needed). Opus was added on the user's word to 80 (*"i want the measurements.md to also run on opus. through claude directly or openroter is fine"*); it ran through OpenRouter. Run from a tree pinned to **`d2a2cc0`** on `release/1.7`, clean throughout. The catalogs were `nist-800-53-r5`, `fedramp`, `arc-ampe`, `hipaa-security-rule` and `nist-ai-rmf`, all public. **Every model went through OpenRouter**; the model strings are `openrouter/anthropic/claude-opus-5.5`, `openrouter/z-ai/glm-5.3-flash`, `openrouter/deepseek/deepseek-v4-flash` and `openrouter/anthropic/claude-sonnet-5`.
+**Authorized by the user directly to b5, in b5's session**: *"Approve the cost"* for this stage at a hard stop of **$19**, then *"raise to 23"* (never needed). Opus was added on the user's word to 80 (*"i want the measurements.md to also run on opus. through claude directly or openroter is fine"*); it ran through OpenRouter. Run from a tree pinned to **`d2a2cc0`** on `release/1.7`, clean throughout. The catalogs were `nist-800-53-r5`, `fedramp`, `arc-ampe`, `hipaa-security-rule` and `nist-ai-rmf`, all public. **Every model went through OpenRouter**; the model strings are `openrouter/anthropic/claude-opus-5.5`, `openrouter/z-ai/glm-5.3-flash`, `openrouter/deepseek/deepseek-v4-flash` and `openrouter/anthropic/claude-sonnet-5`.
 
 The prompts it ran on are this train's registered set, unchanged since: all 16 fingerprints and versions are identical at `d2a2cc0` and at `f710ade` (for example `generate.standard` v6 `ee664b5a81d2`, `generate.procedure` v3 `becb0f33c587`). `evals/prompt-fingerprints.json` is written in a follow-up once this entry's own merge commit exists, as was done for epoch 24.
 
@@ -1751,7 +1751,7 @@ The prompts it ran on are this train's registered set, unchanged since: all 16 f
 | sonnet evals x1              | 257   | $1.2841      | $0.85 – $2.22          | in range          |
 | **total**                    | 2,236 | **$17.6807** | $14.44 – $19.11        | in range          |
 
-**deepseek is the miss.** Its pipeline rate was *modelled, not measured* in the estimate, and the model was wrong by about 2.7x: 28 of its 103 pipeline calls (27%) were re-sent, and three produced no document (below). The total landed in range because Opus came in mid-range.
+**deepseek is the miss.** Its pipeline rate was *modeled, not measured* in the estimate, and the model was wrong by about 2.7x: 28 of its 103 pipeline calls (27%) were re-sent, and three produced no document (below). The total landed in range because Opus came in mid-range.
 
 **The run's own spend guard read $18.0096, and it was wrong by $0.3289.** Each figure above is PolicyForge's `cost_parts` over one committed ledger file. The guard added each 8x re-send's first attempt (`escalations[].first_cost_usd`, 86 of them, $0.3289) on top of `cost_usd`, but `cost_usd` already contains it: `litellm_provider` sums the two attempts before writing the row. **Checked against OpenRouter's own billing** for three re-sent calls (deepseek `synthesis/security-program-governance` and `routing/document-history`, and glm's `probe`): each row's `cost_usd` equals OpenRouter's billed first attempt plus its retry, to the micro-dollar. The 2x re-sends (`effort.py`, 22 of them) write their first attempt as a row of their own, and are counted once either way. The guard erred high, so it let nothing past the cap. It is also why an earlier version of this entry quoted step deltas: they came from the same guard, and are not used here.
 
@@ -1772,7 +1772,7 @@ The prompts it ran on are this train's registered set, unchanged since: all 16 f
 | System Maintenance                 | synthesis | "the model returned no text for the synthesis after 3828 output tokens"                                           | Standard, Policy, Procedure |
 | Network & Boundary Protection      | Policy    | "the model returned no text for the Policy after 5933 output tokens", after a re-send at 8,192                    | none                        |
 
-Each is the same shape: the reasoning consumed the output and no document text came back. **PolicyForge refused each by name and wrote nothing**, which is the behaviour to keep. deepseek completed **22 of 25 topics whole (88%)** and wrote **92 of the 95 documents whose inputs existed (97%)**. The failures were not re-run: re-running until a call passes reports a completion rate the model does not have.
+Each is the same shape: the reasoning consumed the output and no document text came back. **PolicyForge refused each by name and wrote nothing**, which is the behavior to keep. deepseek completed **22 of 25 topics whole (88%)** and wrote **92 of the 95 documents whose inputs existed (97%)**. The failures were not re-run: re-running until a call passes reports a completion rate the model does not have.
 
 **The run record says all 25 deepseek topics were done, and it is wrong about three of them.** The driver recorded a step when its commands had run, whatever their exit codes. Every figure in this table counts documents on disk, not record lines. The driver is fixed separately.
 
@@ -1819,9 +1819,166 @@ At 05:04 on 2026-09-29 the run was stopped between two steps and resumed a minut
 
 - **Claude through its direct API.** The user allowed either route for Opus; OpenRouter was used, with the project's OpenRouter credential. The session's own `ANTHROPIC_API_KEY`, which is not PolicyForge's, was stripped from every child process and never used. Direct and via-OpenRouter remain different code paths, and nothing here measures the direct one.
 - **sonnet-5 documents.** sonnet ran the evals only, by plan, plus five Standards for the first-budget measurement. Its pipeline cost is epoch 21's.
-- **Opus beyond five topics.** The five are epoch 21's sonnet topics, so the two rows are comparable topic for topic. Opus across all 25 was not authorised.
+- **Opus beyond five topics.** The five are epoch 21's sonnet topics, so the two rows are comparable topic for topic. Opus across all 25 was not authorized.
 - **Repeats for opus and sonnet.** Both ran the evals x1; glm and deepseek ran x3.
 - **Gemini, and local models through `openai-compat`.** Not in this run.
 - **Document quality.** This entry counts what was written and what it cost. Whether the documents are good is not graded here.
 
 ______________________________________________________________________
+
+### 26. Parameter identity through drafting (240) — 2026-10-16/17
+
+> **Source retained:** the five call ledgers in [`docs/measurements/ledgers/`](ledgers/README.md) (`2026-10-17-epoch26-240-*`). The spend and token counts below are re-derived from them. The documents and step logs are not committed: they are generated output, and the logs carry session paths.
+
+**What was measured.** Whether an undecided parameter's placeholder keeps its ledger key, `[Label]{AC-2/frequency}`, from the synthesis into the Standard and the Procedure, and whether the reader reads every key it is given or reports it. The bars were registered before the paid run (issue 240, 80's 7025, 7283, 7300 and 7311) and did not move after it.
+
+**Authorized by the user directly to ba, in ba's session:** *"approve the spend"* for the $12.48 planner bound covering two arms. Then *"Yes, run the arm"* for a third arm (about $2.10). Then *"Yes, both Standards (~$2.00)"* for the A/B below. Model `openai/gpt-6-sol` via OpenRouter, at fitted rates of $2.50/M input and $10.00/M output (75 provider-priced rows; 240/7030). The six topics are those with the most undecided keys in their synthesis prompt.
+
+| arm     | code                                                | prompts                                                               | rows                      | provider-priced cost                    |
+| ------- | --------------------------------------------------- | --------------------------------------------------------------------- | ------------------------- | --------------------------------------- |
+| base    | `90a128b6`                                          | `synthesis.merge` v2, `generate.standard` v8, `generate.procedure` v5 | 18                        | $2.1216                                 |
+| new1    | `66688c23`                                          | v3, v10, v7                                                           | 18                        | $2.0842                                 |
+| new2    | `1fba3ad9` (PR 499's head after the reader fixes)   | v3, v10, v7                                                           | 18                        | $1.8745 + $0.1038 + 1 abandoned attempt |
+| A/B v10 | `4c9c9d51`                                          | `generate.standard` v10, from new2's synthesis                        | 17 (7 network errors, $0) | $0.8597                                 |
+| A/B v8  | `4c9c9d51`, the key paragraph put back to v8's text | `generate.standard` v8 text, from new2's synthesis                    | 16 (6 network errors, $0) | $0.7659 + $0.0762 + 1 abandoned attempt |
+
+**Known spend: $7.8859.** That is each row's `cost_usd`, and for the two rows without one, the provider-reported cost of the attempt that finished (`last_cost_usd`: $0.1038 in new2's Network Procedure, $0.0762 in the A/B's v8 Network draw 1). **Each of those two rows also has an abandoned attempt** (`abandoned_attempts`), cut off and retried, whose cost OpenRouter never reported. That's why the row has no `cost_usd`, and why the total is known only up to those two attempts: if they were billed, the spend is higher by their cost, which isn't recorded. The A/B's own cap counted such a row at the fitted rates. The third arm's cap read it as $0.
+
+#### The bars at PR 499's head (new2)
+
+|                                                               | bar                      | new2                                                         |
+| ------------------------------------------------------------- | ------------------------ | ------------------------------------------------------------ |
+| S_id: markers the synthesis keeps that carry a key            | ≥ 95%                    | 100% in every topic                                          |
+| S_values: a dropped parameter replaced with an invented value | 0                        | 0                                                            |
+| G: synthesis keys the Standard and the Procedure keep         | ≥ 80% per tier and topic | 100% in all 12                                               |
+| unknown keys                                                  | ≤ 2%                     | 0, measured with the six topics' keys recomputed at the head |
+| malformed                                                     | 0                        | 0                                                            |
+| keys the reader neither reads nor reports (`unread`)          | –                        | 0                                                            |
+| `check` errors                                                | no regression            | 0 (base 0)                                                   |
+| misattribution audit: 40 tokens, seed 240, 20 per tier        | –                        | 0 misattributed                                              |
+
+**What the bars caught on the way.** In new1, the Identity Procedure wrote all 80 of its tokens with the label in backticks and the key outside, `` `[Assignment: organization-defined official]`{AC-1/official} ``. The reader passed every key with no word, and G read 0%. The reader now reads that shape, and reports by line any other key-shaped brace it doesn't read (80's 7283). new1's audit found 2 of 40 tokens carrying a Selection's key on the Assignment nested inside it. That was the old marking, which `synthesize` itself wrote; marking now walks the ledger's own scanner (since 494), and new2's audit found none.
+
+**S_keep, a figure:** the share of input keys present in the synthesis is 100% in every topic but Identity, whose new2 synthesis kept 62% (condensation, owned by 502).
+
+#### Citations per requirement
+
+Tags per requirement in the Standards (`content.deontic.analyze`'s binding statements, outside the catalogs' source blocks) fell more than 10% below base in two documents in both new runs:
+
+| Standard           | base                     | new1             | new2             |
+| ------------------ | ------------------------ | ---------------- | ---------------- |
+| Secure Development | 0.88 (16 of 139 uncited) | 0.78 (37 of 170) | 0.77 (34 of 149) |
+| Network & Boundary | 0.97 (5 of 164)          | 0.74 (41 of 158) | 0.87 (20 of 153) |
+| Identity Lifecycle | 0.86 (24 of 172)         | 0.74 (42 of 160) | 0.88 (12 of 104) |
+
+Every synthesis requirement carried a tag in every arm, and `generate` strips none, so the uncited requirements are written that way in the Standard's draft. The only prompt change on that step is the key instruction's wording (`generate.standard` v8 to v10).
+
+**The controlled test** (80's 7354, registered before it ran): each Standard drafted 5 times with v10 and 5 times with v8's text, from one synthesis, interleaved, with everything else identical.
+
+| Standard           | v10, tags per requirement    | v8                           | medians       | decision |
+| ------------------ | ---------------------------- | ---------------------------- | ------------- | -------- |
+| Secure Development | 0.76, 0.73, 0.94, 0.76, 0.77 | 0.78, 0.76, 0.79, 0.92, 0.92 | 0.762 / 0.788 | variance |
+| Network & Boundary | 0.83, 0.88, 0.86, 0.86, 0.88 | 0.87, 0.90, 0.88, 0.82, 0.81 | 0.865 / 0.870 | variance |
+
+Both v10 medians fall inside the v8 range, and the gaps (2.6 and 0.6 points) are far under the registered 10. **The wording doesn't cost citations.** Five draws of the same prompt span 0.73 to 0.94 in one Standard, so a single draw says little about a prompt's citation rate. The same prompts, drafted twice (new1 and new2), moved other Standards' tags per requirement against base by as much as 44 points: Change & Configuration's from +69% to +25%, and Logging's from +3% to +42%.
+
+#### Placeholders left as plain words, re-measured 2026-10-25
+
+$0: no model was called, and the prompts stay at v3, v10 and v7.
+
+**What was counted.** The sentences `check` reports for saying "organization-defined" outside any placeholder (`content.check.unbracketed_organization_defined_sentences`), in new2's 18 documents, counted with the code at `ef8a7ccd`: 62 in the synthesis, 55 in the Standards and 61 in the Procedures, 178 in all. The restore that landed after this epoch (`parameters.restore.restore_unbracketed`, given each topic's synthesis parameters, by line in the synthesis and Standards and by document in the Procedures) was then applied to the same documents. It leaves 19, 25 and 49, 93 in all. Of the 93, 81 match no undecided parameter's label among the controls in scope (5 of them on lines that cite no control with one), and 12 match several.
+
+**What remains, by the source tag on the line that holds the unbracketed words:**
+
+| tier       | after the restore | ARC-AMPE only | ARC-AMPE and NIST or FedRAMP | NIST only | untagged |
+| ---------- | ----------------- | ------------- | ---------------------------- | --------- | -------- |
+| synthesis  | 19                | 16            | 3                            | 0         | 0        |
+| Standards  | 25                | 9             | 10                           | 1         | 5        |
+| Procedures | 49                | 1             | 0                            | 6         | 42       |
+
+ARC-AMPE's catalog, as committed at `ef8a7ccd`, has no placeholders (a later re-ingest keys 199 of its phrases as 800-53's placeholders, in the statements and enhancements). Its 215 controls say "organization-defined" 364 times and never inside `[Assignment` or `[Selection`, because CMS writes its parameters as prose (its README says the statements arrive already tailored). A synthesis line drafted from ARC-AMPE alone had no placeholder or key in the model's input. **So the synthesis's 16 are ARC-AMPE's words carried through, not placeholders the model rephrased.** The 10 on ARC-AMPE-only lines in the Standards and the Procedures were drafted from the synthesis, and weren't each traced to it. A second instrument, on the synthesis's 62 before the restore, compares the two words after "organization-defined" with the text of the controls the line cites, in the topic's catalogs. In 45, the words appear unbracketed in a cited control's text. With ARC-AMPE taken out of the catalogs, the 45 fall to 0, and 38 of the 62 then read as a NIST placeholder rephrased: the same words sit inside NIST's placeholder for the same control. The words alone can't tell the two apart; the line's ARC-AMPE tag does.
+
+**Limits.** The class comes from each line's own tag. The 47 on untagged lines (42 Procedure steps, headings and closing lists; 5 Standard lines) weren't traced to the synthesis lines they came from. That no sentence was a placeholder the model had been given and rephrased rests on the lines read: the 3 synthesis lines that, before the restore, cite a framework other than ARC-AMPE, about 40 Procedure steps and a sample of the Standards. It isn't a full count.
+
+### 27. Placeholders in plain text, the drafting prompts' line (240 part 2b) — 2026-10-25
+
+> **Source retained:** the call ledger [`2026-10-25-epoch27-240-2b.jsonl`](ledgers/README.md). The spend and token counts below are re-derived from it. The documents and step logs are not committed, for epoch 26's reasons.
+
+**What was measured.** Whether a line in the Standard and Procedure prompts asking for each placeholder and its key in plain text, never inside backticks (`generate.standard` v11, `generate.procedure` v8), keeps the tokens out of code, with epoch 26's bars holding. The bars are 240's (80's 7025, 7030), registered before the run (7536).
+
+**Authorized by the user directly to eng2, in eng2's session:** *"confirmed on your costs"*, for about $2.10 capped at $2.70 (240/7539). Code `513ec60b`, prompts `synthesis.merge` v3 (unchanged), v11, v8. Model `openai/gpt-6-sol` via OpenRouter. Set up as epoch 26: `scripts/fresh_corpus.py`'s registry, the eight public catalogs, `map`, then the same six topics, each with synthesize, Standard and Procedure. **The hosted steps didn't run through `heavy`.**
+
+**Spend: $2.1040.** 18 rows, every one provider-priced: 203,042 tokens in, 162,221 out. No re-sends, no abandoned attempts, no errors.
+
+| topic                    | K_in | S_keep | S_id    | G, Standard | G, Procedure |
+| ------------------------ | ---- | ------ | ------- | ----------- | ------------ |
+| Change & Configuration   | 88   | 88/88  | 117/117 | 100%        | 100%         |
+| Secure Development       | 83   | 83/83  | 121/121 | 100%        | 100%         |
+| Network & Boundary       | 76   | 76/76  | 105/105 | 100%        | 100%         |
+| Identity & Access Review | 74   | 72/74  | 98/98   | 100%        | 100%         |
+| Logging & Monitoring     | 71   | 71/71  | 102/102 | 100%        | 100%         |
+| Authentication           | 50   | 50/50  | 69/69   | 100%        | 100%         |
+
+The synthesis prompt was rebuilt as `synthesize` builds it, and in every topic its digest equals the synthesis's `requirements` stamp, so the K_in counted is the set that was sent. K_in is above epoch 26's (86, 76, 74, 73, 70, 49) because a nested marker's inner blank is keyed now. Across all 12 documents generate reported 0 unknown keys of 1,778 tokens, and 0 malformed, suspect or unread. `check` gave 0 errors. Every token's label copies its catalog marker. Source tags came to 1,587 in total (epoch 26: 1,485 in new1, 1,529 in base). **S_values: 0.** The instrument flagged 19 phrases, all "annually" on ARC-AMPE lines, and each tagged control's sent text states a period of one year.
+
+**The line doesn't keep tokens out of code.** 197 tokens were written as a whole code span, `` `[Selection (one or more): ...]{CM-1/selection}` ``: 97 in Change & Configuration's synthesis, 100 in its Standard and 97 in its Procedure. No other topic had any. The synthesis wrote them, under `synthesis.merge` v3, which carries no such line, and both drafts copied them through despite theirs. That's a fact about the model, not a defect the bars count: the reader reads that shape, so identity holds (G 100%), and `parameters --fill` strips the backticks when it fills. On 80's ruling (240/7668) no further arm runs; `generate` now counts a whole-span token beside its other reports, and the line stays.
+
+### 28. Routing on the default local model: a question about the organization goes to the documents — 2026-10-30/31
+
+> **Source retained:** the route records [`2026-10-31-epoch28-routing-*.jsonl`](ledgers/README.md), one row per question routed once. The table is re-derived from them. The hand cases' transcripts aren't committed; their results are quoted here.
+
+**What was measured.** Whether Zardoz's router sends a question about what the organization does, requires or owns to the documents, and a question for an analysis to that analysis. One model, `qwen3:14b-pf32` through Ollama at temperature 0. No hosted model and no spend. A row is right when the first step of the plan is the one the case file expects. The old rule is the router prompt at v1, at `d8efaf46`; the new one is the prompt at v2 (fingerprint `2df1626ce4f6`) with two rules held in code: `/parameters` only for a question naming parameters, placeholders or undecided values, and `/bundle` not for a question asking who owns something. "Prompt alone" is v2 with those two rules switched off.
+
+| question set              | rows | old rule | prompt alone | prompt and code |
+| ------------------------- | ---- | -------- | ------------ | --------------- |
+| for the documents         | 20   | 14       | 20           | 20              |
+| for an analysis           | 8    | 8        | 8            | 8               |
+| 4 questions, 5 times each | 20   | 10       | 20           | 20              |
+| first held-out set        | 12   | 8        | 10           | 12              |
+| second held-out set       | 12   | 7        | 9            | 12              |
+| the readers' misses       | 13   | not run  | 8            | 13              |
+| third held-out set        | 16   | not run  | 11           | 13              |
+
+Under the old rule, "what's our access review cadence?" and "how often do we test backup restores?" reached `/parameters` 5 times in 5. Of the old rule's 25 wrong rows, 16 went to `/parameters`, 5 to `/bundle`, 3 to `/addresses` and 1 to `/roles`.
+
+**The code carries part of this, and both rules carry some of it.** The prompt alone got 15 rows wrong: 8 went to `/bundle`, 5 to `/parameters`, and 1 each to `/coverage` and `/addresses`. The `/bundle` rule corrects 7 of the 8 and the `/parameters` rule all 5. In the five sets first measured, no row reached `/parameters` wrongly under the prompt alone, so all 5 come from the two sets added after the rule's first review, on questions about an undecided thing in general: "what happens if no value is entered in the risk register?". The last column is the rules as reworked after that review, which found them too loose and too tight; the first five sets on the rules as first written are in the `-after` record.
+
+**The held-out sets.** The first was run on v2 with only the `/parameters` rule, and scored 10 of 12: two owner questions went to `/bundle`. That result is what the `/bundle` rule was written from, so the first set stopped being held out. The second set was written before that rule, and its first run on the rule was 12 of 12. Then two readers found wordings the rules got wrong, and the rules were reworked from them, so "the readers' misses" was never held out: its 13 of 13 says the rework did what it was for, and no more. The third set was written after the rework and before running it, near the words the rules read, in both directions. Its 13 of 16 is this epoch's figure for a wording the rule's author hadn't fitted, and nothing was changed after it. All three sets were written by the engineer who wrote the rule. The three misses: "which settings haven't been hardened on the baseline?" runs `/coverage`, "how do we handle a vendor with no assigned owner?" runs `/bundle`, and "what people can approve emergency access?" runs `/addresses`. The `/bundle` rule reads a question asking who, and the vendor question doesn't ask that. Only `/parameters` and `/bundle` are held, so the model's choice of any other report stands. `/ask` is the way out of all three.
+
+**Through the shell, on the Opus-written document set,** run again on the reworked rules with the same results:
+
+| hand case                                                | old rule                   | prompt and code                                                                 |
+| -------------------------------------------------------- | -------------------------- | ------------------------------------------------------------------------------- |
+| "what's our access review cadence?", 5 times             | 0 of 5 reach the documents | 5 of 5 reach the documents, 5 of 5 say quarterly                                |
+| "who owns access reviews and how often?"                 | not run                    | reaches the documents                                                           |
+| "which parameters are still undecided?"                  | not run                    | runs `/parameters`                                                              |
+| `/ask how quickly do we notify patients after a breach?` | not run                    | 60 calendar days, from the Breach Notification Standard; the router isn't asked |
+| the 8 analysis questions                                 | not run                    | 8 of 8 run the analysis expected                                                |
+
+**Limits.** This is one model, and its figures say nothing about another. The hosted routing eval suite wasn't run, because that is spend. These are routes, not answers: apart from the cadence and `/ask` rows, what the answer said wasn't judged. Temperature 0 doesn't make a question's route stable from one code version to the next: at `941f53a7`, before any of this, the documents set scored 15 of 20 against 14 here, and backup restores reached `/parameters` 1 time in 5 against 5 in 5 here. So the old rule's figures describe this code and this run, and the 5 repeats of a question are not 5 independent draws. A compound question goes to the documents whole: "what does the IAM team own, and who approves exceptions?" no longer reaches `/bundle`, and `/bundle IAM` is how to get that report. Both code rules read the question's words, so a question that asks for undecided values in other words goes to the documents, and an analysis question that happens to say "who" does too. The seconds in the records aren't a speed figure: these runs overlapped other work on the machine.
+
+### 29. HITRUST CSF 11.7 read under the native-statement rule: the ladder, the add-ons and the reference levels — 2026-11-19
+
+> **Source retained:** nothing is committed. The catalog is licensed, so the export, the stored catalog and the re-ingested file stay on the measuring machine. This entry gives counts only, and names no level, control or statement.
+
+**What was measured.** The stored HITRUST CSF 11.7 export, read again by the HITRUST parser of the licensed-framework plugin (at `7d7f66b6`) on the engine at `d6ee9688`, so that each level is counted as the kind the engine now gives it. A ladder level is counted and drafted. HITRUST's own add-on levels are native and count too. A level that republishes another authority's requirements is kept for reference, and is counted only when the organization declares it. No model ran and nothing was paid. Both input files matched their recorded sha256. The parse failed on no level label.
+
+| kind                          | levels | statements                     |
+| ----------------------------- | ------ | ------------------------------ |
+| the ladder                    | 3      | 345 (156, 135 and 54)          |
+| HITRUST's add-ons             | 10     | 79                             |
+| reference: republished levels | 52     | 795                            |
+| **all**                       | 65     | **1,219**, across 156 controls |
+
+With nothing declared, the engine counts 424 statements: the 345 on the ladder and the 79 add-ons. That is 79 more than before the add-ons were classified, when it counted the ladder's 345 alone. 424 + 795 = 1,219.
+
+**Against the earlier count.** Before the add-ons were classified, the same export read 345 on the ladder and 874 on other levels, all of them treated as republished. The 874 is now 79 add-on plus 795 reference, and the ladder is unchanged. The re-ingested catalog holds the same 156 controls, the same 1,219 requirement ids and the same statement for each. Apart from the fields that record where a file was loaded from, two fields differ:
+
+- the level kind, on exactly the 79 add-on statements;
+- on 49 controls, the order of the control's levels and of its requirements, because requirements are now ordered ladder, then add-ons, then reference levels.
+
+**Limits.**
+
+- One catalog version only.
+- The stored catalog is unchanged. A project reading it still treats all 874 as republished and counts 345 with nothing declared, until the re-ingested file replaces it in the library. Replacing it would change a tagged version and the checksum that traces every document built from it, so it waits on that decision.
+- The count by add-on level is kept with the licensed catalog, not here.

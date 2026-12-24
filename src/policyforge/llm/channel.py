@@ -24,7 +24,7 @@ from __future__ import annotations
 
 import hashlib
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from .boundary import (
     BoundaryViolation,
@@ -32,6 +32,7 @@ from .boundary import (
     ProviderClassification,
     check,
     classify_endpoint,
+    notify_licensed,
     refusal_advice,
 )
 from .ledger import (
@@ -66,6 +67,9 @@ class Channel:
     classification: ProviderClassification
     #: The whole config, for the ceilings and the ledger settings.
     config: dict = field(default_factory=dict, hash=False, compare=False)
+    #: Batches this channel has sent, for a refusal to say (642). One cell
+    #: because the dataclass is frozen; its one writer is `record`.
+    _sent: list[int] = field(default_factory=lambda: [0], init=False, hash=False, compare=False)
 
     @classmethod
     def from_block(
@@ -100,16 +104,16 @@ class Channel:
         return scope_content()
 
     def admit(self) -> None:
-        """Refuse before any byte leaves, if the content may not go here."""
+        """Refuse before any byte leaves, if the content may not go here;
+        print the licensed notice once, if it may and carries it (#888)."""
         decision = check(self._content(), self.classification, self.config)
+        recorded = ledger_enabled(self.config)
         if not decision.allowed:
             raise BoundaryViolation(
                 f"Refusing to send text to the {self.name} endpoint.\n"
-                f"{decision.explain()}\n"
+                f"{decision.explain(sent_earlier=self._sent[0], recorded=recorded)}\n"
                 + refusal_advice(
                     decision,
-                    self.config,
-                    channel=self.name,
                     otherwise=(
                         f"  Point `{self.name}.base_url` at a local server, or — if this endpoint "
                         "really is inside your boundary — declare that with "
@@ -117,6 +121,7 @@ class Channel:
                     ),
                 )
             )
+        notify_licensed(decision, self.config, recorded=recorded)
 
     def record(self, texts: list[str], *, error: str | None = None) -> None:
         """One ledger entry for one batch that reached the endpoint.
@@ -124,18 +129,20 @@ class Channel:
         A batch that raised is recorded too: it was sent, and the content in
         it was exposed whether or not a reply came back.
         """
+        self._sent[0] += 1
         if not ledger_enabled(self.config):
             return
         scope = current_scope()
         append(
             CallRecord(
-                timestamp=datetime.now(timezone.utc).isoformat(),
+                timestamp=datetime.now(UTC).isoformat(),
                 provider=self.provider,
                 provider_class=self.classification.klass,
                 model=self.model,
                 subject=scope.subject if scope else None,
                 site=scope.site if scope and scope.site else self.name,
                 content_class=self._content().klass,
+                scope_id=scope.id if scope else None,
                 prompt_sha=texts_digest(texts),
                 error=error,
                 items=len(texts),

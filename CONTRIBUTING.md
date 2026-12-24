@@ -2,7 +2,9 @@
 
 ## Before you start
 
-Run the gate once so you know it passes on a clean tree:
+Run the gate once, from a clone of the private repository (the public
+snapshot carries neither the test suite nor the CI lock the gate reads), so
+you know it passes on a clean tree:
 
 ```bash
 python scripts/check.py
@@ -28,13 +30,16 @@ each regenerated with the command in its own header, never edited by hand:
 | `requirements/ci.txt`      | CI, the dev container | `uv pip compile pyproject.toml --extra dev --extra mcp --universal --python-version 3.12 --generate-hashes -o requirements/ci.txt` |
 | `requirements/runtime.txt` | the container image   | `uv pip compile pyproject.toml --extra mcp --universal --python-version 3.12 --generate-hashes -o requirements/runtime.txt`        |
 
+`requirements/ci.txt` and the dev container live in the private repository
+only; the public snapshot carries `runtime.txt`.
+
 **A change to the dependencies in `pyproject.toml` means regenerating
 `ci.txt` and `runtime.txt` together.** The runtime lock must pin exactly the
-versions CI tests (`tests/test_container.py` checks), so regenerate `ci.txt`
+versions CI tests (a suite test checks), so regenerate `ci.txt`
 first and seed `runtime.txt` from it: `cp requirements/ci.txt requirements/runtime.txt`, then run
 the runtime command. uv keeps the versions already in its output file.
-Dependabot's own edits to these locks are Linux-only and are regenerated the
-same way rather than merged. To move semgrep, read the new tag's index
+Nothing moves these locks automatically: a version changes when someone
+regenerates the lock this way. To move semgrep, read the new tag's index
 digest (`docker buildx imagetools inspect semgrep/semgrep:<version>`), change
 `SEMGREP_IMAGE` in `scripts/semgrep_gate.py` and the image of ci.yml's
 semgrep job together, and change the `rev:` in `.pre-commit-config.yaml` with
@@ -42,7 +47,7 @@ them. A test holds all three to one version.
 
 ## The one rule that is not about style
 
-**Some behaviour in this repository is a stated commitment, not an
+**Some behavior in this repository is a stated commitment, not an
 implementation detail.** [The product commitments](https://zardoz.io/trust/commitments/) list
 eight of them, each with the test that fails when it stops being true. If
 your change makes one of those tests fail, the fix is almost never to edit
@@ -56,19 +61,18 @@ The paths where this bites most often:
 
 | If you touch                                                   | Read first                                                                                                                          |
 | -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `llm/boundary.py`, `llm/channel.py`                            | What may be sent where, and why it raises rather than warns                                                                         |
-| `llm/ledger.py`                                                | It records metadata and never content, on purpose                                                                                   |
+| `llm/boundary/`, `llm/channel.py`                              | What may be sent where, and why it raises rather than warns                                                                         |
+| `llm/ledger/`                                                  | It records metadata and never content, on purpose                                                                                   |
 | `llm/fence.py`, anything building a prompt from retrieved text | The fence is measured; changing it changes a security property                                                                      |
-| `ingest/parser_gate.py`                                        | Gating of model-written code                                                                                                        |
-| `cli/etl.py`'s `_run_licensed`, and `plugins.py`               | The licensed-framework plugin only reads; the public command owns the write, refuses a public path, and writes the licence envelope |
+| `cli/etl.py`'s `_run_licensed`, and `plugins.py`               | The licensed-framework plugin only reads; the public command owns the write, refuses a public path, and writes the license envelope |
 | `export/publisher.py`, `export/publish.py`, `export/pull.py`   | Dry run is the default; a moved page is not overwritten; the guards are generic                                                     |
-| Anything adding a URL or an env read                           | `tests/test_no_undeclared_endpoints.py`, `tests/test_credential_containment.py`                                                     |
+| Anything adding a URL or an env read                           | The endpoint allowlist and the declared env readers, both held by the private test suite (the two sections below)                   |
 
 ## Adding a CLI command
 
 Commands live in `src/policyforge/cli/`, one module per area. A command
 module must import `load_config` and `get_provider` from
-`policyforge.cli._common`, **never directly** — `tests/test_cli_seam.py`
+`policyforge.cli._common`, **never directly** — the suite's CLI seam test
 enforces this over the AST. The test suite patches those names on
 `policyforge.cli`, and a direct import in a submodule puts the command out
 of the patch's reach: a test that believes it holds a fake provider would
@@ -76,8 +80,7 @@ build a real one, and could make real, billed calls.
 
 ## Adding an outbound endpoint
 
-Adding a host to `ALLOWED_HOSTS` in
-[`tests/test_no_undeclared_endpoints.py`](tests/test_no_undeclared_endpoints.py)
+Adding a host to `ALLOWED_HOSTS` in the private suite's endpoint test
 is a deliberate act, which is the point. Say in the PR what the endpoint is,
 what is sent to it, and whether any of it is the operator's content. If it
 receives content rather than serving public catalog data, it also needs a
@@ -85,15 +88,15 @@ row on [the subprocessors page](https://zardoz.io/trust/subprocessors/); say so 
 
 ## Reading an environment variable
 
-Declare it in `DECLARED_ENV_READERS` in
-[`tests/test_credential_containment.py`](tests/test_credential_containment.py)
-with what it reads and why. **Never read one in a module that defines prompt
-text** — the test refuses it, and the reason is that the accident this
+Declare it in `DECLARED_ENV_READERS` in the private suite's credential
+containment test, with what it reads and why. **Never read one in a module
+that defines prompt text** — the test refuses it, and the reason is that the
+accident this
 prevents is an env value landing in an f-string three lines from a prompt
 constant.
 
 If it is a new *credential*, it also belongs in `_CREDENTIALS` in
-`tests/conftest.py`, so the suite cannot reach a paid endpoint with it.
+the suite's `conftest.py`, so the suite cannot reach a paid endpoint with it.
 
 ## Prompts
 
@@ -110,13 +113,18 @@ value or it will silently miss them.
 
 ## Tests
 
+The suite ships only in the private repository: the public snapshot carries
+the generator, its catalogs, docs and scripts, so a public reader checking a
+claim made in these pages will not find the test that holds it, and the pages
+say so in words rather than by path.
+
 Match the house style: the module docstring says **why the test exists and
 what failure it prevents**, not what it asserts. Where a rule is currently
 prose in a docstring, prefer moving it into a test — several of the checks
 here exist because prose was the wrong form for a rule.
 
 **No test may touch the network.** This is a rule, not an enforced
-property — there is no socket guard. What backs it is `conftest.py`
+property — there is no socket guard. What backs it is the suite's `conftest.py`
 stripping every credential that could reach a provider (and disarming
 dotenv's loader, so a dependency cannot put one back), which makes an
 accidental paid call fail rather than succeed quietly. Hitting an
@@ -201,23 +209,22 @@ docstring dedenting Python 3.13 does and 3.12 does not.
 A third reached main with CI green: mcp 2.0 broke `policyforge mcp` on
 startup, and no test started the server.
 
-So if you **restamp a catalog, regenerate a fixture or a lock, touch a
-Dockerfile, or move a dependency**, run CI's checks on Linux 3.12 before
+CI runs on Linux, so it catches these on every push. Two checks need more than
+a push run has. The nightly rebuilds every lock from its header command, and
+fails if the bytes differ. Every cut builds the runtime image from the commit
+being approved, with private files planted in the build context (a licensed
+catalog, a `.env`, an org config), searches the image for them, and runs an MCP
+client against the server inside it.
+
+If you **touch a Dockerfile or `.dockerignore`**, run the image check before
 pushing:
 
 ```bash
-python scripts/ci_in_docker.py
+python scripts/mcp_smoke.py --image HEAD
 ```
 
-It needs Docker and nothing else installed. It clones your committed HEAD
-into a container, so uncommitted changes are listed and left out, and runs
-CI's steps in CI's order. Then it runs what CI does not check yet: every lock
-must reproduce from its header command, the runtime lock must pin what CI
-tests, and `policyforge mcp` must answer a real client. Last, it builds the
-runtime image from a clean export with private files planted in it (a
-licensed catalog, a `.env`, an org config), checks that none reached the
-build context or the image, and runs the same MCP client against the server inside it.
-`--no-image` skips that last part.
+It needs Docker. It builds from the commit you name, so uncommitted changes are
+left out.
 
 ### Working in the dev container
 
@@ -236,7 +243,7 @@ Two scanners will stop you: `bandit` (`# nosec B123`) and `semgrep`
 (`# nosemgrep`). Suppressing either is a claim, and the claim has a shape.
 
 **Put the comment on the offending line, or the line directly above it.**
-Semgrep honours `# nosemgrep` in those two places and nowhere else. A
+Semgrep honors `# nosemgrep` in those two places and nowhere else. A
 suppression five lines up, above a block comment explaining it, reads as
 applied and suppresses nothing — the gate catches that immediately, but only
 because the gate runs semgrep. Write the reason as prose *above*, and put the
@@ -258,17 +265,17 @@ argues the real residual rather than claiming there is none.
 
 **Name the premise a future change could break.** That file also says the
 bound holds *because* `ecfr._API` is a constant, and a test asserts it — so
-the day someone parameterises that URL, something goes red rather than the
+the day someone parameterizes that URL, something goes red rather than the
 reasoning silently becoming false.
 
 **When two scanners flag the same line, test before you silence the second.**
-One suppression is a judgement; two independent rule authors disagreeing with
+One suppression is a judgment; two independent rule authors disagreeing with
 you is a reason to run the attack. Doing that on the XML parser found that the
 rules' headline risk did not reach the code at all while a different one did.
 
 ### Comments wearing the costume of a control
 
-A misplaced `nosemgrep` belongs to a family worth recognising, because every
+A misplaced `nosemgrep` belongs to a family worth recognizing, because every
 member of it *looks* like a mechanism and is only prose:
 
 - a suppression outside the range the tool reads
@@ -282,7 +289,7 @@ add the check.
 ## Documentation
 
 Markdown is a real deliverable here, not a nicety. `mdformat` runs in CI over
-every tracked `*.md`. If you change behaviour described on [zardoz.io/trust](https://zardoz.io/trust/),
+every tracked `*.md`. If you change behavior described on [zardoz.io/trust](https://zardoz.io/trust/),
 say so in the PR so the page changes with it — the docs claim to be checkable, and a claim
 pointing at code that moved is worse than no claim.
 
@@ -293,27 +300,45 @@ catalogs are mapped into the package from `data/frameworks/`, outside `src/`.
 A new subpackage goes into `[tool.setuptools] packages`. A new
 **public-domain** catalog goes into `policyforge.scaffold.BUNDLED_CATALOGS`
 and into the package-data list file by file. Never add a glob there.
-`tests/test_scaffold.py` fails until both lists agree with the repository.
+The suite's scaffold test fails until both lists agree with the repository.
 
 The sdist is a build input, not a test distribution: `MANIFEST.in` prunes
-`tests/`, because setuptools would otherwise ship the test modules without
-their fixtures. Run the suite from a clone. Don't add `tests/` back to it.
+the test suite, because setuptools would otherwise ship the test modules
+without their fixtures. The suite runs from a clone of the private
+repository. Don't add it back to the sdist.
 
 ## Cutting a release
 
-**Run `python scripts/release.py X.Y.Z`** (a dry run) and then with
-`--execute`. It walks the steps below in order, and each step checks that the
-one before it happened, so none can be skipped. It never merges to `main`:
-that is the user's approval, and the script waits for it and resumes when
-re-run. The list below says what each step does and why.
+**Run `python scripts/release X.Y.Z --formula PATH --tracking-issue N`** (a
+dry run) and then with `--execute`. It walks the steps below in order, and
+each step checks that the one before it happened, so none can be skipped. It
+never merges to `main`: that is the user's approval, and the script waits for
+it and resumes when re-run. The list below says what each step does and why.
 
-**A local release** (`--publish local --forge forgejo --formula PATH --tracking-issue N`) cuts on Forgejo alone: the user merges the release PR on
-Forgejo, the tag goes to Forgejo, and both installs run from Forgejo archives
-that the script proves are the commit's tree before the container sees them.
-Every step that reaches GitHub (the public commit, GitHub `main`, the GitHub
-Release, the tap and the published-formula check) is deferred: printed, and
-recorded on the tracking issue for the public release to start from. A later
-public run of the same version refuses if the tag's tree has moved.
+It cuts on Forgejo alone: the user merges the release PR on Forgejo, the tag
+goes to Forgejo, and both installs run from Forgejo archives that the script
+proves are the commit's tree before the container sees them. Every step that
+reaches GitHub (the public commit, GitHub `main`, the tap and the
+published-formula check) belongs to `scripts/publish_public.py`, below: the
+release script prints each one in its place as deferred and records them on
+the tracking issue for the public release to start from.
+
+**The website is part of the cut.** The order is: changelog, install tests,
+**site checked**, the user's merge to `main`, tag, publish (`scripts/publish_public.py`:
+the tap and the mirror, and the PyPI upload line the user runs), the user's **site push**.
+Give the cut `--site <site commit>@<engine tip>`, each a full 40-hex sha:
+the website commit that was checked, and the release pull request's head that
+it was checked against (the commit being released). The check is a person's
+content review of the site (commands and flags against the engine's CLI
+surface, the version and install lines, counts and figures re-derived from
+this release's measurements, spelling); the release script records that it
+was done and against what, and does not do it. It refuses to go past the
+`site` step, and to tag, with no record, a misshapen one, or one naming another
+engine commit. After the publish steps in the plan it prints the site push as two commands, `main`
+and the release's `X.Y` branch, for the user to run once `publish_public.py` has
+put the version on the tap and the mirror and the PyPI upload line it printed has been
+run (the site's install lines name it); the printed lines say to wait, and the script cannot tell that it has run.
+The script never pushes the site and never reads it.
 
 **Publishing a local release** (`python scripts/publish_public.py X.Y.Z --tracking-issue N --local-issue M --identity "Name <email>" --formula PATH --ops OPS`)
 puts it on the release-only public repo, `policyforge/policyforge-public`,
@@ -351,8 +376,7 @@ repo from a missing one, so the checklist above is what catches the cause.
 1. Move the `## Unreleased` changelog entries under the new version. Bump
    `version` in `pyproject.toml` and `__version__` in
    `src/policyforge/__init__.py` together; a test compares them.
-1. Merge that to `main`, then tag the merge commit `vX.Y.Z` and publish a
-   GitHub Release from the tag.
+1. Merge that to `main`, then tag the merge commit `vX.Y.Z` on Forgejo.
 1. Update `Formula/policyforge.rb` in
    [rdazzleman/homebrew-tap](https://github.com/rdazzleman/homebrew-tap):
    point `url` at
@@ -369,8 +393,9 @@ repo from a missing one, so the checklist above is what catches the cause.
    `pip-audit` — and the divergence would be invisible, since it reaches
    Homebrew users alone while the PyPI install and the image stay on the
    locked version. A tool whose claim is that its assertions are checkable
-   cannot ship dependencies it did not audit. Dependabot moves the lock, and
-   the formula follows at the next release, so all three move together.
+   cannot ship dependencies it did not audit. The lock moves when it is
+   regenerated, and the formula follows at the next release, so all three
+   move together.
    1.3.0 met this with `idna` 3.19 against a proposed 3.20.
 1. Before pushing the formula, run `brew install --build-from-source`,
    `brew test policyforge` and `brew audit --strict policyforge` on macOS or
@@ -381,7 +406,7 @@ repo from a missing one, so the checklist above is what catches the cause.
    - **what the archive holds** — `policyforge/crosswalk/`,
      `_bundled/frameworks/*/controls.json`, `_bundled/config/`. The two
      `_bundled` packages are mapped from outside `src/`, so
-     `tests/test_scaffold.py` cannot tell whether they shipped.
+     the suite's scaffold test cannot tell whether they shipped.
    - **what the installed tool does** — `policyforge init`, then
      `frameworks` naming the public catalogs, and `--help` on any new
      command. A package can be present and still fail to import; only
@@ -393,7 +418,7 @@ repo from a missing one, so the checklist above is what catches the cause.
 
 Never commit HITRUST CSF, GovRAMP, or any licensed export. Keep it in
 `local_content/` (gitignored). `allow_licensed_in_repo` stays `false` unless
-your own licence permits otherwise, and that is your decision to make in your
+your own license permits otherwise, and that is your decision to make in your
 own fork, not one to change here.
 
 Never commit organization-specific content: `config/config.yaml`,

@@ -7,9 +7,9 @@ must know which modules those are reads them HERE:
 
     scripts/publish_guard.py   L1 paths, L2 historical blobs, L3 imports and names
     scripts/release_check.py   the released archive must carry none of them
-    scripts/release.py         (through release_check) what the public commit drops,
+    scripts/release/           (through release_check) what the public commit drops,
                                and the classifier's candidates (#57's _licensed_file)
-    tests/test_levelled.py     the public assembler imports none of them
+    tests/test_leveled.py     the public assembler imports none of them
 
 Before this, four hand-kept copies existed, and three of them named five
 modules while part 3 moved seven, so `byoc_loader` and `licensed_builtin`

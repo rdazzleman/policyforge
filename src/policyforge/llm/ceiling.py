@@ -21,7 +21,15 @@ swept on #79 with LiteLLM 1.103.0. **One reads under 32,768:** the
 its first budget IS clamped, to 8,192. For every other named string the first
 budget is never clamped; the re-sends are. Opus via OpenRouter reads 128,000
 (an override: OpenRouter's model list); `anthropic/claude-opus-5.5`, direct,
-reads the bundled 64,000, which no override touches.
+reads the bundled 64,000, which no override touches. That string is not the API's
+id: `claude-opus-5-5`, which `provider: anthropic` sends, reads 128,000 (an
+override: Anthropic's models overview, 685). A dated Vertex id for the same
+model reads the bundled 64,000, and so does a Bedrock id on the lock's 1.103.1;
+1.113.5's map gives the Bedrock ids it lists 128,000 (measured on 1087).
+
+**Who asks:** every provider, through `max_output_tokens`, and `effort` caps a
+cut answer's re-send at what it says (801). Anthropic's and Vertex's shim also clamps
+each request to it; the other direct providers send a site's budget as written.
 
 **What it cannot see:** a model the map doesn't list (`None`, so no clamp:
 the request goes as the site wrote it, and a vendor that refuses it says so as
@@ -45,7 +53,9 @@ change while it runs.
 
 from __future__ import annotations
 
+import contextlib
 import functools
+import sys
 
 
 def published_output_ceiling(model: str) -> int | None:
@@ -72,7 +82,10 @@ def _looked_up(model: str) -> int | None:
     except ImportError:
         return None
     try:
-        info = litellm.get_model_info(model)
+        # For a model it can't place, LiteLLM prints its "Provider List" banner on
+        # stdout, the JSON document under `zardoz --json`. `get_provider` does the same.
+        with contextlib.redirect_stdout(sys.stderr):
+            info = litellm.get_model_info(model)
     except Exception:  # noqa: BLE001 - an unmapped model is simply unknown
         return None
     ceiling = info.get("max_output_tokens")

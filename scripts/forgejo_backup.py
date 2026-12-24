@@ -1,26 +1,31 @@
 #!/usr/bin/env python3
 """Back up the local Forgejo, and prove the backup restores (#283).
 
-    python scripts/forgejo_backup.py daily      dump, runner files, secrets, clone bundle
+    python scripts/forgejo_backup.py daily      dump, secrets, clone bundle
     python scripts/forgejo_backup.py weekly     a byte copy of the data volume, when due
     python scripts/forgejo_backup.py drill      restore the newest dump in a sealed container
     python scripts/forgejo_backup.py install    the folder, its ACL and the three tasks
     python scripts/forgejo_backup.py uninstall  remove the three tasks (the backups stay)
     python scripts/forgejo_backup.py status     each kind's last line, and whether it is off
+                                                (`--one-line` for a check-in; same exit code)
 
 **daily** streams `forgejo dump` out of the container (`--file -`), so no copy
-is left inside it, and writes beside it the runner's top-level files
-(`config.yml`, `token.txt`), a copy of `C:\\forgejo\\secrets`, and a `git bundle` of every ref in
-the shared clone (ag's unpushed branches and `refs/archive/wt/*` included). It
+is left inside it, and writes beside it a copy of `C:\\forgejo\\secrets` and a `git bundle` of
+every ref in the shared clone (ag's unpushed branches and `refs/archive/wt/*` included). It
 records what the instance held just before and just after the dump: each
 repository's issue and pull counts and a digest of its refs, read from the
 database and the bare repositories. No downtime.
 
 **weekly** runs daily and acts once seven days have passed since the last
 copy: it stops `forgejo` for about a minute, tars the volume, and starts it
-again, whatever happened in between. It never stops Forgejo under a running
-CI job: it skips and tries again at its next run, and an overdue copy (nine
-days) is an ALERT.
+again, whatever happened in between. It doesn't stop Forgejo under a CI run it
+can see going or queued: CI runs on another machine, so it asks Forgejo's API,
+with `policyforge-backup.token` from the secrets folder, and waits up to half
+an hour. A run still going then, or an API that can't answer, stops nothing
+and is an ALERT; its task tries again the next day. A run that starts after
+its last read, in the seconds before the stop, still meets the outage. So does
+one that goes back from running to waiting, between two of its jobs, in the
+moment between the two statuses asked.
 
 **drill** restores the newest dump into a throwaway volume and container
 with **no network at all** (`--network none`): the dump's `app.ini` has
@@ -40,7 +45,7 @@ user's homelab project, not here.
 
 **What it writes**, under the destination (default `Z:\\backups\\forgejo`):
 
-    daily/<when>/      forgejo-dump.zip, manifest.json, runner/, secrets/, clone.bundle
+    daily/<when>/      forgejo-dump.zip, manifest.json, secrets/, clone.bundle
     weekly/<when>/     forgejo-data.tar.gz, manifest.json
     drills/<when>.md   each drill's numbers
     latest.md          one line per kind (daily, weekly, drill), each rewritten by its run
@@ -54,8 +59,9 @@ prints a STALE line for any kind whose newest line is older than its cadence
 (daily 26 h, weekly 9 days, drill 32 days), since a run that never happened
 writes nothing; it exits 1 on any ALERT or STALE.
 
-Retention: 14 daily, 8 weekly. A run that fails leaves `<when>.partial`,
-which the next run of its kind removes.
+Retention: 14 daily, 8 weekly. A run that fails leaves `<when>.partial`, which
+the next run of its kind to succeed removes: until then it may hold the newest
+dump there is.
 
 **Off switch:** create `OFF` in the destination (it takes effect at the next
 run), or `uninstall` to remove the tasks.
@@ -65,19 +71,21 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import http.client
 import json
 import shutil
 import subprocess
 import sys
 import tarfile
 import time
+import urllib.error
+import urllib.request
 import zipfile
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 DEST = Path(r"Z:\backups\forgejo")
 CONTAINER = "forgejo"
-RUNNER = "forgejo-runner"
 VOLUME = "forgejo_forgejo-data"
 CONFIG = "/data/gitea/conf/app.ini"
 DATABASE = "/data/gitea/gitea.db"
@@ -98,8 +106,21 @@ CADENCE = {
     "weekly": WEEKLY_OVERDUE,
     "drill": timedelta(days=32),
 }
-#: A CI job's container: Forgejo Actions names every one this way.
-CI_JOB = "FORGEJO-ACTIONS-TASK"
+#: Where the weekly asks about CI, and with what, from the secrets folder. 127.0.0.1: the
+#: container binds IPv4 only, and "localhost" tries ::1 first.
+API = "http://127.0.0.1:3000/api/v1"
+TOKEN = "policyforge-backup.token"
+#: The run statuses that hold the weekly. Forgejo answers 400 to one it doesn't know
+#: (measured on 16.0.5), so a status it renames stops the weekly, not the guard.
+# Waiting first: a run the runner takes between the two reads is then in one answer or the
+# other, and the other order misses it. A run also goes back between two of its jobs (quality
+# measured it, 840/11577), and one doing that between the two reads is in neither.
+CI_ACTIVE = ("waiting", "running")
+#: Seconds. Half an hour keeps the weekly at 04:00 clear of the drill at 05:00.
+CI_WAIT = 1800
+CI_POLL = 30
+#: Seconds for one read: a Forgejo that hangs at 04:00 is an ALERT, not a task that never ends.
+CI_ASK_TIMEOUT = 30
 
 _COUNTS_SQL = (
     "select lower(owner_name)||'/'||lower_name, "
@@ -107,6 +128,7 @@ _COUNTS_SQL = (
     "(select count(*) from issue i where i.repo_id = r.id and i.is_pull = 1) "
     "from repository r order by 1;"
 )
+_REPOS_SQL = "select lower(owner_name)||'/'||lower_name from repository order by 1;"
 
 
 class BackupError(Exception):
@@ -201,7 +223,7 @@ def _stamp(when: datetime) -> str:
 
 
 def _parse(stamp: str) -> datetime:
-    return datetime.strptime(stamp, "%Y%m%dT%H%M%SZ").replace(tzinfo=timezone.utc)
+    return datetime.strptime(stamp, "%Y%m%dT%H%M%SZ").replace(tzinfo=UTC)
 
 
 def _newest(kind_dir: Path) -> Path | None:
@@ -268,9 +290,8 @@ def cmd_daily(args) -> int:
     dest: Path = args.dest
     if _off(dest):
         return 0
-    when = _stamp(datetime.now(timezone.utc))
+    when = _stamp(datetime.now(UTC))
     try:
-        prune(dest / "daily", KEEP["daily"])
         out = dest / "daily" / f"{when}.partial"
         out.mkdir(parents=True)
         before = snapshot(args.container)
@@ -282,18 +303,6 @@ def cmd_daily(args) -> int:
             )  # fmt: skip
         after = snapshot(args.container)
         entries = _verify_dump(out / "forgejo-dump.zip")
-        (out / "runner").mkdir()
-        # Every top-level file, not a fixed list: the runner keeps
-        # `config.yml` and its `token.txt` there (measured; there is no
-        # `.runner`), and its `.cache/` is rebuilt on its own.
-        names = _docker(
-            "exec", args.runner, "find", "/data", "-maxdepth", "1", "-type", "f"
-        ).split()
-        if not any(name.endswith("/config.yml") for name in names):
-            raise BackupError(f"{args.runner}: no /data/config.yml")
-        for name in names:
-            with open(out / "runner" / Path(name).name, "wb") as f:
-                _docker("exec", args.runner, "cat", name, stdout=f)
         shutil.copytree(args.secrets, out / "secrets")
         bundle = out / "clone.bundle"
         subprocess.run(
@@ -329,9 +338,98 @@ def _safe(exc: BaseException) -> str:
     return str(exc)[:300]
 
 
-def _ci_jobs() -> list[str]:
-    names = _docker("ps", "--format", "{{.Names}}").split()
-    return [name for name in names if name.startswith(CI_JOB)]
+def _token(args) -> str:
+    """The backup's token. A failure names the file, never what's in it. `utf-8-sig`, for
+    the BOM that Windows PowerShell's `Out-File -Encoding utf8` writes."""
+    try:
+        token = (args.secrets / TOKEN).read_text(encoding="utf-8-sig").strip()
+        if len(token.split()) != 1 or not token.isascii():
+            raise ValueError("not one word of ASCII")
+    except (OSError, ValueError) as exc:
+        raise BackupError(f"reading {TOKEN}: {exc.__class__.__name__}") from None
+    return token
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """urllib copies the token onto the next request, wherever it points. These reads never
+    need one, so a redirect is one more answer that can't be used."""
+
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+def _ask_forgejo(args, path: str):
+    """GET from the API. A failure raises naming the path and the error, never the token
+    or what the server said."""
+    token = _token(args)
+    try:
+        request = urllib.request.Request(
+            f"{args.api}{path}", headers={"Authorization": f"token {token}"}
+        )
+        # Direct, whatever proxy the machine names: this is an address on this machine.
+        direct = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect)
+        with direct.open(request, timeout=CI_ASK_TIMEOUT) as reply:
+            return json.load(reply)
+    except urllib.error.HTTPError as exc:
+        # The code: its text carries the reason phrase, which is the server's to choose.
+        raise BackupError(f"asking Forgejo for {path}: HTTP {exc.code}") from None
+    except OSError as exc:
+        raise BackupError(f"asking Forgejo for {path}: {exc}") from exc
+    except (ValueError, RecursionError, http.client.HTTPException) as exc:
+        # Only its name: http.client quotes a header it refuses, and that one is the token,
+        # and a reply it can't read, which is what the server said.
+        raise BackupError(f"asking Forgejo for {path}: {exc.__class__.__name__}") from None
+
+
+def _named(repository: str, run: dict) -> str:
+    """A run for the ALERT. A status this script doesn't know holds the weekly too: it asked
+    for going and queued runs, so it can't say this one is finished."""
+    status = run["status"]
+    said = status if status in CI_ACTIVE else f"status {status}: a run may be in flight"
+    return f"{repository} run {run['id']} ({said})"
+
+
+def _ci_runs(args) -> list[str]:
+    """The CI runs these reads find going or queued (`CI_ACTIVE` says what they can miss).
+    The repositories come from the database, not from what the token can see, so one it
+    can't read fails here rather than reading as no run. One
+    with Actions off is skipped: its runs endpoint answers 404 to everybody (measured)."""
+    names = _docker(
+        "exec", "-u", "git", args.container, "sqlite3", "-readonly", DATABASE, _REPOS_SQL
+    ).split()
+    if not names:
+        raise BackupError(f"CI runs: no repositories read from {args.container}")
+    runs = []
+    try:
+        for name in names:
+            actions = _ask_forgejo(args, f"/repos/{name}")["has_actions"]
+            if not isinstance(actions, bool):
+                raise KeyError("has_actions")
+            if not actions:
+                continue
+            for status in CI_ACTIVE:
+                found = _ask_forgejo(args, f"/repos/{name}/actions/runs?status={status}")
+                listed = found["workflow_runs"]
+                if not isinstance(listed, list):
+                    raise TypeError("workflow_runs")
+                runs += [_named(name, run) for run in listed]
+    except KeyError as exc:
+        raise BackupError(f"CI runs: an answer lacks {exc}") from exc
+    except TypeError as exc:
+        raise BackupError("CI runs: an answer isn't the shape asked for") from exc
+    return runs
+
+
+def _wait_for_ci(args) -> list[str]:
+    """Ask until the reads find no run going or queued, for up to `CI_WAIT` seconds. What it
+    returns is what they found last: nothing means the stop may be taken."""
+    deadline = time.monotonic() + CI_WAIT
+    while True:
+        runs = _ci_runs(args)
+        if not runs or time.monotonic() >= deadline:
+            return runs
+        print(f"weekly waiting for {len(runs)} CI run(s)")
+        time.sleep(CI_POLL)
 
 
 def _image(container: str) -> str:
@@ -360,7 +458,7 @@ def cmd_weekly(args) -> int:
     dest: Path = args.dest
     if _off(dest):
         return 0
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     when = _stamp(now)
     last = _newest(dest / "weekly")
     since = now - _parse(last.name) if last else None
@@ -368,13 +466,10 @@ def cmd_weekly(args) -> int:
         print(f"weekly not due: the last copy is {since.days} day(s) old ({last.name})")
         return 0
     try:
-        jobs = _ci_jobs()
-        if jobs:
-            if since is None or since > WEEKLY_OVERDUE:
-                return alert(dest, "weekly", when, f"overdue, and {len(jobs)} CI job(s) running")
-            report(dest, "weekly", f"skipped weekly {when}: {len(jobs)} CI job(s) running")
-            return 0
-        prune(dest / "weekly", KEEP["weekly"])
+        runs = _wait_for_ci(args)
+        if runs:
+            said = "; ".join(runs)[:300]
+            return alert(dest, "weekly", when, f"not copied, Forgejo not stopped: {said}")
         out = dest / "weekly" / f"{when}.partial"
         out.mkdir(parents=True)
         image = _image(args.container)
@@ -441,7 +536,7 @@ def cmd_drill(args) -> int:
     dest: Path = args.dest
     if _off(dest):
         return 0
-    when = _stamp(datetime.now(timezone.utc))
+    when = _stamp(datetime.now(UTC))
     newest = _newest(dest / "daily")
     if newest is None:
         return alert(dest, "drill", when, "no daily backup to restore")
@@ -528,7 +623,7 @@ def cmd_status(args) -> int:
     together, and a STALE line for each kind overdue. Exit 1 when a kind's
     newest line is an ALERT, or a kind is STALE."""
     dest: Path = args.dest
-    print("OFF" if (dest / "OFF").exists() else "on")
+    off = (dest / "OFF").exists()
     lines = []
     for where in (dest, LOCAL):
         try:
@@ -537,12 +632,23 @@ def cmd_status(args) -> int:
             continue
         lines += [line for line in text.splitlines() if line]
     current = [line for _, line in sorted(newest(lines).values())]
-    for line in current:
-        print(line)
-    late = stale(lines, datetime.now(timezone.utc))
-    for line in late:
-        print(line)
+    late = stale(lines, datetime.now(UTC))
+    if args.one_line:
+        print(one_line(current, late, off))
+    else:
+        print("OFF" if off else "on")
+        for line in [*current, *late]:
+            print(line)
     return 1 if late or any(line.startswith("ALERT ") for line in current) else 0
+
+
+def one_line(current: list[str], late: list[str], off: bool) -> str:
+    """`status` for a check-in: each kind's state and stamp, and in full only what is wrong."""
+    words = []
+    for line in current:
+        state, kind, stamp = line.split(" ")[:3]
+        words.append(line if state == "ALERT" else f"{kind} {state} {stamp.rstrip(':')}")
+    return f"backup: {'OFF' if off else 'on'}, " + ", ".join([*words, *late])
 
 
 def _tasks(args) -> dict[str, list[str]]:
@@ -607,10 +713,11 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--dest", type=Path, default=DEST)
     parser.add_argument("--container", default=CONTAINER)
-    parser.add_argument("--runner", default=RUNNER)
     parser.add_argument("--volume", default=VOLUME)
     parser.add_argument("--secrets", type=Path, default=SECRETS)
     parser.add_argument("--clone", type=Path, default=CLONE)
+    parser.add_argument("--api", default=API)
+    parser.add_argument("--one-line", action="store_true", help="status: one line, for a check-in")
     args = parser.parse_args(argv)
     return {
         "daily": cmd_daily,

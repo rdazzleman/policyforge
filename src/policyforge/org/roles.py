@@ -1,4 +1,4 @@
-"""The roles a security programme fills, for tools and for teams.
+"""The roles a security program fills, for tools and for teams.
 
 A generated procedure has to name things: the system where an account is
 disabled, the console where a scan is reviewed, the team that answers for
@@ -10,10 +10,10 @@ on the rest, which is how a document ends up saying "the identity provider
 
 The fix is to name the role rather than infer it. `identity_provider: Okta`
 says what Okta is *for*, which is the only fact the substitution needs, and
-turns a judgement call into a lookup.
+turns a judgment call into a lookup.
 
 This module is the vocabulary that makes that possible: the set of roles a
-security programme actually fills, each with the placeholder a document
+security program actually fills, each with the placeholder a document
 writes when nobody has filled it. Two properties matter more than
 completeness:
 
@@ -27,7 +27,8 @@ completeness:
 The lists are deliberately not exhaustive. They cover the categories that
 appear in NIST 800-53 and HIPAA Security Rule procedures, which is the
 ground this project generates over. An organization with a tool that fits
-none of them can still pass a plain list, and roles can be added here
+none of them can still pass a plain list, or list it under `other` beside
+the roles it does fill (`UNKEYED_VENDORS_KEY`), and roles can be added here
 without touching anything else.
 """
 
@@ -45,9 +46,11 @@ class Role:
     #: brackets. Title Case, because it appears in prose.
     label: str
     description: str
-    #: Control families this role typically shows up in. Advisory only —
-    #: used to tell the generator which roles are worth mentioning for the
-    #: topic at hand rather than listing the whole inventory every time.
+    #: Control families this role typically shows up in: a hand-written
+    #: table, the same on every project. `roles` prints it, `roles --json`
+    #: emits it as `families`, and the role matrix shows a tool role's. The
+    #: generator does not read it, and it says nothing about what a
+    #: project's documents cite.
     families: tuple[str, ...] = field(default_factory=tuple)
 
     @property
@@ -76,7 +79,7 @@ VENDOR_ROLES: dict[str, Role] = _roles(
     (
         "mfa",
         "Multi-Factor Authentication",
-        "Second-factor enrolment and enforcement, where it is not the identity provider.",
+        "Second-factor enrollment and enforcement, where it is not the identity provider.",
         ("IA",),
     ),
     (
@@ -107,7 +110,7 @@ VENDOR_ROLES: dict[str, Role] = _roles(
     (
         "mdm",
         "Device Management",
-        "Enrolment, configuration baselines and remote wipe.",
+        "Enrollment, configuration baselines and remote wipe.",
         ("CM", "MP"),
     ),
     (
@@ -301,7 +304,7 @@ TEAM_ROLES: dict[str, Role] = _roles(
     (
         "privacy",
         "Privacy",
-        "Data subject rights, minimisation and privacy impact assessments.",
+        "Data subject rights, minimization and privacy impact assessments.",
         ("PT", "PM"),
     ),
     (
@@ -318,6 +321,55 @@ TEAM_ROLES: dict[str, Role] = _roles(
         ("PM",),
     ),
 )
+
+
+#: The one key in an `org.vendors` mapping that is not a role: the tools
+#: that fit no role, as a list, read exactly as the legacy plain list is
+#: (657). It lets one config name role-keyed tools and the rest together.
+#: Matched as forgivingly as a role key (`Other` is it too); no tool role's
+#: key or label may be it, and `roles --json` emits it so the console never
+#: types it. `org.teams`
+#: has no such key: a team with no function stays in `unknown`.
+UNKEYED_VENDORS_KEY = "other"
+
+#: What `roles --kind` takes.
+ROLE_KINDS = ("vendors", "teams", "all")
+
+
+def role_records(kind: str = "all") -> dict:
+    """`roles --json` and the `roles` tool: the roles of `kind`, as data."""
+    if kind not in ROLE_KINDS:
+        raise ValueError(f"kind is one of {', '.join(ROLE_KINDS)}, not {kind[:80]!r}.")
+    tools, teams = kind in ("vendors", "all"), kind in ("teams", "all")
+    records = [
+        {
+            "kind": title,
+            "key": key,
+            "label": role.label,
+            "placeholder": role.placeholder,
+            "description": role.description,
+            # The engine's table, not what a project's documents cite:
+            # nothing measures that (product's ruling on 630 part 3).
+            "families": list(role.families),
+        }
+        for title, roles in (
+            ("tool", VENDOR_ROLES if tools else {}),
+            ("team", TEAM_ROLES if teams else {}),
+        )
+        for key, role in roles.items()
+    ]
+    # The one non-role key, so the console writes it from here (657).
+    unkeyed = (
+        {
+            "kind": "tool",
+            "key": UNKEYED_VENDORS_KEY,
+            "shape": "list",
+            "description": "Tools that fit no role, read as roles not stated.",
+        }
+        if tools
+        else None
+    )
+    return {"roles": records, "unkeyed": unkeyed}
 
 
 def resolve_role(key: str, roles: dict[str, Role]) -> Role | None:

@@ -1,0 +1,12 @@
+{"set": "held_out_second", "question": "who is accountable for the disaster recovery plan?", "expect": "documents", "plan": ["bundle"], "seconds": 284.3}
+{"set": "held_out_second", "question": "whose job is it to rotate encryption keys?", "expect": "documents", "plan": ["documents"], "seconds": 15.5}
+{"set": "held_out_second", "question": "which team approves new vendors?", "expect": "documents", "plan": ["bundle"], "seconds": 49.1}
+{"set": "held_out_second", "question": "who signs off on a risk acceptance?", "expect": "documents", "plan": ["roles"], "seconds": 22.2}
+{"set": "held_out_second", "question": "who reviews firewall rules and how often?", "expect": "documents", "plan": ["addresses"], "seconds": 38.1}
+{"set": "held_out_second", "question": "what role owns the incident response plan?", "expect": "documents", "plan": ["bundle"], "seconds": 62.5}
+{"set": "held_out_second", "question": "what does the GRC team have to keep current?", "expect": "bundle", "plan": ["bundle"], "seconds": 20.7}
+{"set": "held_out_second", "question": "what is the network team responsible for?", "expect": "bundle", "plan": ["bundle"], "seconds": 18.1}
+{"set": "held_out_second", "question": "show me the Compliance team's obligations", "expect": "bundle", "plan": ["bundle"], "seconds": 18.5}
+{"set": "held_out_second", "question": "what am I accountable for?", "expect": "bundle", "plan": ["bundle"], "seconds": 28.4}
+{"set": "held_out_second", "question": "who answers for SC-7?", "expect": "addresses", "plan": ["addresses"], "seconds": 19.1}
+{"set": "held_out_second", "question": "which team owns SC-7?", "expect": "addresses", "plan": ["addresses"], "seconds": 26.9}

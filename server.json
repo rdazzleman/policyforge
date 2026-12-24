@@ -1,0 +1,91 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.rdazzleman/policyforge",
+  "title": "PolicyForge",
+  "description": "Compliance analyses as MCP tools: unowned controls, team duties, citations, document Q&A.",
+  "websiteUrl": "https://zardoz.io",
+  "repository": {
+    "url": "https://github.com/rdazzleman/policyforge",
+    "source": "github"
+  },
+  "version": "1.9.1",
+  "packages": [
+    {
+      "registryType": "pypi",
+      "registryBaseUrl": "https://pypi.org",
+      "identifier": "policyforge",
+      "version": "1.9.1",
+      "runtimeHint": "uvx",
+      "runtimeArguments": [
+        {
+          "type": "named",
+          "name": "--with",
+          "value": "mcp>=1.29,<2"
+        }
+      ],
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "mcp"
+        }
+      ],
+      "transport": {
+        "type": "stdio"
+      }
+    }
+  ],
+  "_meta": {
+    "io.modelcontextprotocol.registry/publisher-provided": {
+      "tools": [
+        {
+          "name": "ask_documents",
+          "description": "Answer a question from the organization's own synced policy documents, with citations."
+        },
+        {
+          "name": "coverage",
+          "description": "Which in-scope controls no topic owns, and which are claimed by two topics."
+        },
+        {
+          "name": "team_bundle",
+          "description": "Everything one team answers for: its topics, the requirements those topics own, the documents it must keep current, and its review cadence."
+        },
+        {
+          "name": "addresses",
+          "description": "Who answers for one requirement and which document says so."
+        },
+        {
+          "name": "parameters",
+          "description": "Organization-defined values that have been decided and those still outstanding — the frequencies and thresholds nobody has chosen yet."
+        },
+        {
+          "name": "corpus",
+          "description": "Which documents are synced and available to answer from, and how stale the snapshot is."
+        },
+        {
+          "name": "topics",
+          "description": "The topic registry: every topic, who owns it, and for each of its documents whether it is written down or only declared, not yet written."
+        },
+        {
+          "name": "satisfies",
+          "description": "What a document can be shown against and how strong the evidence is: the requirements it cites, those its citations reach through the crosswalk, the citations that resolve to nothing, and the controls its topic claims that it never says."
+        },
+        {
+          "name": "check",
+          "description": "Check the content tree as `check` does before anything is published: two files claiming one page, broken links, dropped citations, licensed content committed without the right to hold it."
+        },
+        {
+          "name": "roles",
+          "description": "The tool and team roles config can assign, from the engine's own table: each role's key, label, placeholder, description and typical control families."
+        },
+        {
+          "name": "frameworks",
+          "description": "Which framework catalogs are on disk and each one's license position: identifiers, versions and paths, never a catalog's text, with any licensed catalog committed without the right to hold it, and each catalog folder `init` lays out as parsed, readme-only or missing."
+        },
+        {
+          "name": "boundary",
+          "description": "What may be sent to the configured model, and why: where the provider sends its bytes, what each class of content may reach, and, for each path or Policy named, whether the provider may receive it, with the refusal in the words a command would print."
+        }
+      ]
+    }
+  }
+}

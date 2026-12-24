@@ -2,80 +2,100 @@
 
 from __future__ import annotations
 
-import shlex
 from pathlib import Path
 
 import click
 
-from policyforge.cli import cli
+from policyforge.cli import cli, declares
 from policyforge.cli._common import (
-    get_provider,
-    load_config,
     load_config_or_empty,
     retired_force,
+    say,
 )
-from policyforge.textfile import replace_bytes, replace_text_lf, write_text_lf
+from policyforge.textfile import replace_bytes, write_text_lf
 
 
-@cli.command("etl-vault")
-@click.option(
-    "--controls-dir",
-    required=True,
-    type=click.Path(exists=True, path_type=Path),
-    help="Path to an Obsidian vault's Frameworks/NIST-800-53/Controls/ directory.",
-)
-@click.option(
-    "--out",
-    default=Path("data/frameworks/nist-800-53-r5/controls.json"),
-    type=click.Path(path_type=Path),
-    help="Where to write the parsed, public-domain-only control data.",
-)
-def etl_vault(controls_dir: Path, out: Path):
-    """Parse NIST 800-53 control notes from an existing vault into this
-    project's data schema. Public-domain content only - see
-    ingest/nist_vault_loader.py for what crosswalk columns are stripped
-    by default and why.
+def _ref_option(where: str, note: str = "", kind: str = "tag or branch"):
+    return click.option(
+        "--ref",
+        default=None,
+        metavar="REF",
+        help=f"Read {where} at this {kind} instead of the pinned one, to compare an "
+        "upstream revision with the shipped catalog (`drift --old`). Needs an --out outside "
+        "the catalog search paths, in a folder with no framework.yaml: a catalog the project "
+        "loads, and its manifest, are only ever written from the pin." + note,
+    )
+
+
+def _refuse_ref_onto_shipped(ref: str | None, out: Path) -> None:
+    """`--ref` writes a comparison copy, never a catalog the project loads, nor a manifest.
+
+    A catalog pinned to a revision refuses to ingest a different one, so an
+    unpinned revision goes only where `--out` names, and two things make
+    that place a catalog:
+
+    - It is under a catalog search path (the configured ones, then the
+      bundled catalogs: `_catalog_roots`), where `discover` loads any folder
+      holding a `controls.json`. So the refusal is `--out` anywhere under
+      one, which covers the default path, every shipped catalog's folder
+      whatever the file is called, and a new folder beside them.
+    - Its folder holds a `framework.yaml`: these commands write provenance
+      (and CSF's family links) into it. That covers a project's own catalog
+      folder outside the search paths.
+
+    A scratch folder, where nothing but `--out` is written, is left open.
+    Paths are compared resolved and case-folded on every platform, not as
+    `os.path.normcase` folds them (only on Windows): a macOS volume is
+    case-insensitive by default, so there `Data/frameworks` is
+    `data/frameworks` (eng1 at PR 972, 972/14458). On a case-sensitive
+    volume a path differing from a search path only in case is refused too.
     """
-    import dataclasses
-    import json
+    import os
 
-    from policyforge.ingest.nist_vault_loader import load_vault_controls
+    from click.core import ParameterSource
 
-    report = load_vault_controls(controls_dir)
+    from policyforge.frameworks.registry import _catalog_roots
 
-    # **Every refusal happens before the write, and the ordering is the
-    # whole point.** The first version of this checked after writing, so a
-    # mistyped `--controls-dir` replaced a good catalog with `[]` and
-    # *then* exited 1. An exit code after the damage is a report, not a
-    # refusal: the only moment the check could have helped had already
-    # passed. Found by policyforge-80 on #225 — and it is the same family
-    # as a guard whose argument is fetched at the moment of use, with the
-    # ordering inverted rather than the source.
-    if not report.attempted:
+    if ref is None:
+        return
+    ctx = click.get_current_context()
+    if ctx.get_parameter_source("out") is not ParameterSource.COMMANDLINE:
         raise click.ClickException(
-            f"no *.md control notes found in {controls_dir}. An empty directory is "
-            f"not an empty vault — check the path points at Controls/. Nothing was "
-            f"written; {out} is unchanged."
-        )
-    if report.unreadable:
-        for path, why in report.unreadable:
-            click.echo(f"  unreadable: {path}: {why}", err=True)
-        raise click.ClickException(
-            f"{len(report.unreadable)} of {report.attempted} control note(s) could not "
-            f"be parsed. Nothing was written; {out} is unchanged. A short catalog "
-            f"written over a good one loses the same controls as an empty one and "
-            f"looks healthier, so the partial result is discarded rather than "
-            f"committed — fix the notes named above and run again."
+            f"--ref {ref} writes a comparison copy: name an --out outside the catalog "
+            "search paths. A catalog is only written from its pin."
         )
 
-    out.parent.mkdir(parents=True, exist_ok=True)
-    write_text_lf(out, json.dumps([dataclasses.asdict(c) for c in report.controls], indent=2))
-    # Says what was attempted, not only what survived. The old line read
-    # `Parsed {len(controls)} controls` and exited 0 whatever happened, so
-    # five good notes and two empty files reported "Parsed 7 controls".
-    click.echo(f"Parsed {len(report.controls)} of {report.attempted} control note(s) -> {out}")
+    def folded(path: Path) -> str:
+        return os.path.normcase(str(path.resolve())).casefold()
+
+    target = folded(out)
+    for root in _catalog_roots(load_config_or_empty()):
+        under = folded(root).rstrip(os.sep) + os.sep
+        if target.startswith(under):
+            raise click.ClickException(
+                f"--ref {ref} would write a catalog under {root}, where the project loads "
+                "catalogs from: name an --out outside the catalog search paths. A catalog "
+                "is only written from its pin."
+            )
+    manifest = out.parent / "framework.yaml"
+    if manifest.exists():
+        raise click.ClickException(
+            f"--ref {ref} would write provenance for an unpinned revision into {manifest}: "
+            "name an --out in a folder with no framework.yaml. A catalog and its manifest "
+            "are only written from the pin."
+        )
 
 
+def _at_ref(url: str, ref: str) -> str:
+    from policyforge.ingest.oscal_loader import at_ref
+
+    try:
+        return at_ref(url, ref)
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
+
+
+@declares(calls_model=False, writes=("catalog",))
 @cli.command("etl-oscal")
 @click.option(
     "--out",
@@ -89,20 +109,23 @@ def etl_vault(controls_dir: Path, out: Path):
     help="Skip fetching the Low/Moderate/High profiles (controls load without "
     "baseline tagging, which `ssp --baseline` needs).",
 )
-def etl_oscal(out: Path, no_baselines: bool):
+@_ref_option("oscal-content")
+def etl_oscal(out: Path, no_baselines: bool, ref: str | None):
     """Fetch NIST's official OSCAL edition of SP 800-53 Rev 5 (plus the
     Low/Moderate/High baseline profiles) and parse it into this project's
     data schema.
 
     Public domain - a US government work, same basis as the eCFR and CPRT
-    sources. Unlike `etl-vault`, this needs no pre-existing vault, so it's
-    the way to populate 800-53 data from scratch. See ingest/oscal_loader.py.
+    sources. It's the way to populate 800-53 data from scratch. See
+    ingest/oscal_loader.py.
     """
     import dataclasses
     import json
 
     from policyforge.ingest.oscal_loader import (
+        BASELINE_URLS,
         CATALOG_URL,
+        NIST_800_53_REV5,
         OSCAL_REF,
         fetch_oscal_baselines,
         fetch_oscal_catalog,
@@ -110,18 +133,24 @@ def etl_oscal(out: Path, no_baselines: bool):
     )
     from policyforge.ingest.provenance import record_source_provenance
 
-    catalog = fetch_oscal_catalog()
-    baselines = {} if no_baselines else fetch_oscal_baselines()
-    controls, withdrawn = parse_oscal_catalog(catalog, baselines)
+    _refuse_ref_onto_shipped(ref, out)
+    source_ref, url, dialect, urls = OSCAL_REF, CATALOG_URL, NIST_800_53_REV5, None
+    if ref is not None:
+        source_ref, url = ref, _at_ref(CATALOG_URL, ref)
+        dialect = dataclasses.replace(NIST_800_53_REV5, source_url=url)
+        urls = {name: _at_ref(each, ref) for name, each in BASELINE_URLS.items()}
+    catalog = fetch_oscal_catalog(url=url)
+    baselines = {} if no_baselines else fetch_oscal_baselines(urls=urls)
+    controls, withdrawn = parse_oscal_catalog(catalog, baselines, dialect=dialect)
 
     out.parent.mkdir(parents=True, exist_ok=True)
     write_text_lf(out, json.dumps([dataclasses.asdict(c) for c in controls], indent=2))
     enhancements = sum(len(c.enhancements) for c in controls)
-    click.echo(
+    say(
         f"Parsed {len(controls)} controls and {enhancements} enhancements "
         f"({catalog['catalog']['metadata']['version']}) -> {out}"
     )
-    click.echo(f"Excluded {withdrawn} withdrawn controls/enhancements.")
+    say(f"Excluded {withdrawn} withdrawn controls/enhancements.")
 
     # Provenance travels with the data, not just in the loader's source. A
     # reviewer holding controls.json can now name the upstream revision and
@@ -129,17 +158,18 @@ def etl_oscal(out: Path, no_baselines: bool):
     # and "an upstream compromise" — the two look identical in a diff.
     stamp = record_source_provenance(
         out.parent / "framework.yaml",
-        source_ref=OSCAL_REF,
-        source_url=CATALOG_URL,
+        source_ref=source_ref,
+        source_url=url,
         content=out.read_bytes(),
     )
     if stamp is not None:
-        click.echo(f"Recorded provenance: {OSCAL_REF} sha256:{stamp[:16]}… -> {out.parent}")
+        say(f"Recorded provenance: {source_ref} sha256:{stamp[:16]}… -> {out.parent}")
     if baselines:
         for name, ids in baselines.items():
-            click.echo(f"  {name} baseline: {len(ids)} controls")
+            say(f"  {name} baseline: {len(ids)} controls")
 
 
+@declares(calls_model=False, writes=("catalog",))
 @cli.command("etl-800-171")
 @click.option(
     "--out",
@@ -147,7 +177,8 @@ def etl_oscal(out: Path, no_baselines: bool):
     type=click.Path(path_type=Path),
     help="Where to write the parsed control data.",
 )
-def etl_800_171(out: Path):
+@_ref_option("oscal-content")
+def etl_800_171(out: Path, ref: str | None):
     """Fetch NIST's official OSCAL edition of SP 800-171 Rev 3 and parse it
     into this project's data schema.
 
@@ -174,8 +205,12 @@ def etl_800_171(out: Path):
     )
     from policyforge.ingest.provenance import record_source_provenance
 
-    catalog = fetch_800_171_catalog()
-    controls, withdrawn = parse_oscal_catalog(catalog, dialect=NIST_800_171_REV3)
+    _refuse_ref_onto_shipped(ref, out)
+    dialect = NIST_800_171_REV3
+    if ref is not None:
+        dialect = dataclasses.replace(dialect, source_url=_at_ref(dialect.source_url, ref))
+    catalog = fetch_800_171_catalog(url=dialect.source_url)
+    controls, withdrawn = parse_oscal_catalog(catalog, dialect=dialect)
     links = _require_800_53_links_resolve(controls)
 
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -184,14 +219,14 @@ def etl_800_171(out: Path):
     stamp = record_source_provenance(
         out.parent / "framework.yaml",
         source_ref=version,
-        source_url=NIST_800_171_REV3.source_url,
+        source_url=dialect.source_url,
         content=out.read_bytes(),
     )
     if stamp is not None:
-        click.echo(f"Recorded provenance: {version} sha256:{stamp[:16]}… -> {out.parent}")
-    click.echo(f"Parsed {len(controls)} requirements (rev 3, {version}) -> {out}")
-    click.echo(f"Excluded {withdrawn} withdrawn requirements.")
-    click.echo(
+        say(f"Recorded provenance: {version} sha256:{stamp[:16]}… -> {out.parent}")
+    say(f"Parsed {len(controls)} requirements (rev 3, {version}) -> {out}")
+    say(f"Excluded {withdrawn} withdrawn requirements.")
+    say(
         f"Carried NIST's {links['total']} links to 800-53 on {links['requirements']} requirements: "
         f"{links['controls']} to controls, {links['enhancements']} to enhancements, all resolved."
     )
@@ -452,12 +487,40 @@ def _refuse_crosswalk_loss(out: Path, replacement: list[dict]) -> None:
     )
 
 
+def _declared_date(*directories: Path) -> str | None:
+    """The pin `program.catalogs` declares for the catalog(s) this run
+    writes (1022), the eCFR commands' `--date` default, so the command
+    fetches what `plan` names. None when none is declared. A pin its catalog
+    can't take, or two different pins for the catalogs one run writes,
+    refuses before anything is fetched."""
+    from policyforge.frameworks.pins import PinError, declared_pins
+
+    try:
+        pins = declared_pins(load_config_or_empty())
+    except PinError as exc:
+        raise click.UsageError(str(exc)) from exc
+    found = [pins[d.resolve()] for d in directories if d.resolve() in pins]
+    if len({declared.pin for declared in found}) > 1:
+        named = ", ".join(f"{d.pin} for {d.name}" for d in found)
+        raise click.UsageError(
+            f"`program.catalogs` declares different pins ({named}), and this command "
+            "writes them all from one fetch: declare one pin, or pass --date."
+        )
+    if not found:
+        return None
+    names = ", ".join(declared.name for declared in found)
+    say(f"Date: {found[0].pin}, the pin program.catalogs declares for {names}.")
+    return found[0].pin
+
+
+@declares(calls_model=False, writes=("catalog",))
 @cli.command("etl-hipaa")
 @click.option(
     "--date",
     default=None,
     help="Specific eCFR effective date (YYYY-MM-DD) to fetch, for reproducibility. "
-    "Default: eCFR's current published date for Title 45.",
+    "Default: the pin `program.catalogs` declares for this catalog, else eCFR's "
+    "current published date for Title 45.",
 )
 @click.option(
     "--out",
@@ -487,7 +550,7 @@ def etl_hipaa(date: str | None, out: Path):
     # provably the date fetched. eCFR has no tags — the effective date is
     # the only thing that names a revision — so it is this framework's
     # equivalent of the OSCAL release tag.
-    date = date or current_ecfr_date()
+    date = date or _declared_date(out.parent) or current_ecfr_date()
 
     xml_text = fetch_ecfr_subpart_c_xml(date=date)
     controls = parse_hipaa_security_rule(xml_text)
@@ -510,16 +573,18 @@ def etl_hipaa(date: str | None, out: Path):
         content=out.read_bytes(),
     )
     if stamp is not None:
-        click.echo(f"Recorded provenance: {date} sha256:{stamp[:16]}… -> {out.parent}")
-    click.echo(f"Parsed {len(controls)} HIPAA Security Rule requirements -> {out}")
+        say(f"Recorded provenance: {date} sha256:{stamp[:16]}… -> {out.parent}")
+    say(f"Parsed {len(controls)} HIPAA Security Rule requirements -> {out}")
 
 
+@declares(calls_model=False, writes=("catalog",))
 @cli.command("etl-info-blocking")
 @click.option(
     "--date",
     default=None,
     help="Specific eCFR effective date (YYYY-MM-DD) to fetch, for reproducibility. "
-    "Default: eCFR's current published date for Title 45.",
+    "Default: the pin `program.catalogs` declares for this catalog, else eCFR's "
+    "current published date for Title 45.",
 )
 @click.option(
     "--out",
@@ -553,7 +618,7 @@ def etl_info_blocking(date: str | None, out: Path):
 
     # Resolved here rather than inside the fetch, so the date recorded is
     # provably the date fetched — same reasoning as etl-hipaa above.
-    date = date or current_ecfr_date()
+    date = date or _declared_date(out.parent) or current_ecfr_date()
 
     xml_text = fetch_part_xml(date=date)
     controls = parse_information_blocking(xml_text)
@@ -566,19 +631,19 @@ def etl_info_blocking(date: str | None, out: Path):
         content=out.read_bytes(),
     )
     if stamp is not None:
-        click.echo(f"Recorded provenance: {date} sha256:{stamp[:16]}… -> {out.parent}")
+        say(f"Recorded provenance: {date} sha256:{stamp[:16]}… -> {out.parent}")
     conditions = sum(len(c.enhancements) for c in controls)
-    click.echo(
-        f"Parsed {len(controls)} Part 171 sections carrying {conditions} conditions -> {out}"
-    )
+    say(f"Parsed {len(controls)} Part 171 sections carrying {conditions} conditions -> {out}")
 
 
+@declares(calls_model=False, writes=("catalog",))
 @cli.command("etl-part2")
 @click.option(
     "--date",
     default=None,
     help="Specific eCFR effective date (YYYY-MM-DD) to fetch, for reproducibility. "
-    "Default: eCFR's current published date for Title 42.",
+    "Default: the pin `program.catalogs` declares for this catalog, else eCFR's "
+    "current published date for Title 42.",
 )
 @click.option(
     "--out",
@@ -595,7 +660,7 @@ def etl_part2(date: str | None, out: Path):
     TWO of this part's thirty-eight sections are controls, and that is the
     whole catalog. Most of Part 2 is conduct: when a disclosure is permitted,
     what a consent must contain, what a court must find before it orders a
-    record produced. Citing 2.66 says a court may authorise a disclosure; it
+    record produced. Citing 2.66 says a court may authorize a disclosure; it
     does not say a safeguard exists. The thinness is the correct answer rather
     than a parse failure - see the catalog's README for the test that decided
     it and for what it rejected.
@@ -613,7 +678,7 @@ def etl_part2(date: str | None, out: Path):
 
     # Resolved here rather than inside the fetch, so the date recorded is
     # provably the date fetched - same reasoning as etl-hipaa above.
-    date = date or current_ecfr_date()
+    date = date or _declared_date(out.parent) or current_ecfr_date()
 
     xml_text = fetch_part_xml(date=date)
     controls = parse_part2(xml_text)
@@ -626,20 +691,22 @@ def etl_part2(date: str | None, out: Path):
         content=out.read_bytes(),
     )
     if stamp is not None:
-        click.echo(f"Recorded provenance: {date} sha256:{stamp[:16]}… -> {out.parent}")
+        say(f"Recorded provenance: {date} sha256:{stamp[:16]}… -> {out.parent}")
     requirements = sum(len(c.enhancements) for c in controls)
-    click.echo(
+    say(
         f"Parsed {len(controls)} Part 2 security sections carrying "
         f"{requirements} requirements -> {out}"
     )
 
 
+@declares(calls_model=False, writes=("catalog",))
 @cli.command("etl-onc")
 @click.option(
     "--date",
     default=None,
     help="eCFR effective date (YYYY-MM-DD) to fetch, for reproducibility. "
-    "Default: eCFR's current published date for Title 45.",
+    "Default: the pin `program.catalogs` declares for this catalog, else eCFR's "
+    "current published date for Title 45.",
 )
 @click.option(
     "--out",
@@ -656,9 +723,9 @@ def etl_onc(date: str | None, out: Path):
     the family, and its sub-paragraphs are its statement.
 
     THE PARSE IS REFUSED unless the live criteria EQUAL an independently
-    agreed set (#179): this catalog shipped once with fabricated criteria
-    (#152, reverted as #163). Reserved and expired criteria are left out and
-    reported by id on every run.
+    agreed set: this catalog shipped once with fabricated criteria, since
+    reverted. Reserved and expired criteria are left out and reported by id
+    on every run.
     """
     import dataclasses
     import datetime as dt
@@ -677,7 +744,7 @@ def etl_onc(date: str | None, out: Path):
     # Resolved here rather than inside the fetch, so the date recorded is
     # provably the date fetched. No saved-XML option, deliberately: the XML
     # parser's safety rests on eCFR being the only source (see onc_loader).
-    date = date or current_ecfr_date()
+    date = date or _declared_date(out.parent) or current_ecfr_date()
     xml_text = fetch_part_xml(date=date)
 
     try:
@@ -693,14 +760,15 @@ def etl_onc(date: str | None, out: Path):
         content=out.read_bytes(),
     )
     if stamp is not None:
-        click.echo(f"Recorded provenance: {date} sha256:{stamp[:16]}… -> {out.parent}")
-    click.echo(f"Parsed {len(controls)} certification criteria ({FRAMEWORK_VERSION}) -> {out}")
+        say(f"Recorded provenance: {date} sha256:{stamp[:16]}… -> {out.parent}")
+    say(f"Parsed {len(controls)} certification criteria ({FRAMEWORK_VERSION}) -> {out}")
     for kind in ("reserved", "expired"):
         ids = excluded[kind]
         if ids:
-            click.echo(f"Excluded {len(ids)} {kind}: " + ", ".join(ids))
+            say(f"Excluded {len(ids)} {kind}: " + ", ".join(ids))
 
 
+@declares(calls_model=False, writes=("catalog",))
 @cli.command("etl-ai-rmf")
 @click.option(
     "--out",
@@ -748,7 +816,7 @@ def etl_ai_rmf(out: Path, html: Path | None):
 
     if html is not None:
         page = html.read_text(encoding="utf-8", errors="replace")
-        click.echo(f"Parsing saved page {html} instead of fetching.")
+        say(f"Parsing saved page {html} instead of fetching.")
     else:
         page = fetch_core_html()
 
@@ -779,13 +847,12 @@ def etl_ai_rmf(out: Path, html: Path | None):
         content=out.read_bytes(),
     )
     if stamp is not None:
-        click.echo(f"Recorded provenance: sha256:{stamp[:16]}… -> {out.parent}")
+        say(f"Recorded provenance: sha256:{stamp[:16]}… -> {out.parent}")
     subcategories = sum(len(c.enhancements) for c in controls)
-    click.echo(
-        f"Parsed {len(controls)} AI RMF categories carrying {subcategories} subcategories -> {out}"
-    )
+    say(f"Parsed {len(controls)} AI RMF categories carrying {subcategories} subcategories -> {out}")
 
 
+@declares(calls_model=False, writes=("catalog",))
 @cli.command("etl-ai-rmf-playbook")
 @click.option(
     "--out",
@@ -837,10 +904,10 @@ def etl_ai_rmf_playbook(out: Path, json_path: Path | None, core: Path):
 
     if json_path is not None:
         raw = json_path.read_bytes()
-        click.echo(f"Parsing saved export {json_path} instead of fetching.")
+        say(f"Parsing saved export {json_path} instead of fetching.")
     else:
         raw, last_modified = fetch_playbook()
-        click.echo(f"Fetched {SOURCE_URL} (Last-Modified: {last_modified or 'not sent'}).")
+        say(f"Fetched {SOURCE_URL} (Last-Modified: {last_modified or 'not sent'}).")
 
     core_rows = json.loads(core.read_text(encoding="utf-8"))
     subcategories = {e["enhancement_id"] for row in core_rows for e in row["enhancements"]}
@@ -863,9 +930,9 @@ def etl_ai_rmf_playbook(out: Path, json_path: Path | None, core: Path):
         content=out.read_bytes(),
     )
     if stamp is not None:
-        click.echo(f"Recorded provenance: sha256:{stamp[:16]}… -> {out.parent}")
+        say(f"Recorded provenance: sha256:{stamp[:16]}… -> {out.parent}")
     actions = sum(len(c.enhancements) for c in controls)
-    click.echo(
+    say(
         f"Parsed {len(controls)} AI RMF subcategories carrying {actions} suggested actions -> {out}"
     )
 
@@ -934,7 +1001,7 @@ def _lands_in_bundled_catalogs(out: Path) -> bool:
     not exist yet, so each existing ancestor is compared to each bundled
     directory with `samefile`, which follows the filesystem's own rules: case
     folding where the filesystem folds case, `..`, symlinks and junctions. The
-    path is joined to the working directory without normalising it, so a `..`
+    path is joined to the working directory without normalizing it, so a `..`
     is resolved physically, the way the write would resolve it.
     """
     import os
@@ -1016,7 +1083,7 @@ def _add_framework_id(manifest: Path, key: str) -> str:
         return f"{manifest} already declares framework_id {key}."
 
     text = original.decode("utf-8")
-    replace_text_lf(manifest, text.rstrip("\r\n") + f"\nframework_id: {key}\n")
+    write_text_lf(manifest, text.rstrip("\r\n") + f"\nframework_id: {key}\n")
     try:
         after = yaml.safe_load(manifest.read_text(encoding="utf-8"))
     except yaml.YAMLError:
@@ -1030,29 +1097,33 @@ def _add_framework_id(manifest: Path, key: str) -> str:
     return f"Declared framework_id {key} in {manifest}."
 
 
-def _declare_catalog(out: Path, *, framework: str, source: str) -> str:
+def _declare_catalog(out: Path, *, framework: str, source: str, name: str = "") -> str:
     """Declare the catalog just written at `out` by its framework key (#295).
 
     A catalog a user brings has no `framework.yaml`, so its name was keyed by
     prose -- an alias if one matched, else its first word. The importer knows
     what it imported, so it writes the declaration the bundled catalogs carry:
     `framework_id:` equal to the key the name already had, so nothing keyed
-    before the import moves. The manifest says `licence: licensed`, because
+    before the import moves. The manifest says `license: licensed`, because
     everything these importers read is.
 
     **A manifest already there is the user's.** Without a `framework_id` it
     gains one line (comments and keys kept); with one, it is left alone and
     a different value is named -- the declaration wins, and a person chose
-    it. Returns what was done, for the command to print.
+    it, and so is its name. Returns what was done, for the command to print.
+
+    `name` is the manifest's name where it differs from the rows' `framework`
+    (`HITRUST CSF` beside `HITRUST-CSF`, #915); the key is the rows'.
     """
     from policyforge.mapping.crosswalk import prose_framework_key, reset_declared_keys
 
     key = prose_framework_key(framework)
     manifest = out.parent / "framework.yaml"
     if not manifest.exists():
-        replace_text_lf(
+        write_text_lf(
             manifest,
-            f"name: {framework}\nframework_id: {key}\nlicence: licensed\nsource: {source}\n",
+            f"name: {name or framework}\nframework_id: {key}\nlicense: licensed\n"
+            f"source: {source}\n",
         )
         done = f"Declared {manifest}: framework_id {key}."
     else:
@@ -1074,7 +1145,7 @@ def _suggested_dir(product: str) -> str:
     return "-".join(product.lower().split()[:1]) or "licensed"
 
 
-def _guard_licensed_write(out: Path, *, force: bool, product: str, licence: str, noun: str):
+def _guard_licensed_write(out: Path, *, force: bool, product: str, license: str, noun: str):
     """Refuse to write a licensed catalog anywhere it could be redistributed.
 
     `etl-hitrust` and `etl-govramp` each carried a copy of this, word for word
@@ -1122,7 +1193,7 @@ def _guard_licensed_write(out: Path, *, force: bool, product: str, licence: str,
     # A third test, of FILES (#319): an --out elsewhere that is a hard link to
     # a bundled file would write the catalog into it. The manifest beside it
     # is written too, so it is asked the same. The writes also replace rather
-    # than write through (`replace_text_lf`), so a link this misses still
+    # than write through (`write_text_lf`), so a link this misses still
     # can't carry the catalog into the bundled file: each covers the other.
     for target in (out, out.parent / "framework.yaml"):
         twin = _bundled_file_at(target)
@@ -1161,11 +1232,11 @@ def _guard_licensed_write(out: Path, *, force: bool, product: str, licence: str,
     permitted = bool(frameworks_config(config).get("allow_licensed_in_repo"))
     if not ignored and not permitted and not force:
         unknown = "" if ignored is False else " (and git could not confirm it is ignored)"
-        click.echo(
+        say(
             f"\n{out} is not gitignored{unknown}, and this repository has not "
             "declared `frameworks.allow_licensed_in_repo`, so writing a licensed "
             "catalog there is refused. Write it under local_content/, set that "
-            f"flag in config.yaml if your {licence} licence permits your repository "
+            f"flag in config.yaml if your {license} license permits your repository "
             f"to carry the {noun}, or pass --allow-undeclared-licensed."
         )
         raise SystemExit(1)
@@ -1187,15 +1258,7 @@ def plugin_parse(command: str, *, sample: Path, **options):
     try:
         result = parser.parse(**options)
     except plugins.ParseRefused as exc:
-        framework = plugins.GENERATE_PARSER_FRAMEWORK.get(command)
-        hint = (
-            f"\n\nIf this file's layout is one this project has not seen, run:\n  "
-            f"policyforge generate-parser --framework {shlex.quote(framework)} --sample "
-            f"{shlex.quote(str(sample))}"
-            if exc.suggest_generate_parser and framework
-            else ""
-        )
-        raise click.ClickException(f"{exc}\nNothing was written.{hint}") from exc
+        raise click.ClickException(f"{exc}\nNothing was written.") from exc
     if not isinstance(result, plugins.ParseResult) or not all(
         isinstance(c, Control) for c in result.controls
     ):
@@ -1212,7 +1275,7 @@ def _run_licensed(
     out: Path | None,
     force: bool,
     product: str,
-    licence: str,
+    license: str,
     noun: str,
     sample: Path,
     unwritten: str,
@@ -1223,21 +1286,21 @@ def _run_licensed(
     **The public side owns every step that keeps licensed content safe**
     (1d on #32, comment 564): the licensed-write guard (GH#460) runs BEFORE
     the plugin is asked for anything, and the catalog is written here, in
-    the #10 licence envelope, with `licence: licensed` in its manifest set
+    the #10 license envelope, with `license: licensed` in its manifest set
     last. A plugin only parses and returns; it never sees the output path,
     so no plugin can write a licensed catalog past the guard or without its
     marker.
     """
     import dataclasses
 
-    from policyforge.ingest.schema import LICENSED_MARKER, catalog_json
+    from policyforge.ingest.schema import LICENSE_KEYS, LICENSED_MARKER, catalog_json
 
     if out is not None:
-        _guard_licensed_write(out, force=force, product=product, licence=licence, noun=noun)
+        _guard_licensed_write(out, force=force, product=product, license=license, noun=noun)
     parser, result = plugin_parse(command, sample=sample, **options)
-    click.echo(result.report)
+    say(result.report)
     if out is None:
-        click.echo(unwritten)
+        say(unwritten)
         return
 
     manifest_path = out.parent / "framework.yaml"
@@ -1248,27 +1311,34 @@ def _run_licensed(
         # (1d on #12).
         declared = _read_manifest(manifest_path)
     out.parent.mkdir(parents=True, exist_ok=True)
-    # The catalog carries its licence (#459 (b)): licensed wherever it is saved.
-    # Replaced, never written through: see `replace_text_lf` (#319).
-    replace_text_lf(
+    # The catalog carries its license (#459 (b)): licensed wherever it is saved.
+    # Replaced, never written through: see `write_text_lf` (#319).
+    write_text_lf(
         out,
-        catalog_json([dataclasses.asdict(c) for c in result.controls], licence=LICENSED_MARKER),
+        catalog_json([dataclasses.asdict(c) for c in result.controls], license=LICENSED_MARKER),
     )
-    click.echo(f"\nWrote {result.written or f'{len(result.controls)} controls'} -> {out}")
+    say(f"\nWrote {result.written or f'{len(result.controls)} controls'} -> {out}")
+    from policyforge.plugins import LICENSED_MANIFEST_NAMES
+
+    name = LICENSED_MANIFEST_NAMES.get(command, parser.framework)
     if declared is None:
-        click.echo(_declare_catalog(out, framework=parser.framework, source=result.source))
+        say(_declare_catalog(out, framework=parser.framework, source=result.source, name=name))
         return
     import yaml
 
     declared.update(result.manifest)
-    declared.update({"name": parser.framework, "framework_id": result.framework_id})
+    declared.update({"name": name, "framework_id": result.framework_id})
     declared["source"] = result.source
-    declared["licence"] = "licensed"  # last, so no plugin key can change it
-    replace_text_lf(
+    # Under the one name the engine writes, and last, so no plugin key can change
+    # it: a key carried over in the other spelling would be read first (1031).
+    for key in LICENSE_KEYS:
+        declared.pop(key, None)
+    declared["license"] = "licensed"
+    write_text_lf(
         manifest_path, yaml.safe_dump(declared, sort_keys=False, allow_unicode=True, width=88)
     )
-    click.echo(
-        f"  Wrote {manifest_path} (licence: licensed). Content classed licensed reaches only "
+    say(
+        f"  Wrote {manifest_path} (license: licensed). Content classed licensed reaches only "
         "local models under the default boundary."
     )
 
@@ -1295,6 +1365,7 @@ def _read_manifest(manifest_path: Path) -> dict:
     return loaded or {}
 
 
+@declares(calls_model=False, writes=("catalog",))
 @cli.command("etl-hitrust")
 @click.option(
     "--export",
@@ -1333,38 +1404,37 @@ def etl_hitrust(export_path: Path, version: str, out: Path | None, allow_undecla
     """Parse your own licensed HITRUST CSF export into this project's schema.
 
     HITRUST CSF is licensed content. This project never bundles it and never
-    fetches it: you supply an export from your own MyCSF licence and it is
+    fetches it: you supply an export from your own MyCSF license and it is
     parsed locally, in memory. Nothing is written unless you pass --out.
 
     Prefer a CSV export where you have the choice. The rendered HTML/MHTML of
-    the same report is more clearly labelled but carries markedly fewer
+    the same report is more clearly labeled but carries markedly fewer
     authoritative-source mappings, which is most of what makes a CSF export
     worth ingesting.
 
     The parser is part of the licensed-framework plugin, which is
     distributed separately: to ask for it, contact info@zardoz.io with the
     subject "PolicyForge licensed-framework plugin". Without it, this
-    command says so. If the plugin can't read your export, or you don't
-    have it, `policyforge generate-parser --framework hitrust` drafts a
-    loader from a sample.
+    command says so, and so does a plugin that can't read your export.
     """
     _run_licensed(
         "etl-hitrust",
         out=out,
         force=allow_undeclared_licensed,
         product="HITRUST export",
-        licence="MyCSF",
+        license="MyCSF",
         noun="export",
         sample=export_path,
         unwritten=(
             "\nNothing written. Pass --out <path> to save a controls.json - into "
-            "a repository whose licence permits holding HITRUST content."
+            "a repository whose license permits holding HITRUST content."
         ),
         export_path=export_path,
         version=version,
     )
 
 
+@declares(calls_model=False, writes=("catalog",))
 @cli.command("etl-govramp")
 @click.option(
     "--export",
@@ -1437,21 +1507,19 @@ def etl_govramp(
     The parser is part of the licensed-framework plugin, which is
     distributed separately: to ask for it, contact info@zardoz.io with the
     subject "PolicyForge licensed-framework plugin". Without it, this
-    command says so. If the plugin can't read your workbook, or you don't
-    have it, `policyforge generate-parser --framework govramp` drafts a
-    loader from a sample.
+    command says so, and so does a plugin that can't read your workbook.
     """
     _run_licensed(
         "etl-govramp",
         out=out,
         force=allow_undeclared_licensed,
         product="GovRAMP matrix",
-        licence="GovRAMP",
+        license="GovRAMP",
         noun="matrix",
         sample=export_path,
         unwritten=(
             "\nNothing written. Pass --out <path> to save a controls.json - into "
-            "a repository whose licence permits holding GovRAMP content."
+            "a repository whose license permits holding GovRAMP content."
         ),
         export_path=export_path,
         impact_level=(impact_level or "").title(),
@@ -1459,6 +1527,7 @@ def etl_govramp(
     )
 
 
+@declares(calls_model=False, writes=("catalog",))
 @cli.command("etl-hipaa-crosswalk")
 @click.option(
     "--controls",
@@ -1473,7 +1542,8 @@ def etl_govramp(
     default=None,
     type=click.Path(exists=True, path_type=Path),
     help="Parse this saved CPRT payload instead of fetching "
-    "(e.g. tests/fixtures/cprt_hipaa_to_800-53r5.json). Offline/reproducible.",
+    "(one JSON object keyed olir_entry, fde and rde, each that element type's CPRT "
+    "response). Offline/reproducible.",
 )
 @click.option(
     "--out",
@@ -1505,10 +1575,10 @@ def etl_hipaa_crosswalk(controls_path: Path, fixture_path: Path | None, out: Pat
 
     if fixture_path is not None:
         payload = json.loads(fixture_path.read_text(encoding="utf-8"))
-        click.echo(f"Source: {fixture_path} (saved CPRT export)")
+        say(f"Source: {fixture_path} (saved CPRT export)")
     else:
         payload = fetch_cprt_crosswalk()
-        click.echo(f"Source: CPRT {CPRT_FRAMEWORK_NAME} [{CPRT_FRAMEWORK_VERSION}]")
+        say(f"Source: CPRT {CPRT_FRAMEWORK_NAME} [{CPRT_FRAMEWORK_VERSION}]")
 
     mapping = parse_cprt_crosswalk(payload)
     controls = load_controls(controls_path)
@@ -1524,35 +1594,44 @@ def etl_hipaa_crosswalk(controls_path: Path, fixture_path: Path | None, out: Pat
     # a crosswalk does not change that.
     from policyforge.ingest.provenance import restamp_content
 
-    restamped = restamp_content(out_path.parent / "framework.yaml", content=out_path.read_bytes())
+    try:
+        restamped = restamp_content(
+            out_path.parent / "framework.yaml", content=out_path.read_bytes()
+        )
+    except ValueError as exc:
+        raise click.ClickException(
+            f"{exc} {out_path} was written, so the recorded hash no longer matches it: "
+            "fix that one line by hand, then run this command again."
+        ) from exc
 
-    click.echo(
+    say(
         f"Mapped {report.mapped_controls} standards and "
         f"{report.mapped_enhancements} implementation specifications "
         f"from {len(mapping)} CPRT citations -> {out_path}"
     )
     if restamped is not None:
-        click.echo(f"Updated recorded hash to sha256:{restamped[:16]}…")
+        say(f"Updated recorded hash to sha256:{restamped[:16]}…")
     # Anything NIST's crosswalk doesn't cover is reported rather than left
     # invisible — this is compliance data, so a gap should be an observation,
     # not a surprise.
     if report.unmapped_requirements:
-        click.echo(
+        say(
             f"Not covered by NIST's crosswalk ({len(report.unmapped_requirements)}): "
             + ", ".join(report.unmapped_requirements)
         )
     if report.unmatched_citations:
-        click.echo(
+        say(
             f"WARNING: {len(report.unmatched_citations)} CPRT citation(s) matched no HIPAA "
             "requirement and were skipped: " + ", ".join(report.unmatched_citations)
         )
     if report.unparsed_nist_ids:
-        click.echo(
+        say(
             f"WARNING: {len(report.unparsed_nist_ids)} CPRT control ID(s) were unparseable "
             "and were skipped: " + ", ".join(report.unparsed_nist_ids)
         )
 
 
+@declares(calls_model=False, writes=("catalog",))
 @cli.command("etl-fedramp")
 @click.option(
     "--nist",
@@ -1567,7 +1646,8 @@ def etl_hipaa_crosswalk(controls_path: Path, fixture_path: Path | None, out: Pat
     type=click.Path(path_type=Path),
     help="Where to write the parsed control data.",
 )
-def etl_fedramp(nist_path: Path, out: Path):
+@_ref_option("FedRAMP/rules", kind="commit or branch")
+def etl_fedramp(nist_path: Path, out: Path, ref: str | None):
     """Fetch FedRAMP's published control tailoring and apply it to 800-53.
 
     Public domain - a US federal program, same basis as the NIST and eCFR
@@ -1591,6 +1671,7 @@ def etl_fedramp(nist_path: Path, out: Path):
         RULES_URL,
         fetch_fedramp_rules,
         parse_fedramp_rules,
+        rules_url,
     )
     from policyforge.ingest.provenance import record_source_provenance
     from policyforge.ingest.schema import load_controls
@@ -1603,32 +1684,38 @@ def etl_fedramp(nist_path: Path, out: Path):
             "first, or point --nist at your own copy."
         )
 
+    _refuse_ref_onto_shipped(ref, out)
+    source_ref, url = FEDRAMP_RULES_REF, RULES_URL
+    if ref is not None:
+        try:
+            source_ref, url = ref, rules_url(ref)
+        except ValueError as exc:
+            raise click.ClickException(str(exc)) from exc
     nist_controls = load_controls(nist_path)
-    rules = fetch_fedramp_rules()
+    rules = fetch_fedramp_rules(url=url)
     controls, summary = parse_fedramp_rules(rules, nist_controls)
 
     out.parent.mkdir(parents=True, exist_ok=True)
     write_text_lf(out, json.dumps([dataclasses.asdict(c) for c in controls], indent=2))
     enhancements = sum(len(c.enhancements) for c in controls)
-    click.echo(
+    say(
         f"Wrote {len(controls)} controls and {enhancements} enhancements "
         f"({rules.get('info', {}).get('version', '?')}) -> {out}"
     )
     for line in summary.format_report():
-        click.echo(f"  {line}")
+        say(f"  {line}")
 
     stamp = record_source_provenance(
         out.parent / "framework.yaml",
-        source_ref=FEDRAMP_RULES_REF,
-        source_url=RULES_URL,
+        source_ref=source_ref,
+        source_url=url,
         content=out.read_bytes(),
     )
     if stamp is not None:
-        click.echo(
-            f"Recorded provenance: {FEDRAMP_RULES_REF[:12]}… sha256:{stamp[:16]}… -> {out.parent}"
-        )
+        say(f"Recorded provenance: {source_ref[:12]}… sha256:{stamp[:16]}… -> {out.parent}")
 
 
+@declares(calls_model=False, writes=("catalog",))
 @cli.command("etl-arc-ampe")
 @click.option(
     "--export",
@@ -1652,9 +1739,11 @@ def etl_fedramp(nist_path: Path, out: Path):
     type=click.Path(path_type=Path),
     help="The 800-53 catalog to crosswalk against. ARC-AMPE numbers its "
     "controls with 800-53 identifiers, so each one that resolves here is "
-    "anchored on its equivalent. If absent, prints a notice and carries on "
-    "without a crosswalk - the catalog is usable alone, just invisible to "
-    "`policyforge map`.",
+    "anchored on its equivalent, and each organization-defined phrase whose "
+    "label equals one of that control's parameters is written as its "
+    "placeholder. If absent, prints a notice and carries on without either - "
+    "the catalog is usable alone, just invisible to `policyforge map` and the "
+    "parameter ledger.",
 )
 @click.option(
     "--out",
@@ -1673,7 +1762,9 @@ def etl_arc_ampe(export_path: Path | None, version: str, nist_path: Path, out: P
     controls; Volume II is the System Security and Privacy Plan workbook,
     and its `AE Mandatory Baseline` sheet is the catalog - 402 controls
     required of an ACA Administering Entity, with CMS's parameter decisions
-    already written into the control text. The sheet is found by its shape
+    already written into the control text. What CMS left to the entity is
+    keyed onto 800-53's parameters where the label is the same, and listed
+    where it is not. The sheet is found by its shape
     rather than its name, so the Direct Enrollment Entity workbook reads the
     same way via --export. See ingest/arc_ampe.py.
     """
@@ -1684,6 +1775,7 @@ def etl_arc_ampe(export_path: Path | None, version: str, nist_path: Path, out: P
         ARC_AMPE_URL,
         ARC_AMPE_VERSION,
         fetch_arc_ampe,
+        key_parameters,
         load_workbook_from_bytes,
         parse_arc_ampe,
     )
@@ -1698,15 +1790,18 @@ def etl_arc_ampe(export_path: Path | None, version: str, nist_path: Path, out: P
         source_url = ARC_AMPE_URL
 
     nist_ids: set[str] | None = None
+    nist_controls = None
     if nist_path.exists():
+        nist_controls = load_controls(nist_path)
         nist_ids = set()
-        for control in load_controls(nist_path):
+        for control in nist_controls:
             nist_ids.add(control.control_id)
             nist_ids.update(e.enhancement_id for e in control.enhancements)
     else:
-        click.echo(
-            f"No 800-53 catalog at {nist_path}, so no crosswalk is recorded. Run "
-            "`policyforge etl-oscal` and re-run this to anchor ARC-AMPE on 800-53."
+        say(
+            f"No 800-53 catalog at {nist_path}, so no crosswalk is recorded and no "
+            "parameter is keyed. Run `policyforge etl-oscal` and re-run this to "
+            "anchor ARC-AMPE on 800-53."
         )
 
     workbook = load_workbook_from_bytes(content)
@@ -1714,16 +1809,20 @@ def etl_arc_ampe(export_path: Path | None, version: str, nist_path: Path, out: P
         workbook, version=version or ARC_AMPE_VERSION, nist_ids=nist_ids
     )
 
+    report = summary.format_report()
+    if nist_controls is not None:
+        report += key_parameters(controls, nist_controls).format_report()
+
     replacement = [dataclasses.asdict(c) for c in controls]
     # The report prints before the guard runs, so a refusal arrives with the
     # parse's own warning above it — the warning is what names the column.
-    for line in summary.format_report():
-        click.echo(f"  {line}")
+    for line in report:
+        say(f"  {line}")
     _refuse_optional_field_loss(out, replacement)
 
     out.parent.mkdir(parents=True, exist_ok=True)
     write_text_lf(out, json.dumps(replacement, indent=2))
-    click.echo(f"Wrote {len(controls)} controls -> {out}")
+    say(f"Wrote {len(controls)} controls -> {out}")
 
     stamp = record_source_provenance(
         out.parent / "framework.yaml",
@@ -1732,189 +1831,13 @@ def etl_arc_ampe(export_path: Path | None, version: str, nist_path: Path, out: P
         content=out.read_bytes(),
     )
     if stamp is not None:
-        click.echo(
+        say(
             f"Recorded provenance: {version or ARC_AMPE_VERSION} "
             f"sha256:{stamp[:16]}… -> {out.parent}"
         )
 
 
-#: Where a generated parser is written, checked and trial-run. Outside the
-#: package on purpose: a file here is never imported by anything until a
-#: person promotes it, and `output/` is gitignored.
-_PARSER_CANDIDATE_DIR = Path("output/parsers")
-
-
-#: Where a promoted parser goes, and where the candidate used to be written
-#: directly — importable on the next run with nothing between the model's
-#: output and the interpreter but `ast.parse`.
-_PARSER_PACKAGE_DIR = Path("src/policyforge/ingest")
-
-
-@cli.command("generate-parser")
-@click.option(
-    "--framework",
-    required=True,
-    type=click.Choice(["hitrust", "govramp"]),
-    help="Which BYOC framework this sample export is for.",
-)
-@click.option(
-    "--sample",
-    "sample_path",
-    required=True,
-    type=click.Path(exists=True, path_type=Path),
-    help="Path to a real sample export from your own license (e.g. a MyCSF CSV/Excel "
-    "export). Its full content is sent to your configured LLM provider - confirm "
-    "your license terms permit that before running this.",
-)
-@click.option(
-    "--out",
-    default=None,
-    type=click.Path(path_type=Path),
-    help="Where to write the candidate parser (default: output/parsers/<framework>_loader.py). "
-    "It is checked and trial-run there, and not imported by anything until promoted.",
-)
-@click.option(
-    "--force", is_flag=True, help="Overwrite --out, or the promoted module, if it exists."
-)
-@click.option(
-    "--yes",
-    is_flag=True,
-    help="Skip the confirmation prompt before sending --sample's content to the LLM provider.",
-)
-@click.option(
-    "--promote",
-    is_flag=True,
-    help="Copy the candidate into src/policyforge/ingest/ once it passes the static check "
-    "and its trial run returns records. Without this it stays in output/ for review. "
-    "Either way, read it before you commit it: the checks catch known-dangerous shapes, "
-    "not every one.",
-)
-def generate_parser_cmd(
-    framework: str,
-    sample_path: Path,
-    out: Path | None,
-    force: bool,
-    yes: bool,
-    promote: bool,
-):
-    """Generate a deterministic ETL parser for a BYOC framework export via your
-    configured LLM, from a real sample export file.
-
-    The sample is part of the prompt, so the code that comes back was written
-    under the influence of a file this tool did not write - and it is about
-    to run over a licensed one. So it is checked before it runs, run once
-    under watch, and kept out of the package until you promote it. Nothing
-    under ingest/*_loader.py calls the LLM at parse time - only this command
-    does, and only when you run it.
-    """
-    from policyforge.ingest.parser_codegen import generate_byoc_parser
-    from policyforge.ingest.parser_gate import check_generated_parser, trial_run
-    from policyforge.llm.boundary import BoundaryViolation, enforce
-
-    out_path = out or _PARSER_CANDIDATE_DIR / f"{framework}_loader.py"
-    if out_path.exists() and not force:
-        raise click.UsageError(f"{out_path} already exists. Pass --force to overwrite.")
-
-    config = load_config()
-
-    # Before the file is read, not after. This used to be a paragraph asking
-    # the operator to confirm their own licence permitted sending a MyCSF
-    # export to a hosted API, which put the one licence question this tool
-    # can actually answer in front of the person least able to answer it at
-    # 11pm. `enforce` answers it from the configuration instead.
-    try:
-        decision = enforce(sample_path, config)
-    except BoundaryViolation as exc:
-        raise click.ClickException(str(exc)) from exc
-
-    click.echo(f"Boundary: {decision.explain()}")
-    click.echo(
-        f"This sends the full contents of {sample_path} to your configured LLM "
-        "provider. The boundary check above says the pairing is permitted; whether "
-        "your licence permits this particular use of this particular export is "
-        "still yours to confirm."
-    )
-    if not yes:
-        click.confirm("Continue?", abort=True)
-
-    sample_text = sample_path.read_text(encoding="utf-8", errors="replace")
-    provider = get_provider(config)
-
-    from policyforge.llm import ledger
-
-    # Inside a scope naming what was sent, so the ledger row says licensed
-    # content left the machine. It said nothing before #11, and a call under
-    # a declared data agreement records that agreement only when the row
-    # knows its content is licensed (80's spec 4).
-    with ledger.about(
-        f"parser/{framework}", site="generate-parser", content_class=decision.content.klass
-    ):
-        source = generate_byoc_parser(
-            framework=framework,
-            framework_slug=framework,
-            sample_text=sample_text,
-            provider=provider,
-        )
-
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-
-    # Before it runs, not after. `ast.parse` used to be the only check, and
-    # it proves the output is Python rather than anything about what the
-    # Python does.
-    violations = check_generated_parser(source, framework_slug=framework)
-    if violations:
-        rejected = out_path.with_name(f"{out_path.stem}.rejected.py")
-        write_text_lf(rejected, source)
-        click.echo("Generated parser refused before running it:")
-        for violation in violations:
-            click.echo(f"  {violation}")
-        click.echo(
-            f"The code is at {rejected} so you can judge the refusal; it was not run "
-            "and nothing imports it."
-        )
-        raise SystemExit(1)
-
-    write_text_lf(out_path, source)
-    click.echo(f"Wrote candidate parser -> {out_path}")
-
-    trial = trial_run(out_path, sample_path, framework_slug=framework)
-    if not trial.ok:
-        click.echo(f"Trial run against {sample_path} failed: {trial.detail}")
-        raise SystemExit(1)
-    click.echo(f"Trial run against {sample_path}: {trial.records} record(s), nothing refused.")
-
-    if trial.records == 0:
-        click.echo(
-            "A parser that returns nothing reads as a framework with no controls, and "
-            "every report built on it would say there is nothing to do. Not promoting."
-        )
-        return
-
-    target = _PARSER_PACKAGE_DIR / f"{framework}_loader.py"
-    # The checks' limit, said where the decision is made (80's ruling on
-    # #179): they catch known-dangerous shapes, and a payload that fires only
-    # on some inputs passes both. The person reading the code is the control.
-    click.echo(
-        "These checks catch known-dangerous shapes, not every one: code that "
-        "misbehaves only on inputs this sample doesn't have passes both. A person "
-        "reviews it before it is committed."
-    )
-    if not promote:
-        click.echo(
-            f"Read it before trusting it. Copy it to {target} once you have, or pass "
-            "--promote to have this command do that step when both checks pass."
-        )
-        return
-    if target.exists() and not force:
-        raise click.UsageError(f"{target} already exists. Pass --force to replace it.")
-    target.parent.mkdir(parents=True, exist_ok=True)
-    write_text_lf(target, source)
-    click.echo(
-        f"Promoted -> {target}. Read it before you commit it, then add it to your "
-        "test suite like any other source file."
-    )
-
-
+@declares(calls_model=False, writes=("catalog",))
 @cli.command("etl-csf")
 @click.option(
     "--out",
@@ -1938,7 +1861,8 @@ def generate_parser_cmd(
     help="Parse a saved copy of the OLIR 186 workbook instead of fetching. It must be the "
     "pinned file, byte for byte.",
 )
-def etl_csf(out: Path, oscal_path: Path | None, olir_path: Path | None):
+@_ref_option("oscal-content", " The catalog's sha256 pin still holds, so another file is refused.")
+def etl_csf(out: Path, oscal_path: Path | None, olir_path: Path | None, ref: str | None):
     """Fetch NIST CSF 2.0 and NIST's mapping of it to SP 800-53, and parse
     them into this project's data schema. A US government work, so safe to
     bundle.
@@ -1969,10 +1893,17 @@ def etl_csf(out: Path, oscal_path: Path | None, olir_path: Path | None):
 
     def read(path: Path | None, url: str) -> bytes:
         if path is not None:
-            click.echo(f"Parsing saved copy {path} instead of fetching {url}.")
+            say(f"Parsing saved copy {path} instead of fetching {url}.")
             return path.read_bytes()
         return csf.fetch(url)
 
+    _refuse_ref_onto_shipped(ref, out)
+    if ref is not None and oscal_path is not None:
+        raise click.ClickException(
+            "--ref reads oscal-content; --oscal reads a saved copy. Name one."
+        )
+    url = CATALOG_URL_CSF_2_0 if ref is None else _at_ref(CATALOG_URL_CSF_2_0, ref)
+    dialect = NIST_CSF_2_0 if ref is None else dataclasses.replace(NIST_CSF_2_0, source_url=url)
     rows = json.loads(
         bundled_root()
         .joinpath("frameworks", "nist-800-53-r5", "controls.json")
@@ -1982,12 +1913,12 @@ def etl_csf(out: Path, oscal_path: Path | None, olir_path: Path | None):
         e["enhancement_id"] for r in rows for e in r.get("enhancements") or []
     }
     try:
-        raw_catalog = read(oscal_path, CATALOG_URL_CSF_2_0)
+        raw_catalog = read(oscal_path, url)
         csf.require_sha256(raw_catalog, csf.CATALOG_SHA256, "The CSF 2.0 OSCAL catalog")
         raw_olir = read(olir_path, csf.OLIR_186_URL)
         csf.require_sha256(raw_olir, csf.OLIR_186_SHA256, "The OLIR 186 workbook")
         catalog = json.loads(raw_catalog)
-        controls, withdrawn = parse_oscal_catalog(catalog, dialect=NIST_CSF_2_0)
+        controls, withdrawn = parse_oscal_catalog(catalog, dialect=dialect)
         require_csf_2_0_extent(controls)
         links, families, refused = csf.parse_olir_186(raw_olir, ids_800_53)
         family_links = csf.attach(controls, links, families)
@@ -1998,41 +1929,43 @@ def etl_csf(out: Path, oscal_path: Path | None, olir_path: Path | None):
 
     out.parent.mkdir(parents=True, exist_ok=True)
     write_text_lf(out, json.dumps([dataclasses.asdict(c) for c in controls], indent=2))
-    # `source_ref` is the catalog's OWN `metadata.version` (1.2.0 when pinned),
+    # `source_ref` is the catalog's OWN `metadata.version` (1.2.1 when pinned),
     # which NIST versions separately from the repository tag the URL names
-    # (v1.5.0); both are recorded, the tag in `source_url` (80, on #449).
+    # (v1.6.0); both are recorded, the tag in `source_url` (80, on #449).
     version = catalog["catalog"]["metadata"]["version"]
     csf.record_family_links(out.parent / "framework.yaml", family_links)
     stamp = record_source_provenance(
         out.parent / "framework.yaml",
         source_ref=version,
-        source_url=CATALOG_URL_CSF_2_0,
+        source_url=url,
         content=out.read_bytes(),
     )
     if stamp is not None:
-        click.echo(f"Recorded provenance: {version} sha256:{stamp[:16]}… -> {out.parent}")
+        say(f"Recorded provenance: {version} sha256:{stamp[:16]}… -> {out.parent}")
     subcategories = sum(len(c.enhancements) for c in controls)
-    click.echo(
+    say(
         f"Parsed {len(controls)} categories and {subcategories} subcategories "
         f"(CSF 2.0, OSCAL {version}) -> {out}"
     )
-    click.echo(f"Excluded {withdrawn} withdrawn CSF 1.1 elements.")
-    click.echo(
+    say(f"Excluded {withdrawn} withdrawn CSF 1.1 elements.")
+    say(
         f"Carried NIST's {sum(map(len, links.values()))} links to 800-53 controls on "
         f"{len(links)} CSF ids, all resolved; "
         f"{sum(map(len, families.values()))} family links on {len(families)}, kept as family "
         "links and never expanded."
     )
     for focal, target in refused:
-        click.echo(f"Refused {focal} -> {target}: no control of 800-53 rev 5 has that id.")
+        say(f"Refused {focal} -> {target}: no control of 800-53 rev 5 has that id.")
 
 
+@declares(calls_model=False, writes=("catalog",))
 @cli.command("etl-hipaa-privacy")
 @click.option(
     "--date",
     default=None,
-    help="The eCFR date to read, or `latest`. Defaults to the pinned date both catalogs "
-    "were built from; the scheduled drift job passes `latest`.",
+    help="The eCFR date to read, or `latest`. Default: the pin `program.catalogs` declares "
+    "for these catalogs, else the pinned date both were built from; the scheduled drift "
+    "job passes `latest`.",
 )
 @click.option(
     "--frameworks",
@@ -2076,7 +2009,11 @@ def etl_hipaa_privacy(date: str | None, frameworks_dir: Path, saved_dir: Path | 
     from policyforge.ingest import hipaa_privacy as hp
     from policyforge.ingest.provenance import record_source_provenance
 
-    date = date or hp.PIN_DATE
+    date = (
+        date
+        or _declared_date(frameworks_dir / hp.BREACH_DIR, frameworks_dir / hp.PRIVACY_DIR)
+        or hp.PIN_DATE
+    )
     if date == "latest":
         from policyforge.ingest.ecfr import current_date
 
@@ -2144,18 +2081,19 @@ def etl_hipaa_privacy(date: str | None, frameworks_dir: Path, saved_dir: Path | 
             content=out.read_bytes(),
         )
         paragraphs = sum(len(c.enhancements) for c in controls)
-        click.echo(
+        say(
             f"Parsed {len(controls)} sections and {paragraphs} paragraphs of Subpart {letter} "
             f"(eCFR {date}) -> {out}" + (f"; provenance sha256:{stamp[:16]}…" if stamp else "")
         )
         if status is not None:
             revised = sum(len(r["ids"]) for r in status["revised"].values())
-            click.echo(
+            say(
                 f"  Marked {len(status['added'])} vacated and {revised} revised-and-vacated "
                 f"unit(s) of the 2024 rule ({hp.JUDGMENT})."
             )
 
 
+@declares(calls_model=False, writes=("catalog",))
 @cli.command("etl-soc2-tsc")
 @click.option(
     "--criteria",
@@ -2238,7 +2176,7 @@ def etl_soc2_tsc(
         out=out,
         force=allow_undeclared_licensed,
         product="TSC export",
-        licence="AICPA",
+        license="AICPA",
         noun="criteria",
         sample=criteria_path,
         unwritten="",

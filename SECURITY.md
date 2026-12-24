@@ -14,8 +14,8 @@ report — a redacted reproduction is always sufficient.
 
 Include, where you can: what you ran, what happened, what you expected, and
 which model and provider were configured. For anything involving prompt
-injection or model behaviour, **the poisoned input and the model it worked
-on** are the two things that make a report actionable, since behaviour on
+injection or model behavior, **the poisoned input and the model it worked
+on** are the two things that make a report actionable, since behavior on
 these paths varies by model. See
 [Measurements](https://zardoz.io/trust/measurements/) for how findings of that kind get
 recorded.
@@ -28,7 +28,7 @@ to hold anyone to.
 
 | Stage                                                | Target                                         |
 | ---------------------------------------------------- | ---------------------------------------------- |
-| Acknowledgement that the report arrived              | 7 days                                         |
+| Acknowledgment that the report arrived               | 7 days                                         |
 | An assessment: reproduced or not, and the severity   | 14 days                                        |
 | A fix on `main`, or a written explanation of why not | 90 days                                        |
 | Public disclosure                                    | After a fix, or at 90 days by mutual agreement |

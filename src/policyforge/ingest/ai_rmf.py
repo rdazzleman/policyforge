@@ -6,7 +6,7 @@ before citing it.**
 
 800-53 says *the organization shall*. HIPAA says *a covered entity must*.
 The AI RMF Core says things like *"the risks ... are understood and
-managed"* — a state of the world a governance programme is supposed to
+managed"* — a state of the world a governance program is supposed to
 reach, with no sentence anywhere naming who does what. NIST publishes the
 *actions* separately, in the Playbook, which is explicitly voluntary and
 versioned apart from the Framework.
@@ -128,7 +128,7 @@ _FUNCTION_ABBR = {"Govern": "GV", "Map": "MP", "Measure": "MS", "Manage": "MG"}
 #: structural assertions in `parse_ai_rmf` are what turn that into a crash.
 #: **The function word is captured, not enumerated, and that is the whole
 #: point.** It used to read `(?:Govern|Map|Measure|Manage)`, which made the
-#: `unrecognised AI RMF function` guard below **unreachable** -- the regex
+#: `unrecognized AI RMF function` guard below **unreachable** -- the regex
 #: could not produce a name the guard would reject, so a fifth NIST
 #: function did not raise, it **vanished**: the row failed to match at all
 #: and the reader got a confusing complaint about category numbering
@@ -137,7 +137,7 @@ _FUNCTION_ABBR = {"Govern": "GV", "Map": "MP", "Measure": "MS", "Manage": "MG"}
 #: Found by policyforge-ba, constructively: deleting each guard in turn and
 #: recording which test noticed. Two noticed nothing, and this one could
 #: not have. Enumerating a vocabulary inside a pattern turns "I do not
-#: recognise this" into "this does not exist", which is the failure this
+#: recognize this" into "this does not exist", which is the failure this
 #: module is otherwise written against.
 _ROW = re.compile(
     r'<span class="[^"]*">\s*'
@@ -238,7 +238,7 @@ def parse_ai_rmf(html: str, *, expected_shape: tuple[int, int]) -> list[Control]
 
     unknown = sorted({row.function for row in rows} - set(FUNCTIONS))
     if unknown:
-        raise AiRmfParseError(f"unrecognised AI RMF function(s): {unknown}")
+        raise AiRmfParseError(f"unrecognized AI RMF function(s): {unknown}")
 
     categories = [row for row in rows if not row.is_subcategory]
     subcategories = [row for row in rows if row.is_subcategory]
@@ -320,7 +320,7 @@ def fetch_core_html(url: str = SOURCE_URL) -> str:
     `part2_loader`.
 
     **`requests`, not `urllib`, and the reason is a property rather than a
-    convention.** `urllib` honours `file://`, so a `urlopen` over a
+    convention.** `urllib` honors `file://`, so a `urlopen` over a
     non-constant URL can be walked into reading a local path; `requests`
     supports no such scheme, which removes the class instead of guarding
     against it. The host check below then only has to enforce *which*

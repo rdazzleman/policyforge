@@ -1,0 +1,7 @@
+# Each line is a gitleaks fingerprint (commit:file:rule:line) that is not a secret.
+# The scan reads history, so a made-up value committed once stays found even after
+# the line changes; it is named here with why.
+#
+# A made-up key in a JWT's shape, one of the pasted-key shapes in the llm-check
+# record's tests (1017; quality, 1018/15823). The test now joins it at run time.
+f75b87a3fd25c08f514a88da29cb1f0a272d931b:tests/test_llm_check_record.py:jwt:393

@@ -11,12 +11,15 @@ notes: 'Published by CMS, a federal agency, with no copyright notice or redistri
   The mandatory control baseline for an ACA Administering Entity, read from Volume II''s `AE
   Mandatory Baseline` sheet. Volume I is the narrative PDF and holds no controls. CMS''s parameter
   decisions are written into the control text here rather than carried in a parameter table,
-  because ARC-AMPE states its controls already tailored.
+  because ARC-AMPE states its controls already tailored. A value CMS left to the entity
+  ("organization-defined personnel or roles") is written as the 800-53 placeholder where the
+  same control has a parameter of that label, and stays as CMS wrote it where none or several
+  do.
 
   CMS publishes a second, smaller baseline for Direct Enrollment Entities. It is distributed
   through CMS zONE, which requires requested access, so it is not fetched and not bundled
   — pass it to `etl-arc-ampe --export` if you have it.'
 source_ref: v1.02
 source_url: https://www.cms.gov/files/document/arc-ampevol2sspp-aca-aev102-50803212025.xlsx
-content_sha256: 6d86644d0c7b779c816d98f20d6009827bee766b9bacfe55a97a6935d7cdd169
-fetched_at: '2026-09-20'
+content_sha256: b9fd83a4f4c0ae735fb2960923e7bd2d0707f73b5bc7d5d66f721eb1136b151f
+fetched_at: '2026-10-25'

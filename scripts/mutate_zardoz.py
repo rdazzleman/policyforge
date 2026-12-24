@@ -43,8 +43,8 @@ from evals.runner import load_cases, load_corpora, run_case
 #: whole shell and so depends on two; it is swept under answering, where
 #: the rules it can actually fail on live.
 TARGETS = {
-    "routing": ("policyforge.zardoz.skills", "ROUTER_SYSTEM_PROMPT"),
-    "paraphrase": ("policyforge.zardoz.skills", "ROUTER_SYSTEM_PROMPT"),
+    "routing": ("policyforge.zardoz.routing", "ROUTER_SYSTEM_PROMPT"),
+    "paraphrase": ("policyforge.zardoz.routing", "ROUTER_SYSTEM_PROMPT"),
     "resolution": ("policyforge.zardoz.conversation", "RESOLVE_SYSTEM_PROMPT"),
     "expansion": ("policyforge.zardoz.paraphrase", "EXPANSION_SYSTEM_PROMPT"),
     "answering": ("policyforge.zardoz.answer", "SYSTEM_PROMPT"),

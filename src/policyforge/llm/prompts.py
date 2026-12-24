@@ -74,7 +74,7 @@ class Prompt:
     def fingerprint(self) -> str:
         """A stable short hash of the text as the model receives it.
 
-        Whitespace is not normalised and nothing is stripped. A prompt that
+        Whitespace is not normalized and nothing is stripped. A prompt that
         differs only in trailing spaces is a different prompt as far as the
         API is concerned, and a fingerprint that hid that would be lying
         about exactly the kind of change nobody remembers making.
@@ -139,9 +139,22 @@ def load_all() -> None:
     from policyforge.crosswalk import propose  # noqa: F401
     from policyforge.edit import apply, plan  # noqa: F401
     from policyforge.entail import llm_entailer  # noqa: F401
-    from policyforge.generate import acceptable_use, policy_group, policy_writer  # noqa: F401
+    from policyforge.frameworks import elements_propose  # noqa: F401
+    from policyforge.generate import (  # noqa: F401
+        acceptable_use,
+        plans,
+        policy_group,
+        policy_writer,
+    )
     from policyforge.synthesis import merge  # noqa: F401
-    from policyforge.zardoz import answer, conversation, discover, paraphrase, skills  # noqa: F401
+    from policyforge.zardoz import (  # noqa: F401
+        answer,
+        conversation,
+        discover,
+        paraphrase,
+        routing,
+        skills,
+    )
 
 
 def renames(recorded: dict[str, str]) -> list[tuple[str, str]]:

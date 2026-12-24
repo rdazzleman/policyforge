@@ -1,9 +1,9 @@
-"""The convergence table: which areas a security programme's reference
+"""The convergence table: which areas a security program's reference
 structures agree on (22, part 3; 5b's research in 5921, adopted by 80 in 5925
 and 5927).
 
 **What it is for.** The table chooses *default topics* for `policyforge init`.
-No document ever cites it: a citation converts an organisational choice into a
+No document ever cites it: a citation converts an organizational choice into a
 claim about its source, and a count of how many structures name an area is not
 a claim any of them makes.
 
@@ -82,6 +82,11 @@ class Area:
     #: the area is below the bar: the topic that takes their anchors, and
     #: keeps accountability (5927).
     merge_into: str = ""
+    #: For a conditional area that meets the bar: the anchors its topics hold
+    #: that every organization has whatever the fact says, as (the on-topic
+    #: that takes them when the fact is off, the anchors). Every other anchor
+    #: the area's topics hold is excluded by the fact (936; 80's 13226).
+    carry: tuple[tuple[str, tuple[str, ...]], ...] = ()
 
     @property
     def score(self) -> float:
@@ -99,7 +104,7 @@ class Area:
 
 def _row(row: str, *, partial: tuple[str, ...] = ()) -> dict[str, Cell]:
     """A table row from 'a | b | c | d | e': one text per structure, `-` for
-    none. A structure listed in `partial` is a parenthesised match."""
+    none. A structure listed in `partial` is a parenthesized match."""
     parts = [p.strip() for p in row.split("|")]
     if len(parts) != len(FRAMEWORKS):
         raise ValueError(f"a table row has one cell per structure: {row!r}")
@@ -174,7 +179,7 @@ AREAS: tuple[Area, ...] = (
     ),
     Area(
         "governance",
-        "Governance and programme",
+        "Governance and program",
         _row(
             "PL, PM | GV.OC/RR/PO/OV | Information Protection Program | - | the top policy",
             partial=("iso",),
@@ -208,6 +213,28 @@ AREAS: tuple[Area, ...] = (
         ("Secure Development Lifecycle",),
         condition="builds_software",
         merge_into="Change & Configuration Management",
+        # Not building software removes the developer's obligations and
+        # leaves the acquirer's, and the life cycle of what it runs. SR-9
+        # (tamper resistance) is the developer's; the acquirer's tamper
+        # obligations are SR-10 and SR-11 (80, on 938).
+        carry=(
+            (
+                "Business Associate & Vendor Risk",
+                (
+                    "SA-4",
+                    "SA-5",
+                    "SA-8",
+                    "SA-22",
+                    "SR-3",
+                    "SR-4",
+                    "SR-5",
+                    "SR-10",
+                    "SR-11",
+                    "SR-12",
+                ),
+            ),
+            ("Change & Configuration Management", ("SA-3", "SA-10")),
+        ),
     ),
     Area(
         "physical",
@@ -216,6 +243,8 @@ AREAS: tuple[Area, ...] = (
         ("Physical & Environmental Security",),
         condition="own_facilities",
         merge_into="Media Handling & Disposal",
+        # Telework happens with or without facilities of one's own.
+        carry=(("Endpoint Protection & Device Controls", ("PE-17",)),),
     ),
     Area(
         "media",
@@ -247,7 +276,7 @@ AREAS: tuple[Area, ...] = (
         merge_into="Identity Lifecycle & Access Review",
     ),
     # Not rows of 5921's table: 5925 splits Privacy out of Data Protection when
-    # the organisation handles PII or PHI, and the PHI rules add their two
+    # the organization handles PII or PHI, and the PHI rules add their two
     # topics. Scored as the data-protection row they come from (n = 5).
     Area(
         "privacy",
@@ -272,7 +301,7 @@ BY_ID = {a.id: a for a in AREAS}
 
 @dataclass(frozen=True)
 class AIBlock:
-    """The AI topics by the organisation's role (5925, rule 4)."""
+    """The AI topics by the organization's role (5925, rule 4)."""
 
     #: ISO/IEC 42001 Annex A and the AI RMF functions are the sources; the
     #: Annex A titles are unverified table data and are never cited.

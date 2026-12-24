@@ -4,10 +4,10 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "policyforge"
-version = "1.8.0"
+version = "1.9.1"
 description = "Cross-mapped compliance policy/standard/procedure generation from NIST 800-53, FedRAMP, ARC-AMPE, the HIPAA Security Rule, and (BYOC) HITRUST/GovRAMP."
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
 dependencies = [
@@ -23,7 +23,7 @@ dependencies = [
     "requests>=2.32.4",
     "markdownify>=0.13",
     # Writes the .xlsx System Security Plan workbook (ssp/workbook.py). xlsx is
-    # the open ISO/IEC 29500 format, so this needs no Excel licence and the
+    # the open ISO/IEC 29500 format, so this needs no Excel license and the
     # output opens natively in LibreOffice Calc.
     "openpyxl>=3.1",
 ]
@@ -31,15 +31,19 @@ dependencies = [
 [project.optional-dependencies]
 # No semgrep here. It pins its own dependencies exactly (click, jsonschema,
 # mcp, opentelemetry-*, pywin32 ...), and as a dev extra those pins became
-# this project's pins: every Dependabot bump of one of them could never
+# this project's pins: every bump of one of them could never
 # install. It runs from one container image pinned by digest instead
 # (scripts/semgrep_gate.py's SEMGREP_IMAGE) — see CONTRIBUTING.md.
 dev = [
     "pytest>=8.0",
-    # Runs the suite on every core (#86); the gate and CI both pass -n auto.
+    # Runs the suite in parallel (#86): CI passes -n auto; the gate passes
+    # -n <workers>, at most 6 by default (#556).
     "pytest-xdist>=3.8",
     # Selects the tests a change affects, from data the batch gate records (#291).
     "pytest-testmon>=2.2",
+    # A hung test fails at the limit named in [tool.pytest.ini_options] instead of
+    # spinning a core until someone notices (#683).
+    "pytest-timeout>=2.4",
     "bandit[toml]>=1.8",
     "pip-audit>=2.7",
     "pre-commit>=4.0",
@@ -94,6 +98,7 @@ packages = [
     "policyforge._bundled.frameworks",
     "policyforge.cli",
     "policyforge.content",
+    "policyforge.content.checks",
     "policyforge.crosswalk",
     "policyforge.edit",
     "policyforge.embed",
@@ -104,6 +109,8 @@ packages = [
     "policyforge.history",
     "policyforge.ingest",
     "policyforge.llm",
+    "policyforge.llm.boundary",
+    "policyforge.llm.ledger",
     "policyforge.mapping",
     "policyforge.mcp",
     "policyforge.org",
@@ -125,7 +132,7 @@ packages = [
 # Catalogs named one by one, never globbed: a glob would ship a licensed
 # export someone had put in their own checkout's data/frameworks/. Only the
 # README of a bring-your-own catalog ships. tests/test_scaffold.py checks
-# this list against each catalog's `licence:`.
+# this list against each catalog's `license:`.
 [tool.setuptools.package-data]
 "policyforge._bundled.frameworks" = [
     "arc-ampe/README.md",
@@ -173,6 +180,8 @@ packages = [
     "soc2-tsc/README.md",
 ]
 "policyforge._bundled.config" = ["config.example.yaml", "topics.example.yaml"]
+# NIST's Rev 4 to Rev 5 successor table (935), written by scripts/r4_successors.py.
+"policyforge.ingest" = ["nist_r4_successors.json"]
 
 [tool.bandit]
 exclude_dirs = ["tests", ".venv"]
@@ -183,14 +192,26 @@ exclude_dirs = ["tests", ".venv"]
 # part of the shipped package. Without this, `python -m pytest` works (it
 # puts the CWD on the path) and the bare `pytest` console script does not,
 # which is the kind of difference that passes locally and fails in CI.
-pythonpath = ["."]
+# `scripts` is there so a test imports a tool by name, with no `sys.path` line of its own. A child
+# process doesn't get this: one that imports a tool puts `scripts` on its own path.
+pythonpath = [".", "scripts"]
+# A test that runs past 300 s is hung, not slow: it fails naming itself rather than
+# holding a worker for a day (#683). The thread method is the one that works under
+# xdist on Windows; the signal method does not. A test that really needs longer
+# says so with @pytest.mark.timeout(N).
+timeout = 300
+timeout_method = "thread"
+markers = [
+    "tooling: team tooling tests (deselected on PR CI, run at the gate, at cut time, and on tooling diffs)",
+    "local_model: needs a real local model; deselected unless POLICYFORGE_ROUTING_MODEL names one",
+]
 
 [tool.ruff]
 # 100 rather than the 88 default: it matches the width this codebase was
 # already written to, so adopting a formatter reflows comments and docstrings
 # instead of rewriting almost every line of otherwise-fine code.
 line-length = 100
-target-version = "py310"
+target-version = "py311"
 extend-exclude = [".venv", "output", "local_content", "data"]
 
 [tool.ruff.lint]

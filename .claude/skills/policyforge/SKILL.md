@@ -1,6 +1,6 @@
 ---
 name: policyforge
-description: Operate the PolicyForge CLI in this repo to draft, publish, and version cross-mapped information-security policies/standards/procedures from NIST 800-53/FedRAMP/ARC-AMPE/HITRUST/GovRAMP. Use whenever the user asks to generate, draft, or update a policy/standard/procedure/SOP; synthesize or map compliance controls/frameworks; publish to or pull from Confluence; check what changed in a policy over time (version history/drift); or set up/troubleshoot the policyforge CLI (config.yaml, API key, llm-check, "temperature deprecated" errors). Covers the etl-oscal/etl-hipaa -> map -> synthesize -> generate -> export/import-confluence -> history pipeline, and the ssp (System Security Plan spreadsheet) output path.
+description: Operate the PolicyForge CLI in this repo to draft, publish, and version cross-mapped information-security policies/standards/procedures from NIST 800-53/FedRAMP/ARC-AMPE/HITRUST/GovRAMP. Use whenever the user asks to generate, draft, or update a policy/standard/procedure/SOP; synthesize or map compliance controls/frameworks; publish to or pull from Confluence; check what changed in a policy over time (version history/drift); or set up/troubleshoot the policyforge CLI (config.yaml, API key, llm-check, "temperature deprecated" errors). Covers the etl-oscal/etl-hipaa -> map -> synthesize -> generate -> publish/pull -> history pipeline, and the ssp (System Security Plan spreadsheet) output path.
 ---
 
 # PolicyForge operator skill
@@ -23,7 +23,11 @@ cover, read the guides at https://zardoz.io, and the module docstrings under
      in their *own* shell session (PowerShell: `$env:VAR = "..."`; cmd:
      `set VAR=...`; bash: `export VAR=...`). You likely can't set it for them if
      your shell tool is a different process than their interactive terminal —
-     say so plainly and ask them to run it themselves, then re-check.
+     say so plainly and ask them to run it themselves, then re-check. A
+     `VAR=...` line in a `.env` file in the project directory works too, for
+     the key variable a provider names (not bedrock's or vertex's credential
+     chains, and never a proxy or endpoint variable); `llm-check` lists the
+     names in it that are not read. Never read or print that file's values.
    - Any other error — read it; don't guess. AnthropicProvider/VertexProvider
      already retry once without `temperature` if a model rejects it as
      deprecated, so that specific failure mode is already handled.
@@ -36,9 +40,9 @@ the org's framework data.
 1. **`policyforge etl-oscal [--out <path>]`** — one-time (or
    refresh-on-demand): fetch NIST's OSCAL release of SP 800-53 Rev 5 into
    `data/frameworks/nist-800-53-r5/controls.json`, baseline-tagged. Skip if
-   that file already exists and is current. `policyforge etl-vault --controls-dir <path>` is the alternative for markdown-vault sources —
-   only needed if you want its "Cross-Framework Mappings" (FedRAMP) data,
-   which the OSCAL catalog doesn't carry.
+   that file already exists and is current. It's the only source of the
+   bundled 800-53 catalog: `etl-vault`, the markdown-vault loader, was
+   removed in 1.9.
    HIPAA equivalents, also one-time: **`policyforge etl-hipaa`** then
    **`policyforge etl-hipaa-crosswalk`** (the second attaches NIST's
    HIPAA-to-800-53 mapping; without it `synthesize` won't pull HIPAA in).
@@ -46,8 +50,9 @@ the org's framework data.
    the **licensed-framework plugin, distributed separately** from the public
    PolicyForge; to ask for it, the user emails info@zardoz.io with the subject
    "PolicyForge licensed-framework plugin". If it isn't installed, each command says so; don't promise
-   the user a parse, and see "Try `etl-hitrust`/`etl-govramp` before
-   `generate-parser`" below.
+   the user a parse. There is no other route to a parse:
+   `generate-parser`, which drafted a loader from a sample, was removed in
+   1.9.
    With the plugin, **`policyforge etl-hitrust --export <path>`**
    parses the user's own MyCSF export (CSV/TSV/XLSX/HTML/MHTML) and prints
    what it found. It writes nothing without `--out`, and `--out` refuses
@@ -110,46 +115,47 @@ Separate output path (not part of the Policy/Standard/Procedure chain):
   implementation narratives, so it prompts for confirmation first; pass
   `--no-narratives` to build the workbook without any LLM calls. Needs
   baseline-tagged control data (i.e. `etl-oscal` without `--no-baselines`)
-  for `--baseline` to work.
+  for `--baseline` to work. `--baseline` defaults to
+  `system.overall_categorization` in config; with neither set, drafting the
+  narratives is refused (`--no-narratives` then builds every control).
+  A control that a declared scope fact excludes (recorded by `init` in
+  `config/topics.yaml`, as `coverage` reads it) is written N/A, with the
+  fact as its reason and in the Scope column, and is not drafted.
 
 Optional, after generating:
 
-- **`policyforge export-confluence --doc <path> --space <KEY> --title "<title>" --host <url> [--parent-id <id>] [--dry-run]`**
-  — publish. Requires `CONFLUENCE_API_TOKEN` (and usually `CONFLUENCE_USERNAME`)
-  set in the user's shell. Always offer `--dry-run` first to show the
-  converted storage format before actually publishing, unless the user
-  clearly just wants it published.
+- **Publishing** is `policyforge publish` (below): each document declares its
+  page in its own frontmatter, and the command plans by default.
+  `export-confluence` was removed in 1.9.
 
-- **`policyforge import-confluence --tier <tier> --name <name> --space <KEY> --title "<title>" --host <url>`**
-  — pull the page's *current live* content back and diff it against the last
-  locally-recorded version for that tier/name (drift detection — did someone
-  hand-edit the published page?). `--name` must match the filename stem
-  `generate` used (e.g. `auth-mgmt` for `auth-mgmt.md`).
+- **Bringing a live edit home** is `policyforge pull` (below), and
+  `policyforge wiki-drift` says which pages changed on the wiki since they were
+  last published. `import-confluence` was removed in 1.9.
 
-- **`policyforge edit-confluence --instruction "<what to change>" --space <KEY> --title "<title>" --host <url> [--apply] [--yes] [--allow-macros]`**
-  — edit a live page from a plain-language instruction: fetch, plan, rewrite,
-  diff, publish. **Always run it without `--apply` first** and show the user
-  the plan and the diff; that form changes nothing in Confluence. Only add
-  `--apply` after they have seen it and said yes, and prefer letting the
-  command's own confirmation prompt run rather than passing `--yes`. If it
-  refuses because the page uses unsupported macros, do *not* reach for
-  `--allow-macros` on your own — tell the user what would be lost and let
-  them decide. If the output warns that framework citations or sections went
-  missing, surface that prominently: it means the rewrite dropped
-  traceability, and publishing it would be a compliance regression.
+- **`policyforge edit-topic --instruction "<what to change>" --topic-name "<topic>" --host <url> [--tiers standard,procedure] [--apply] [--yes] [--allow-macros]`**
+  — edit live pages from a plain-language instruction, across a topic's
+  Policy/Standard/Procedure set, resolving the pages from the `confluence:`
+  block in `config/topics.yaml` (`--tiers standard` edits one page). It
+  fetches, plans, rewrites, diffs and publishes, plans each page at its own
+  altitude, and leaves untouched any page whose plan comes back empty.
+  **Always run it without `--apply` first** and show the user the plan and the
+  diff; that form changes nothing in Confluence. Only add `--apply` after they
+  have seen it and said yes, and prefer letting the command's own confirmation
+  prompt run rather than passing `--yes`. With `--yes`, a page whose check came
+  back dirty stops the run with nothing published: re-run without it to review
+  and confirm. If it refuses because a page uses
+  unsupported macros, do *not* reach for `--allow-macros` on your own — tell
+  the user what would be lost and let them decide. If the output warns that
+  framework citations or sections went missing, surface that prominently: it
+  means the rewrite dropped traceability, and publishing it would be a
+  compliance regression. If a publish fails part-way through, the output names
+  which pages already landed; relay that exactly, because the set is then
+  inconsistent. (`edit-confluence`, the single-page form, was removed in 1.9.)
 
-- **`policyforge edit-topic --instruction "<what to change>" --topic-name "<topic>" --host <url> [--tiers standard,procedure] [--apply] [--yes]`**
-  — apply one instruction across a topic's whole Policy/Standard/Procedure
-  set, resolving the pages from the `confluence:` block in
-  `config/topics.yaml`. Prefer this over three `edit-confluence` runs when the
-  change plausibly touches more than one tier; it plans each page at its own
-  altitude and leaves untouched any page whose plan comes back empty. Same
-  gates as `edit-confluence` — dry run first, always. If a publish fails
-  part-way through, the output names which pages already landed; relay that
-  exactly, because the set is then inconsistent.
-
-- **`policyforge zardoz discover --space <KEY> [--host <url>] [--out <path>] [--no-llm]`**
-  — propose a `topics.yaml` for a space that has never been catalogued. Writes
+- **`policyforge zardoz discover --space <KEY> [--host <url>] [--out <path>] [--no-llm]`**,
+  or **`--content-dir <dir>`** for a markdown tree with no Confluence (default
+  `zardoz.content_dir`, then `docs/`)
+  — propose a `topics.yaml` for a space or tree that has never been cataloged. Writes
   `config/topics.proposed.yaml`, never `topics.yaml`, and every owner comes back
   `[UNASSIGNED]`. **Do not fill those owners in yourself** — ask the user which
   team owns each topic; guessing one into a compliance artifact is the failure
@@ -171,14 +177,19 @@ Optional, after generating:
   problem — run `coverage`), and `@unresolved-user` counts usually mean an Owner
   field that will read as blank. If sync reports it **refused to write** because
   it resolved nothing, do not reach for `--allow-empty` to make the message go
-  away — that clears a working corpus. Find out why nothing resolved. The shell
+  away — that clears a working corpus. Find out why nothing resolved. If sync
+  **refuses a corpus directory**, it found files it can't show are the tool's:
+  use the `--corpus-dir` it suggests, and don't clear the directory to get past
+  it unless the user says everything there came from a sync, as a refusal over
+  a broken manifest asks. `--adopt-corpus` is only for a corpus an earlier
+  version wrote. The shell
   is read-only: if the user wants a change made, it drafts an `edit-topic`
   command and you run that.
   Inside the shell it can also run read-only analyses — `/coverage`,
   `/parameters`, `/drift`, `/history`, `/check`, `/frameworks`, `/roles` — and a
   question routes to one automatically, printing `(ran /coverage)` first. Those
   reports are the deterministic command output verbatim, so **quote them rather
-  than summarising**; the whole design is that no model paraphrases the numbers.
+  than summarizing**; the whole design is that no model paraphrases the numbers.
   If a question routed somewhere wrong, the `(ran /...)` line is how you can
   tell — say so and re-ask rather than working from the wrong report.
   Zardoz cannot publish, edit or export: the Confluence write path is unreachable
@@ -236,7 +247,10 @@ Optional, after generating:
   commands write (`--name` is the page-title slug, e.g.
   `access-control-standard`); those entries print the plan that produced each
   revision, including what the model flagged and what it declined — that is
-  the answer to "why did this page change".
+  the answer to "why did this page change". Without `--tier` and `--name`
+  (or with one of them), `history` lists the documents that have history,
+  one line each with its version count and latest date; `--since <date>`
+  (UTC) answers "what changed since the last audit".
 
 - **`policyforge drift --controls <path> [--old <path>] [--content-dir <dir>] [--detail] [--fail-on-change]`**
   — after any ETL re-run, report what a catalog update changed and what it
@@ -249,11 +263,16 @@ Optional, after generating:
 
 - **`policyforge parameters --controls <path>... [--baseline <b>] [--topics <path>] [--group] [--init]`**
   — the ledger of organization-defined values. Run it before `synthesize` for a
-  new programme: 800-53 leaves ~1,200 values to the organization, and without a
+  new program: 800-53 leaves ~1,200 values to the organization, and without a
   decision recorded the model picks each one inside the prose, inconsistently.
   **Always scope it** (`--baseline`, `--topics`) — the whole catalog is a
   thousand parameters and is not a to-do list. `--group` orders by leverage.
   `--init` scaffolds the file and preserves existing decisions.
+  `parameters --fill <docs>` writes the ledger's decided values into documents
+  already drafted, where a `[Label]{KEY}` token names the key. It prints each
+  sentence as it is now and as it would be, and writes only with `--apply`.
+  **Show the user that plan before applying it:** a token with the wrong key
+  puts a real decision into the wrong sentence.
   **Do not fill in values yourself.** A frequency is a commitment the
   organization has to defend to an assessor; ask the user, and record their
   reasoning in `rationale`/`source`. A parameter left blank stays as
@@ -272,7 +291,7 @@ Optional, after generating:
   are substituted deterministically after generation, so `[Identity Provider]`
   becomes the configured name in every document or in none.
 
-- **`policyforge frameworks`** — list the catalogs on disk and their licence
+- **`policyforge frameworks`** — list the catalogs on disk and their license
   position. Exits 1 if licensed content is committed to a repository that has
   not declared `frameworks.allow_licensed_in_repo: true`.
 
@@ -298,20 +317,17 @@ Optional, after generating:
   you're asked to commit changes, `git status` first and make sure nothing
   under those paths is staged.
 
-- **Try `etl-hitrust`/`etl-govramp` before `generate-parser`.** With the
-  licensed-framework plugin installed (it is distributed separately), both are
-  implemented and neither makes an LLM call. They handle the exports seen so
-  far. Without the plugin, each says so and points to `generate-parser`. Reach
-  for codegen when the plugin isn't installed, or when the ETL command fails —
-  it names the fields or columns it could not find.
+- **`etl-hitrust`/`etl-govramp` need the licensed-framework plugin.** With it
+  installed (it is distributed separately), both are implemented and neither
+  makes an LLM call. Without it, each says so and says how to ask for it.
+  When one fails on an export, it names the fields or columns it could not
+  find: show the user that, and don't write a parser for them.
 
 - **Licensed content may only reach a local model, and this is enforced.**
-  A catalog whose `framework.yaml` says `licence: licensed`, one with no
+  A catalog whose `framework.yaml` says `license: licensed`, one with no
   manifest at all, or anything under `local_content/` is licensed content.
-  `synthesize` checks every `--controls` path before reading any of them, and
-  `generate-parser` checks its `--sample`; against a hosted provider
-  (Anthropic, Bedrock, Vertex, LiteLLM) both refuse and `--yes` does not get
-  past it. **This bites the ordinary case**: the "pass every framework's
+  `synthesize` checks every `--controls` path before reading any of them;
+  against a hosted provider (Anthropic, Bedrock, Vertex, LiteLLM) it refuses. **This bites the ordinary case**: the "pass every framework's
   controls.json" advice above sends a HITRUST or GovRAMP catalog to the
   model, so on a hosted provider it refuses.
 
@@ -319,7 +335,7 @@ Optional, after generating:
   the content class, the provider class and the reason — and offer the two
   real options: point `llm:` at a local model (Ollama, `base_url: http://localhost:11434/v1`) for that run, or synthesize from the
   public-domain catalogs alone. A third exists and is theirs to choose, not
-  yours: if their organisation has a data agreement that covers sending
+  yours: if their organization has a data agreement that covers sending
   licensed content to that hosted provider, they declare the provider under
   `llm.licensed_agreement` (provider; `base_url` or `vendor` where the
   provider is `openai-compat`, `local` or `litellm`; optionally model and
@@ -330,29 +346,12 @@ Optional, after generating:
   this machine is refused. `policyforge boundary` explains any refusal in
   full.
 
-- **`generate-parser` sends real file content to the LLM API.** The boundary
-  check above already refuses a licensed `--sample` on a hosted provider.
-  What it cannot decide is whether the user's licence permits this use at
-  all, even locally — so still confirm that with them rather than proceeding
-  because they asked. A synthetic/dummy sample needs no such confirmation.
-  Trimming the sample to a dozen rows with the header intact is usually
-  enough and sends far less.
-
-- **`generate-parser` output is a candidate, not a module.** It lands in
-  `output/parsers/`, is refused before it runs if it imports anything off
-  the allowlist or tries to write, and what passes is trial-run once under
-  an audit hook with the record count reported. **Do not pass `--promote`
-  on the user's behalf** unless they have read the candidate: the checks are
-  not a sandbox, and promotion is the step that puts model-written code on
-  the package's import path. When a candidate is refused, show the lines the
-  refusal names — do not edit the candidate to get past them.
-
 - **BYOC frameworks (HITRUST, GovRAMP) never go in `data/frameworks/` or get
   committed *to this repository*.** They live in `local_content/` (gitignored).
   **In a user's own repository the answer is often different**: their MyCSF
-  licence commonly permits their private repo to hold the export, and they
+  license commonly permits their private repo to hold the export, and they
   declare that with `frameworks.allow_licensed_in_repo: true`. Do not set that
-  flag on their behalf — it is a statement about their licence, and only they
+  flag on their behalf — it is a statement about their license, and only they
   can make it. If `check` reports a breach, explain what it means and let them
   decide. The licensing notes are at https://zardoz.io.
 
@@ -376,7 +375,10 @@ standard to Confluence."
 1. `generate --tier standard --synthesis output/synthesis/password-credential-management.md`
 1. `generate --tier policy --synthesis output/synthesis/password-credential-management.md --standard docs/standards/password-credential-management.md`
 1. Show the user both drafts before publishing anything.
-1. On confirmation: `export-confluence --doc docs/standards/password-credential-management.md --space <ask if unknown> --title "<from doc title>" --host <ask if unknown>`
+1. On confirmation: give the Standard a `confluence:` block in its frontmatter
+   (`space:` <ask if unknown>, `title:` from the doc title), run
+   `check`, then `publish --host <ask if unknown> --only password-credential-management`
+   and show the plan, then the same with `--apply`.
 
 Don't skip step 5 — these are compliance documents; publish only after the
 user has actually looked at the draft.

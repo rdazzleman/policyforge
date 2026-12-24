@@ -70,6 +70,16 @@ EXPANSION_TOKENS = _budget("POLICYFORGE_EXPANSION_TOKENS", 1500)
 #: One rewritten question that stands on its own.
 RESOLUTION_TOKENS = _budget("POLICYFORGE_RESOLUTION_TOKENS", 2000)
 
+#: How long a follow-up's rewrite on a local model may hold the turn, in seconds.
+#:
+#: Measured on qwen3:14b-pf32 with one attempt and no limit: 64 rewrites over two
+#: document sets, median about 11. 61 worked, 60 of them in 42 or less and one in
+#: 66.7; 3 came back empty after the whole budget, in 77 to 102. A second engineer's
+#: 34: 33 in 44 or less, one in 124.9. So 60 keeps 93 of the 95 that worked, and stops
+#: every empty one. What it loses is the rewrite, not the question, which goes on as
+#: typed and says so. A limit in seconds rather than tokens, so `_budget` doesn't read it.
+REWRITE_SECONDS = 60
+
 #: A grounded answer with a citation on every claim.
 #:
 #: 2048 since 1.3.0. Was 1024, and sized too close: in the truncation

@@ -4,7 +4,7 @@
 requirement text and its mappings are licensed content that no
 open-source project can redistribute. This directory holds no
 `controls.json` and no `framework.yaml` on purpose — a manifest here would
-make the licence check report a licensed catalog committed to a public
+make the license check report a licensed catalog committed to a public
 repository, which is exactly the thing it exists to catch.
 
 ## It is an add-on, not a standalone certification
@@ -22,12 +22,13 @@ anticipated one: the two catalogs *will* meet.
 ```
 HITRUST AI Security Certification  ->  hitrust-ai
 HITRUST AI                         ->  hitrust-ai
-HITRUST CSF                        ->  hitrust
+HITRUST CSF                        ->  hitrust-csf
 ```
 
-Both spellings are pinned in `mapping/crosswalk.FRAMEWORK_ALIASES` and
-tested. Without that pin the first-word fallback would key `HITRUST AI` to
-`hitrust` alongside the CSF, pooling their requirement ids — so a citation
+All three are pinned in `mapping/crosswalk.FRAMEWORK_ALIASES` and
+tested. Without the AI pin the first-word fallback would key `HITRUST AI`
+to `hitrust`, with any other HITRUST name that falls to its first word,
+pooling their requirement ids — so a citation
 to one could resolve against the other, silently, in a report whose whole
 purpose is that a citation can be followed.
 
@@ -41,14 +42,11 @@ beginning with a digit is not a tag at all, which is what made `45 CFR 171` and 
 licensed-framework plugin, which is distributed separately from the public
 PolicyForge (to ask for it, email [info@zardoz.io](mailto:info@zardoz.io?subject=PolicyForge%20licensed-framework%20plugin)).) That command hardcodes
 `FRAMEWORK = "HITRUST-CSF"` and stamps it on whatever it is given, so an
-AI export parsed through it arrives labelled as CSF content. Worse, a CSF
+AI export parsed through it arrives labeled as CSF content. Worse, a CSF
 export and an AI export both come out under one framework name, and their
 requirement ids pool into a single bucket — the collision the alias pin
 above exists to prevent, arriving through the loader instead of through
 the key.
-
-`generate-parser --framework` accepts `hitrust` and `govramp` only, so it
-cannot draft one for this either.
 
 Until a loader exists, parse it yourself and **declare the name beside the
 data**, in your own repository rather than this one:
@@ -58,7 +56,7 @@ data**, in your own repository rather than this one:
 id: hitrust-ai
 name: HITRUST AI Security Certification
 licence: licensed
-source: MyCSF export, under our own licence
+source: MyCSF export, under our own license
 ```
 
 The `name` is what a citation has to match, so write one of the two
@@ -66,14 +64,14 @@ spellings above rather than inventing a third.
 
 ## If your own repository may hold it
 
-Your MyCSF licence very likely permits your *private* repository to carry
+Your MyCSF license very likely permits your *private* repository to carry
 the export, even though this public one cannot. That is a decision only
 the repository owner can make, so it is declared rather than assumed — in
 your `config.yaml`:
 
 ```yaml
 frameworks:
-  allow_licensed_in_repo: true    # our MyCSF licence permits this
+  allow_licensed_in_repo: true    # our MyCSF license permits this
 ```
 
 Keep the export itself in `local_content/`, which is gitignored, and write

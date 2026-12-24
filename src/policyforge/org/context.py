@@ -6,7 +6,9 @@ Two halves, and the second is the point.
 config files people already maintain must keep working, so a list is still
 valid and still means "these products exist, work out where they go". A
 mapping is the richer form: `identity_provider: Okta` says what Okta is
-*for*, which is the only fact a substitution needs.
+*for*, which is the only fact a substitution needs. The two go together
+in one mapping: the tools that fit no role are listed under its `other`
+key (`roles.UNKEYED_VENDORS_KEY`) and read exactly as a plain list's are.
 
 **Filling in** happens after the model has written the document, not inside
 the prompt. That ordering is the whole reason this module exists. Asking a
@@ -29,8 +31,9 @@ import re
 from dataclasses import dataclass, field
 
 from policyforge.content.tags import is_citation_tag, is_unresolved_citation
+from policyforge.parameters.tokens import KEY_AFTER_BRACKET_RE
 
-from .roles import TEAM_ROLES, VENDOR_ROLES, Role, resolve_role
+from .roles import TEAM_ROLES, UNKEYED_VENDORS_KEY, VENDOR_ROLES, Role, resolve_role
 
 #: Matches `[Identity Provider]` and the hedged `[Identity Provider - Okta]`
 #: form a model writes when it has been given a name but is unsure the role
@@ -51,7 +54,7 @@ _HEDGE_DASHES = "".join(chr(code) for code in (0x2014, 0x2013, 0x2D))
 #: longest first, tried before the generic label class below, which is
 #: unchanged. One declared label, "Governance, Risk and Compliance", has a
 #: comma the generic class can't read, so it was never filled or reported.
-#: Widening the class to take a comma would make every capitalised bracketed
+#: Widening the class to take a comma would make every capitalized bracketed
 #: list in prose (`[Access Control, Audit]`) a placeholder; a literal matches
 #: only exactly a declared label, so nothing else newly matches.
 #:
@@ -87,7 +90,7 @@ def placeholder_pattern(labels) -> re.Pattern:
         for label in sorted(set(labels), key=lambda label: (-len(label), label))
     )
     return re.compile(
-        # One character, or one balanced parenthesised group, per step (#268:
+        # One character, or one balanced parenthesized group, per step (#268:
         # `(SIEM)`, `(IDS/IPS)`, no nesting). Not `(?:[...]+|\(...\))*`: a
         # repeated group whose branch repeats too backtracks exponentially on
         # a bracket that never closes (ba measured 4.5 s at 24 characters on
@@ -166,7 +169,7 @@ class OrgProfile:
     name: str = ""
     industry: str = ""
     #: Products named with no role attached. Still passed to the generator,
-    #: which infers what it can — the old behaviour, kept because config
+    #: which infers what it can — the old behavior, kept because config
     #: files in the wild use it.
     unkeyed_vendors: list[str] = field(default_factory=list)
     vendors: dict[str, Assignment] = field(default_factory=dict)
@@ -183,20 +186,61 @@ class OrgProfile:
         """Placeholder label -> the value that replaces it, lowercased keys."""
         return {a.role.label.lower(): a.value for a in self.assignments}
 
+    def owning_teams(self, owner: str) -> list[Assignment]:
+        """The teams a topic whose owner is `owner` belongs to (552, product's
+        ruling 7906): each team whose configured name it is, the name the
+        documents print as their `owner:`, or whose function label it is,
+        keyed as `substitutions` keys a label, the table that fills
+        `[Security Operations]` with that team's name. Each is matched as
+        `placeholder_pattern` reads a declared label (ruling 7918): the first
+        character as declared, the rest in any case, so `security operations`
+        is no team's, as `generate` leaves `[security operations]` unfilled.
+        Nothing else matches: `IAM Engineering` is no team's unless a team is
+        named that."""
+        key = owner.strip()
+        return [
+            a
+            for a in self.teams.values()
+            if key
+            and any(
+                key[0] == name[:1] and key[1:].lower() == name[1:].lower()
+                for name in (a.value.strip(), a.role.label)
+            )
+        ]
 
-def _parse(raw, roles: dict[str, Role]) -> tuple[dict[str, Assignment], list[str], list[str]]:
-    """Read a role mapping, tolerating the legacy list form."""
+
+def _unkeyed(items: list) -> list[str]:
+    return [str(item) for item in items if str(item).strip()]
+
+
+def _parse(
+    raw, roles: dict[str, Role], *, unkeyed_key: str | None = None
+) -> tuple[dict[str, Assignment], list[str], list[str]]:
+    """Read a role mapping, tolerating the legacy list form.
+
+    With `unkeyed_key`, that key in a mapping holds the names that fit no
+    role, a list (or one name), read as the legacy list is (657). Without
+    it, or holding anything else, the key is `unknown` like any non-role.
+    """
     if not raw:
         return {}, [], []
     if isinstance(raw, list):
-        return {}, [str(item) for item in raw if str(item).strip()], []
+        return {}, _unkeyed(raw), []
 
     if not isinstance(raw, dict):
         return {}, [], []
 
     assignments: dict[str, Assignment] = {}
+    unkeyed: list[str] = []
     unknown: list[str] = []
     for key, value in raw.items():
+        if unkeyed_key and str(key).strip().lower() == unkeyed_key:
+            if isinstance(value, list):
+                unkeyed += _unkeyed(value)
+                continue
+            if isinstance(value, str):
+                unkeyed += _unkeyed([value])
+                continue
         text = str(value).strip() if value is not None else ""
         if not text:
             continue
@@ -205,13 +249,15 @@ def _parse(raw, roles: dict[str, Role]) -> tuple[dict[str, Assignment], list[str
             unknown.append(str(key))
             continue
         assignments[role.key] = Assignment(role=role, value=text)
-    return assignments, [], sorted(unknown)
+    return assignments, unkeyed, sorted(unknown)
 
 
 def load_org_profile(config: dict) -> OrgProfile:
     """Build a profile from the `org:` block of a loaded config."""
     org = (config or {}).get("org") or {}
-    vendors, unkeyed, unknown_vendors = _parse(org.get("vendors"), VENDOR_ROLES)
+    vendors, unkeyed, unknown_vendors = _parse(
+        org.get("vendors"), VENDOR_ROLES, unkeyed_key=UNKEYED_VENDORS_KEY
+    )
     teams, unkeyed_teams, unknown_teams = _parse(org.get("teams"), TEAM_ROLES)
 
     return OrgProfile(
@@ -231,14 +277,14 @@ def org_actors(config: dict) -> tuple[str, ...]:
     """The names the organization acts under, from its own config (#323).
 
     Its name, and every team and vendor name it declares, whatever the key:
-    a recognised role, an unrecognised key, or a plain list. The Playbook
+    a recognized role, an unrecognized key, or a plain list. The Playbook
     gate refuses one of these opening a clause after "NIST suggests ...",
     because that clause is the organization committing. Derived from config,
     never typed, so it cannot drift from the organization it describes.
 
     **Read from the raw `org:` block, not from `load_org_profile`** (9b on
-    #329). The profile keeps only names under a role it recognises, and sends
-    an unrecognised key such as `it_ops: IT Ops`, or an unkeyed team list, to
+    #329). The profile keeps only names under a role it recognizes, and sends
+    an unrecognized key such as `it_ops: IT Ops`, or an unkeyed team list, to
     `unknown`, which holds the KEYS and not the names. For substitution that
     is right. Here it dropped actors the organization had declared, so
     "..., and IT Ops will adopt it" passed.
@@ -255,7 +301,9 @@ def org_actors(config: dict) -> tuple[str, ...]:
     names = [org.get("name")]
     for block in (org.get("teams"), org.get("vendors")):
         if isinstance(block, dict):
-            names += list(block.values())
+            # A list under a key is names too: `other: [Wiz]` (657).
+            for value in block.values():
+                names += value if isinstance(value, list) else [value]
         elif isinstance(block, list):
             names += block
     return tuple(dict.fromkeys(n.strip() for n in names if isinstance(n, str) and n.strip()))
@@ -302,12 +350,13 @@ class SubstitutionResult:
     @property
     def unfilled(self) -> list[str]:
         """The rest of `outstanding`: neither an unresolved citation nor a
-        declared role. Mostly organisation-defined parameter values the
+        declared role. Mostly organization-defined parameter values the
         model named itself (`[Access Review Frequency]`), plus systems and
         roles the vocabulary doesn't declare (`[Certificate Authority]`,
-        `[CISO]`). Nothing here says which a label is: that needs the
-        parameter's identity carried through generation (#240), so the
-        advice names both places (80's ruling 3918 on #228).
+        `[CISO]`). No config key fills any of them: a parameter's value
+        reaches a document only through a keyed token (240), which is not
+        counted here, and the role vocabulary is the engine's, so config
+        can't add a role to it (80's ruling 8821 on 607).
 
         `roles_left`, `unfilled` and `unresolved_citations` partition
         `outstanding`: their lengths always sum to it."""
@@ -315,11 +364,24 @@ class SubstitutionResult:
         return [label for label in self.outstanding if label not in known]
 
 
-#: The labels the fill pass can fill, lowercased as `OrgProfile.substitutions`
-#: keys them: every declared vendor and team role (#228).
-_ROLE_LABELS = frozenset(
-    role.label.lower() for role in (*VENDOR_ROLES.values(), *TEAM_ROLES.values())
-)
+#: Each declared role's setting, keyed by its label lowercased as
+#: `OrgProfile.substitutions` keys it (607): the config key that fills a
+#: placeholder with that label. No label is both a vendor's and a team's (a
+#: test holds it), so no label names two settings.
+_ROLE_SETTINGS = {
+    **{role.label.lower(): f"org.vendors.{role.key}" for role in VENDOR_ROLES.values()},
+    **{role.label.lower(): f"org.teams.{role.key}" for role in TEAM_ROLES.values()},
+}
+
+#: The labels the fill pass can fill: every declared vendor and team role (#228).
+_ROLE_LABELS = frozenset(_ROLE_SETTINGS)
+
+
+def role_setting(label: str) -> str | None:
+    """The config setting that fills a placeholder labeled `label`
+    (`org.vendors.identity_provider` for `Identity Provider`), matched as the
+    fill pass matches it, or None when no declared role has that label."""
+    return _ROLE_SETTINGS.get(label.lower())
 
 
 def apply_substitutions(
@@ -347,6 +409,12 @@ def apply_substitutions(
     prose: list[str] = []
 
     def _replace(match: re.Match) -> str:
+        if KEY_AFTER_BRACKET_RE.match(match.string, match.end()):
+            # A parameter token, `[Account Review Frequency]{AC-2/frequency}`
+            # (240): its label names a parameter's decision, not a role, and
+            # filling it would leave the key behind a role's value. Reported
+            # by `generate` as a parameter, so it is not counted here.
+            return match.group(0)
         if is_citation_tag(match.group(0), scope):
             # `[NIST 800-53 AC-2]` cites a framework; it is not an unfilled
             # role, so it is neither filled nor reported (#189).

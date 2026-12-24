@@ -3,7 +3,7 @@
 Answers the two questions that sink a compliance program, both of which are
 set arithmetic once topics are declared — no LLM involved:
 
-* **Orphaned** — an in-scope control no topic claims. Nobody is doing it, and
+* **Orphaned** — an in-scope control no owned topic claims. Nobody is doing it, and
   nobody knows nobody is doing it.
 * **Contested** — an in-scope control two or more topics claim. This is the
   worse failure of the two: on paper it looks covered, while each owner
@@ -32,6 +32,12 @@ owned control is recorded as covering it, and that is a question for a
 person, not a count to fold into "covered". A pair with no recorded
 relationship counts as reaching the requirement, which is what every pair
 did before relationships were recorded.
+
+**Excluded by scope is not orphaned.** A control no topic claims because a
+scope fact the organization declared turns its area off (`own_facilities:
+false` and the PE family) is reported under that fact, and so is a framework
+requirement every control it maps to is excluded that way (936). It is the
+organization's declaration, visible, and changing the fact brings it back.
 """
 
 from __future__ import annotations
@@ -40,7 +46,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 
 from policyforge.frameworks.vacated import VACATED
-from policyforge.ingest.schema import MATURITY, Control, Requirement
+from policyforge.ingest.schema import ADDON, Control
 from policyforge.mapping.crosswalk import normalize_framework
 from policyforge.topics.anchoring import parent_of
 from policyforge.topics.registry import Topic
@@ -100,8 +106,8 @@ class FrameworkCoverage:
     #: control (80's ruling on #408). Empty for a framework with none.
     family_links: dict[str, list[str]] = field(default_factory=dict)
     #: For a per-level framework: the level scoping it was counted under, as
-    #: the report prints it (#283), or "" when none is declared and every
-    #: level is counted.
+    #: the report prints it (#283), or "" when none is declared and the
+    #: framework is read at `UNDECLARED`: every maturity level, no overlay (982).
     scoping: str = ""
     #: {requirement counted: why}, where a reference had no statement at the
     #: declared maturity level and a lower one stood in (80's ruling on #283).
@@ -111,14 +117,44 @@ class FrameworkCoverage:
     #: requirement count (80's ruling on #5: anything scoped out is named).
     #: Pairs, not a mapping: two requirements can share an id (a real
     #: export has six), and each is one requirement to account for.
-    #: Empty where no scope is declared, since then every level is counted.
+    #: Undeclared, it holds the overlays left out (`OVERLAY_NOT_DECLARED`, 982).
     scoped_out: dict[str, list[tuple[str, str]]] = field(default_factory=dict)
+    #: For a per-level framework: {add-on level: its statements counted}, the
+    #: framework's own levels beside the ladder (982 part 2), so the report
+    #: can name the add-ons in play and the key that narrows them. Empty when
+    #: the catalog names no add-on level, or the scope lists none.
+    addons_counted: dict[str, int] = field(default_factory=dict)
     #: HITRUST only: {level label: requirements at it} for every label at the
     #: report's 36-character level-name width (#27). Whether each was cut
     #: can't be told from the catalog, since a real name can be that long;
     #: named here so a user declaring a level sees the name as it is written
     #: (80's ruling on #27, comment 415). Empty for every other framework.
     levels_at_cut_width: dict[str, int] = field(default_factory=dict)
+    #: Requirements in `uncovered` that a proposed overlay row, not yet
+    #: reviewed, links to an owned control: accepting it would reach them
+    #: (897). A subset of `uncovered`, so nothing is counted twice, and
+    #: never reach: a proposal is nobody's decision.
+    awaiting_review: list[str] = field(default_factory=list)
+    #: {requirement in `uncovered`: the declared facts} where every control
+    #: the crosswalk maps it to is excluded by a scope fact (936). A subset of
+    #: `uncovered`, like `awaiting_review`, so the total is unchanged.
+    excluded_by_scope: dict[str, list[str]] = field(default_factory=dict)
+    #: Requirements in `covered` or `partial` reached only through NIST's Rev 4
+    #: successor table (935): the source named a Rev 4 id Rev 5 dropped, and an
+    #: owned control is NIST's successor for it. The route is `r4-successor`;
+    #: such a pair reads `source-untyped`, so these are in `partial` unless an
+    #: accepted overlay row says otherwise.
+    r4_successor: list[str] = field(default_factory=list)
+    #: Requirements an owned topic anchors directly, by their own id, in a
+    #: catalog still measured through its crosswalk (`CROSSWALKED_ANCHORS`,
+    #: HITRUST; 934): the `registry-direct` route. Each is in `covered`, so
+    #: nothing is counted twice; listed here so the route is named.
+    registry_direct: list[str] = field(default_factory=list)
+    #: {requirement in `registry_direct`: the owned topics anchoring it,
+    #: sorted} (978), so a reader can place each by its topic without reading
+    #: the registry. Its keys are `registry_direct`'s; an unowned topic's
+    #: anchor reaches nothing, so it names nothing here either.
+    registry_direct_by: dict[str, list[str]] = field(default_factory=dict)
 
     @property
     def total(self) -> int:
@@ -126,210 +162,26 @@ class FrameworkCoverage:
 
 
 # ---- scoping a per-level framework to the levels that apply (#283) ----------
-
-
-class ScopingError(ValueError):
-    """`frameworks.scoping` in config cannot be applied as written (#283): an
-    unknown overlay, a maturity that is not a level, or a key naming no loaded
-    per-level framework. A `ValueError`, so existing handlers still catch it;
-    its own type so the CLI and the shell can show it as a refusal, with its
-    message, and not as a traceback (1d on #461)."""
-
-
-@dataclass(frozen=True)
-class LevelScope:
-    """Which levels of a per-level framework apply to this organisation, as
-    its config declares them (80's ruling on #283). Organisation-wide: the
-    levels follow from its own scoping answers, not from a topic.
-
-    `maturity` is the level it is assessed at: per reference, the highest
-    maturity statement AT OR BELOW it is counted, since the maturity levels
-    are alternatives. `overlays` are switched on by name and are additive.
-    `maturity` None means undeclared, so every maturity level is counted."""
-
-    maturity: int | None = None
-    overlays: tuple[str, ...] = ()
-
-
-def level_scopes(config: dict | None = None) -> dict[str, LevelScope]:
-    """`frameworks.scoping` in config: {framework key: its LevelScope}.
-
-    For example, `frameworks: {scoping: {hitrust: {maturity: 2, overlays: [...]}}}`.
-    A maturity that is not a positive integer is refused, naming it."""
-    from policyforge.frameworks.registry import frameworks_config
-
-    scopes: dict[str, LevelScope] = {}
-    for name, block in (frameworks_config(config).get("scoping") or {}).items():
-        block = block or {}
-        maturity = block.get("maturity")
-        if maturity is not None and (
-            isinstance(maturity, bool) or not isinstance(maturity, int) or maturity < 1
-        ):
-            raise ScopingError(
-                f"frameworks.scoping.{name}.maturity must be a level number (1, 2, 3 ...), "
-                f"not {maturity!r}."
-            )
-        overlays = tuple(str(o) for o in (block.get("overlays") or ()))
-        scopes[normalize_framework(str(name))] = LevelScope(maturity, overlays)
-    return scopes
-
-
-def _label_key(label: str) -> str:
-    """A level label as matching reads it (80's ruling on #283): whitespace
-    normalised, case folded, and a leading "Level" dropped, so a declared
-    `hipaa` matches the export's `Level  HIPAA`."""
-    words = label.split()
-    if words and words[0].casefold() == "level":
-        words = words[1:]
-    return " ".join(words).casefold()
-
-
-def _maturity_number(label: str) -> int | None:
-    key = _label_key(label)
-    return int(key) if key.isdigit() else None
-
-
-#: Why a declared scope leaves a requirement out, as `FrameworkCoverage.
-#: scoped_out` keys them and the report prints them, in this order. The
-#: first is the one that shrinks the population of REFERENCES (1d on #461).
-NO_STATEMENT_AT_OR_BELOW = "reference not counted: no statement at or below the declared level"
-ABOVE_DECLARED = "above the declared maturity level"
-SUPERSEDED = "a higher statement at or below the declared level is counted instead"
-UNNUMBERED = "maturity label is not a level number"
-OVERLAY_NOT_DECLARED = "overlay not declared"
-SCOPED_OUT_KINDS = (
-    NO_STATEMENT_AT_OR_BELOW,
+# The reader moved to `frameworks.levels` (982), which every consumer of a
+# per-level catalog reads through; these names stay importable from here.
+from policyforge.frameworks.levels import (  # noqa: E402, F401
     ABOVE_DECLARED,
-    SUPERSEDED,
-    UNNUMBERED,
+    NO_STATEMENT_AT_OR_BELOW,
     OVERLAY_NOT_DECLARED,
+    SCOPED_OUT_KINDS,
+    SUPERSEDED,
+    UNDECLARED,
+    UNNUMBERED,
+    LevelScope,
+    ScopingError,
+    _label_key,
+    _maturity_number,
+    _scoped_requirements,
+    level_scopes,
+    refuse_unmatched_scopes,
+    scope_for,
+    scoped_out_levels,
 )
-
-
-def _scoped_requirements(
-    controls: list[Control], framework: str, scope: LevelScope
-) -> tuple[list[str], dict[str, str], dict[str, list[tuple[str, str]]]]:
-    """The requirement ids of `controls` that `scope` counts; the ones
-    counted at a lower maturity level than declared, with why; and every
-    other requirement, by the kind of reason it is not counted, with why.
-
-    Each requirement lands in exactly one of `counted` and the scoped-out
-    kinds, so the two together are the catalog's whole requirement set:
-    nothing a scope leaves out goes unnamed (80's ruling on #5).
-
-    Overlays are matched against the catalog's OWN label set; one that
-    matches none is refused, naming the nearest labels it has, because a
-    misspelt overlay would otherwise count nothing, silently."""
-    import difflib
-
-    overlay_labels = {
-        _label_key(r.level): r.level
-        for c in controls
-        for r in c.requirements
-        if r.level_kind != MATURITY
-    }
-    wanted: set[str] = set()
-    for declared in scope.overlays:
-        key = _label_key(declared)
-        if key not in overlay_labels:
-            nearest = difflib.get_close_matches(key, list(overlay_labels), n=3, cutoff=0.5)
-            shown = ", ".join(repr(overlay_labels[k]) for k in nearest) or "none close"
-            raise ScopingError(
-                f"frameworks.scoping.{framework}.overlays: {declared!r} is not an overlay level in "
-                f"the loaded {framework} catalog (nearest: {shown})."
-            )
-        wanted.add(key)
-
-    counted: list[str] = []
-    stood_in: dict[str, str] = {}
-    scoped_out: dict[str, list[tuple[str, str]]] = {}
-
-    def leave_out(kind: str, requirement_id: str, why: str) -> None:
-        scoped_out.setdefault(kind, []).append((requirement_id, why))
-
-    for control in controls:
-        maturity = [r for r in control.requirements if r.level_kind == MATURITY]
-        if scope.maturity is None:
-            # No maturity declared: every maturity statement counts, as with
-            # no scope at all, numbered or not. Only overlays are scoped.
-            counted.extend(r.requirement_id for r in maturity)
-        else:
-            numbered: list[tuple[int, Requirement]] = []
-            for r in maturity:
-                n = _maturity_number(r.level)
-                if n is None:
-                    leave_out(
-                        UNNUMBERED,
-                        r.requirement_id,
-                        f"{r.level!r} cannot be placed against Level {scope.maturity}",
-                    )
-                else:
-                    numbered.append((n, r))
-            eligible = [(n, r) for n, r in numbered if n <= scope.maturity]
-            chosen = None
-            if eligible:
-                level, chosen = max(eligible, key=lambda pair: pair[0])
-                counted.append(chosen.requirement_id)
-                if level < scope.maturity:
-                    stood_in[chosen.requirement_id] = (
-                        f"{chosen.level}: no Level {scope.maturity} statement for "
-                        f"{control.control_id}"
-                    )
-            for n, r in numbered:
-                if r is chosen:
-                    continue
-                if chosen is None:
-                    leave_out(
-                        NO_STATEMENT_AT_OR_BELOW,
-                        r.requirement_id,
-                        f"{r.level}: {control.control_id} has no statement at or below "
-                        f"Level {scope.maturity}",
-                    )
-                elif n > scope.maturity:
-                    leave_out(ABOVE_DECLARED, r.requirement_id, f"{r.level}")
-                else:
-                    leave_out(
-                        SUPERSEDED,
-                        r.requirement_id,
-                        f"{r.level}: {chosen.level} is counted for {control.control_id}",
-                    )
-        for r in control.requirements:
-            if r.level_kind == MATURITY:
-                continue
-            if _label_key(r.level) in wanted:
-                counted.append(r.requirement_id)
-            else:
-                leave_out(OVERLAY_NOT_DECLARED, r.requirement_id, r.level)
-    return counted, stood_in, scoped_out
-
-
-def scoped_out_levels(
-    controls: list[Control], scopes: dict[str, LevelScope]
-) -> dict[tuple[str, str], str]:
-    """`{(framework key, requirement id): why}` for every level requirement
-    the declared `scopes` leave out, by the rule `coverage` counts with.
-
-    For synthesis (#416): a level statement coverage does not count is not
-    sent to the model either, so the two never disagree about which levels
-    apply.
-
-    A scope key naming no loaded per-level framework is NOT refused here
-    (9b on PR 419): `synthesize` loads the catalogs a run lists, a subset by
-    design, so a key for a catalog left out of this run is not a typo.
-    `coverage` counts every loaded catalog and still refuses one."""
-    by_framework: dict[str, list[Control]] = {}
-    for control in controls:
-        if control.requirements:
-            by_framework.setdefault(normalize_framework(control.framework), []).append(control)
-    out: dict[tuple[str, str], str] = {}
-    for framework, scoped in by_framework.items():
-        if framework not in scopes:
-            continue
-        _, _, scoped_out = _scoped_requirements(scoped, framework, scopes[framework])
-        for kind, pairs in scoped_out.items():
-            for requirement_id, why in pairs:
-                out[(framework, requirement_id)] = f"{kind}: {why}"
-    return out
 
 
 def _describe(scope: LevelScope) -> str:
@@ -339,7 +191,10 @@ def _describe(scope: LevelScope) -> str:
         else "every maturity level (none declared)"
     )
     overlays = f"overlays {', '.join(scope.overlays)}" if scope.overlays else "no overlays"
-    return f"{maturity}; {overlays}"
+    if scope.addons is None:
+        return f"{maturity}; {overlays}"
+    addons = f"add-ons {', '.join(scope.addons)}" if scope.addons else "no add-ons"
+    return f"{maturity}; {addons}; {overlays}"
 
 
 @dataclass
@@ -357,8 +212,22 @@ class CoverageReport:
     in_scope: list[str] = field(default_factory=list)
     #: requirement id -> the single topic that owns it
     covered: dict[str, str] = field(default_factory=dict)
-    #: in-scope ids no topic claims
+    #: in-scope ids no owned topic claims
     orphaned: list[str] = field(default_factory=list)
+    #: declared fact ("own_facilities: false") -> in-scope ids no owned topic
+    #: claims because that fact turns their area off (936). Not in `orphaned`;
+    #: `in_scope` is covered, contested, orphaned and these.
+    excluded_by_scope: dict[str, list[str]] = field(default_factory=dict)
+    #: The registry has no `excluded_by_scope:` while a declared fact leaves
+    #: an area out: it was written before `init` wrote one, so what the fact
+    #: excludes reads as orphaned, which is not a measured zero (936).
+    registry_predates_scope_exclusions: bool = False
+    #: fact as the registry recorded it -> what config.yaml declares for it
+    #: now ("" when nothing): the record no longer holds, so its controls read
+    #: as orphaned, not excluded (80 at 936/13312).
+    stale_scope_facts: dict[str, str] = field(default_factory=dict)
+    #: topics with no owner, whose anchors claim nothing
+    unowned_topics: list[str] = field(default_factory=list)
     #: requirement id -> the competing topic names
     contested: dict[str, list[str]] = field(default_factory=dict)
     #: topic name -> anchors that match no control in the catalog (typos)
@@ -417,13 +286,17 @@ def adopted_frameworks(topics, controls) -> set[str]:
     brings all 91 into scope. Anything finer would make coverage
     unfalsifiable, since a registry would only ever be measured against
     what it had already claimed.
+
+    A catalog still measured through its crosswalk (HITRUST, 934) is never
+    adopted here: anchoring one of its requirements adds a route on its own
+    row, not its catalog to this denominator.
     """
-    from policyforge.mapping.crosswalk import anchors_a_topic
+    from policyforge.mapping.crosswalk import measured_by_ownership
 
     anchored = {a for topic in topics for a in topic.nist_controls}
     adopted = set()
     for control in controls:
-        if not anchors_a_topic(control.framework):
+        if not measured_by_ownership(control.framework):
             continue
         identifiers = {control.control_id} | {e.enhancement_id for e in control.enhancements}
         if identifiers & anchored:
@@ -440,7 +313,7 @@ def split_by_adoption(topics, controls):
     from the denominator is right; making it invisible is not, or the
     exclusion becomes a place for a framework to hide.
     """
-    from policyforge.mapping.crosswalk import anchors_a_topic
+    from policyforge.mapping.crosswalk import measured_by_ownership
 
     adopted = adopted_frameworks(topics, controls)
 
@@ -462,12 +335,12 @@ def split_by_adoption(topics, controls):
     # adopts 800-53 and is never empty.
     if not adopted:
         adopted = {
-            normalize_framework(c.framework) for c in controls if anchors_a_topic(c.framework)
+            normalize_framework(c.framework) for c in controls if measured_by_ownership(c.framework)
         }
 
     in_scope, unadopted, reachable = [], [], []
     for control in controls:
-        if not anchors_a_topic(control.framework):
+        if not measured_by_ownership(control.framework):
             reachable.append(control)
         elif normalize_framework(control.framework) in adopted:
             in_scope.append(control)
@@ -490,7 +363,7 @@ def unadopted_note(unadopted) -> list[str]:
         "Bundled, anchorable, and not adopted",
         "-" * 60,
         "  These are excluded from the numbers above, because a catalog no",
-        "  topic anchors is not a gap in your programme -- it is a framework",
+        "  topic anchors is not a gap in your program -- it is a framework",
         "  you have not taken on. Anchoring any one of its identifiers brings",
         "  the whole catalog into scope.",
     ]
@@ -504,7 +377,7 @@ def scope_label(controls, baseline: str | None = None) -> str:
 
     **A percentage whose denominator can change without the reader being
     told is not a measurement.** When the AI RMF became anchorable the
-    programme headline fell 80.3% -> 73.7% with the numerator unchanged
+    program headline fell 80.3% -> 73.7% with the numerator unchanged
     at 814: ninety-one requirements arrived that a topic *could* own and
     none yet does. That is real information and it is indistinguishable,
     from the number alone, from work having been lost.
@@ -534,6 +407,19 @@ def _in_scope_pairs(controls: list[Control]) -> list[tuple[str, str]]:
     return pairs
 
 
+def enhancement_children(controls: list[Control]) -> dict[str, list[str]]:
+    """The ids each id of `controls` is the parent of (`parent_of`): what
+    anchoring a control also claims. `analyze_coverage` counts them as the
+    anchor's and `build_synthesis_topic` follows their crosswalk rows, so the
+    two read one reach (902 part 3; 80's ruling at 12893)."""
+    children: dict[str, list[str]] = {}
+    for requirement_id, framework in _in_scope_pairs(controls):
+        parent = parent_of(requirement_id, framework)
+        if parent:
+            children.setdefault(parent, []).append(requirement_id)
+    return children
+
+
 def _in_scope_ids(controls: list[Control]) -> list[str]:
     ids: list[str] = []
     for control in controls:
@@ -555,6 +441,8 @@ def analyze_coverage(
     scopes: dict[str, LevelScope] | None = None,
     vacated: dict | None = None,
     declared_policies: set[str] | None = None,
+    proposed: dict[str, dict[str, set[str]]] | None = None,
+    excluded: dict[str, list[str]] | None = None,
 ) -> CoverageReport:
     """Compute ownership coverage of `nist_controls` by `topics`.
 
@@ -581,6 +469,18 @@ def analyze_coverage(
     the manifests costs about 0.15 s, which no report that has none should
     pay -- and `None` sets nothing aside. Both callers in `src` pass it, and
     `tests/test_hipaa_anchoring.py` fails a call that does not.
+
+    `proposed` is `crosswalk.overlay.awaiting_review`: overlay rows still to
+    be decided. They are named per framework (`awaiting_review`) and reach
+    nothing.
+
+    `excluded` is the registry's `excluded_by_scope:` as `init` wrote it
+    (`topics.build.scope_exclusions`): {declared fact: anchors of the areas
+    it leaves out}. An in-scope id it names, or an enhancement of one, that no
+    owned topic claims goes to `excluded_by_scope` under its fact instead of
+    `orphaned`; one a topic claims is owned as any other. An id of a
+    crosswalked catalog it names (a direct placement on an off area) is
+    excluded on that catalog's row.
     """
     report = CoverageReport(scope=scope)
     if declared_policies is not None:
@@ -607,15 +507,22 @@ def analyze_coverage(
 
     direct: dict[str, list[str]] = {}
     inherited: dict[str, list[str]] = {}
-    children: dict[str, list[str]] = {}
-    for requirement_id, framework in _in_scope_pairs(nist_controls):
-        parent = parent_of(requirement_id, framework)
-        if parent:
-            children.setdefault(parent, []).append(requirement_id)
+    children = enhancement_children(nist_controls)
+    # Requirements of a catalog still measured through its crosswalk, which
+    # a topic may anchor beside it (HITRUST, 934): reached on that catalog's
+    # own row as `registry-direct`, never counted in this denominator.
+    direct_anchorable = _direct_anchorable(other_controls or [])
+    # {framework: {requirement: the owned topics anchoring it}} (978).
+    registry_direct: dict[str, dict[str, set[str]]] = {}
 
     for topic in topics:
         for anchor in topic.nist_controls:
             if anchor not in catalog_ids:
+                if anchor in direct_anchorable:
+                    if topic.owner:
+                        by_id = registry_direct.setdefault(direct_anchorable[anchor], {})
+                        by_id.setdefault(anchor, set()).add(topic.name)
+                    continue
                 report.unknown_anchors.setdefault(topic.name, []).append(anchor)
                 continue
             if anchor not in in_scope:
@@ -624,10 +531,25 @@ def analyze_coverage(
                 else:
                     report.out_of_scope_anchors.setdefault(topic.name, []).append(anchor)
                 continue
+            if not topic.owner:
+                continue
             direct.setdefault(anchor, []).append(topic.name)
             # Anchoring a control also claims its enhancements.
             for child in children.get(anchor, []):
                 inherited.setdefault(child, []).append(topic.name)
+
+    # {in-scope id: its fact}, and {catalog key: {direct-anchorable id: its
+    # fact}}, from what `init` wrote. An excluded anchor takes its
+    # enhancements, as anchoring it would have.
+    fact_of: dict[str, str] = {}
+    excluded_direct: dict[str, dict[str, str]] = {}
+    for fact, anchors in sorted((excluded or {}).items()):
+        for anchor in anchors:
+            if anchor in in_scope:
+                for i in (anchor, *children.get(anchor, [])):
+                    fact_of.setdefault(i, fact)
+            elif anchor in direct_anchorable:
+                excluded_direct.setdefault(direct_anchorable[anchor], {}).setdefault(anchor, fact)
 
     owner_of = {t.name: t.owner for t in topics}
     for requirement_id in report.in_scope:
@@ -636,7 +558,10 @@ def analyze_coverage(
         # either being reported as contested.
         claimants = direct.get(requirement_id) or inherited.get(requirement_id) or []
         unique = sorted(set(claimants))
-        if not unique:
+        fact = fact_of.get(requirement_id)
+        if not unique and fact:
+            report.excluded_by_scope.setdefault(fact, []).append(requirement_id)
+        elif not unique:
             report.orphaned.append(requirement_id)
         elif len(unique) == 1:
             report.covered[requirement_id] = unique[0]
@@ -648,7 +573,10 @@ def analyze_coverage(
 
     for topic in topics:
         report.by_topic.setdefault(topic.name, 0)
-        report.by_owner.setdefault(topic.owner, 0)
+        if topic.owner:
+            report.by_owner.setdefault(topic.owner, 0)
+        else:
+            report.unowned_topics.append(topic.name)
 
     if other_controls and crosswalk:
         report.framework_coverage = _framework_coverage(
@@ -658,9 +586,32 @@ def analyze_coverage(
             relationships=relationships or {},
             crosswalk_sources=crosswalk_sources,
             scopes=scopes,
+            proposed=proposed,
+            excluded={i: fact for fact, ids in report.excluded_by_scope.items() for i in ids},
+            registry_direct=registry_direct,
+            excluded_direct=excluded_direct,
         )
 
     return report
+
+
+def _direct_anchorable(controls: list[Control]) -> dict[str, str]:
+    """{id a topic may anchor directly: its catalog key}, over the catalogs
+    in `CROSSWALKED_ANCHORS` (934): each level requirement id of a per-level
+    catalog, as its crosswalk and overlay name them; each control and
+    enhancement id of any other."""
+    from policyforge.mapping.crosswalk import CROSSWALKED_ANCHORS
+
+    found: dict[str, str] = {}
+    for control in controls:
+        key = normalize_framework(control.framework)
+        if key not in CROSSWALKED_ANCHORS:
+            continue
+        if control.requirements:
+            found.update(dict.fromkeys((r.requirement_id for r in control.requirements), key))
+        else:
+            found.update(dict.fromkeys(_in_scope_ids([control]), key))
+    return found
 
 
 def _framework_coverage(
@@ -672,19 +623,40 @@ def _framework_coverage(
     crosswalk_sources: dict[str, str] | None = None,
     family_links: dict[str, dict[str, frozenset[str]]] | None = None,
     scopes: dict[str, LevelScope] | None = None,
+    proposed: dict[str, dict[str, set[str]]] | None = None,
+    excluded: dict[str, str] | None = None,
+    registry_direct: dict[str, dict[str, set[str]]] | None = None,
+    excluded_direct: dict[str, dict[str, str]] | None = None,
 ) -> list[FrameworkCoverage]:
     """Which non-NIST requirements are reachable from an owned NIST control.
 
     `family_links` (`declared_family_links`, #448) are named on their
-    framework and counted in nothing; they default to the manifests."""
+    framework and counted in nothing; they default to the manifests.
+    `excluded` is {in-scope id no topic claims: the fact that excludes it}.
+
+    `registry_direct` is {framework: {requirement an owned topic anchors
+    directly: the names of the owned topics anchoring it}} (934, 978): each
+    is reached in full, and named on its row with its topics.
+    `excluded_direct` is {framework: {requirement placed directly on an area
+    a fact leaves out: that fact}} (936): the placement is one more route,
+    excluded like a control."""
     if family_links is None:
         from policyforge.frameworks.registry import config_or_defaults, declared_family_links
 
         family_links = declared_family_links(config_or_defaults("family links were read"))
     reachable: dict[str, set[str]] = {}
     in_part: dict[str, set[str]] = {}
-    # Read from the same table as `reaches_in_full`, so both callers agree.
-    untyped = {f for (f, _, _), rel in relationships.items() if rel == SOURCE_UNTYPED}
+    from policyforge.mapping.crosswalk import successor_pairs
+
+    through_successors = successor_pairs(other_controls)
+    # Read from the same table as `reaches_in_full`, so both callers agree. A
+    # pair that is untyped only because NIST's successor table gave it (935)
+    # says nothing about how the framework's own source published its mapping.
+    untyped = {
+        key[0]
+        for key, rel in relationships.items()
+        if rel == SOURCE_UNTYPED and key not in through_successors
+    }
     if untyped and crosswalk_sources is None:
         from policyforge.frameworks.registry import (
             config_or_defaults,
@@ -695,12 +667,25 @@ def _framework_coverage(
             config_or_defaults("crosswalk sources were read")
         )
     linked: dict[str, set[str]] = {}
-    for mapped in crosswalk.values():
+    #: {framework: {requirement id: the NIST ids it maps to}}
+    maps_to: dict[str, dict[str, set[str]]] = {}
+    for nist_id, mapped in crosswalk.items():
         for framework, equivalent_ids in mapped.items():
             linked.setdefault(framework, set()).update(equivalent_ids)
+            for requirement_id in equivalent_ids:
+                maps_to.setdefault(framework, {}).setdefault(requirement_id, set()).add(nist_id)
+    # {framework: requirements} some owned pair reaches other than through a successor.
+    named_route: dict[str, set[str]] = {}
+    successor_route: dict[str, set[str]] = {}
     for nist_id in owned:
         for framework, equivalent_ids in crosswalk.get(nist_id, {}).items():
             for requirement_id in equivalent_ids:
+                route = (
+                    successor_route
+                    if (framework, requirement_id, nist_id) in through_successors
+                    else named_route
+                )
+                route.setdefault(framework, set()).add(requirement_id)
                 if reaches_in_full(framework, requirement_id, nist_id, relationships):
                     reachable.setdefault(framework, set()).add(requirement_id)
                 else:
@@ -714,7 +699,7 @@ def _framework_coverage(
     # (#282). Not rolled up to the control: that would claim a mapping for
     # levels that never had one -- `_requirement_sources`' own reasoning, and
     # the ruling that the project does not assert what its sources withheld
-    # (80, on #282). Which levels APPLY to an organisation is scoping (#283).
+    # (80, on #282). Which levels APPLY to an organization is scoping (#283).
     if scopes is None:
         from policyforge.frameworks.registry import config_or_defaults
 
@@ -722,60 +707,69 @@ def _framework_coverage(
     by_framework: dict[str, list[str]] = {}
     per_level: set[str] = set()
     # A declared scope (#283) picks which level requirements count; with
-    # none, every level is counted, as #282 ruled, and the report says so.
+    # none, a per-level framework is read at `UNDECLARED` (982): every
+    # maturity statement, no overlay, and the report names what it left out.
     scoped: dict[str, list[Control]] = {}
     for control in other_controls:
         framework = normalize_framework(control.framework)
         ids = by_framework.setdefault(framework, [])
         if control.requirements:
             per_level.add(framework)
-            if framework in scopes:
-                scoped.setdefault(framework, []).append(control)
-            else:
-                ids.extend(r.requirement_id for r in control.requirements)
+            scoped.setdefault(framework, []).append(control)
         else:
             ids.append(control.control_id)
             ids.extend(e.enhancement_id for e in control.enhancements)
-    # A declared key that names no loaded per-level framework is refused (1d
-    # on #461): `hitrust` normalises to `hitrust`, but the importer writes
-    # `HITRUST-CSF`, so the scope was skipped in silence and the report then
-    # told the user who declared it that nothing was declared. With no
-    # per-level framework loaded at all there is no level line to mislead,
-    # so a declaration is simply unused.
-    unmatched = sorted(set(scopes) - per_level)
-    if unmatched and per_level:
-        raise ScopingError(
-            f"frameworks.scoping names {', '.join(unmatched)}, which is not a loaded "
-            f"per-level framework; the loaded ones are {', '.join(sorted(per_level))}. "
-            "Use that key."
-        )
-    # The level rules are public (`levelled`, #32 part 2), so this needs no
+    refuse_unmatched_scopes(scopes, per_level)
+    # The level rules are public (`leveled`, #32 part 2), so this needs no
     # plugin: the field is measured for every HITRUST catalog, whether or not
     # the parser that wrote it is installed. It was an optional import of the
     # HITRUST parser, which would have gone silently empty once the parser
     # moved (1d on #34).
-    from policyforge.ingest import levelled
+    from policyforge.ingest import leveled
 
     at_cut_width: dict[str, Counter] = {}
     for control in other_controls:
-        if normalize_framework(control.framework) == normalize_framework(levelled.FRAMEWORK):
+        if normalize_framework(control.framework) == normalize_framework(leveled.FRAMEWORK):
             for r in control.requirements:
-                if levelled.level_may_be_truncated(r.level):
+                if leveled.level_may_be_truncated(r.level):
                     at_cut_width.setdefault(normalize_framework(control.framework), Counter())[
                         r.level
                     ] += 1
     stood_in: dict[str, dict[str, str]] = {}
     scoped_out: dict[str, dict[str, list[tuple[str, str]]]] = {}
+    addons_counted: dict[str, Counter] = {}
     for framework, controls in scoped.items():
         counted, stood_in[framework], scoped_out[framework] = _scoped_requirements(
-            controls, framework, scopes[framework]
+            controls, framework, scope_for(scopes, framework)
         )
         by_framework[framework].extend(counted)
+        kept = set(counted)
+        addons_counted[framework] = Counter(
+            r.level
+            for c in controls
+            for r in c.requirements
+            if r.level_kind == ADDON and r.requirement_id in kept
+        )
 
     coverage: list[FrameworkCoverage] = []
     for framework, requirement_ids in sorted(by_framework.items()):
-        hit = reachable.get(framework, set())
+        direct_by = (registry_direct or {}).get(framework, {})
+        direct = set(direct_by)
+        hit = reachable.get(framework, set()) | direct
         part = in_part.get(framework, set()) - hit
+        pending = {
+            rid for rid, controls in (proposed or {}).get(framework, {}).items() if controls & owned
+        }
+        # Excluded only when EVERY route to it is: each control it maps to,
+        # and a direct placement on an area left out. One orphaned or out of
+        # scope leaves it unreached for a reason no fact gives.
+        placed = (excluded_direct or {}).get(framework, {})
+        by_fact = {}
+        for rid in set(maps_to.get(framework, {})) | set(placed):
+            nist_ids = maps_to.get(framework, {}).get(rid, set())
+            if nist_ids <= (excluded or {}).keys():
+                facts = {(excluded or {})[n] for n in nist_ids}
+                by_fact[rid] = sorted(facts | ({placed[rid]} if rid in placed else set()))
         coverage.append(
             FrameworkCoverage(
                 framework=framework,
@@ -795,17 +789,43 @@ def _framework_coverage(
                     requirement_id: sorted(families)
                     for requirement_id, families in sorted(family_links.get(framework, {}).items())
                 },
-                scoping=_describe(scopes[framework]) if framework in scoped else "",
+                scoping=_describe(scopes[framework]) if framework in scopes else "",
                 stood_in=stood_in.get(framework, {}),
+                addons_counted=dict(sorted(addons_counted.get(framework, Counter()).items())),
                 scoped_out={
                     kind: sorted(scoped_out[framework][kind])
                     for kind in SCOPED_OUT_KINDS
                     if kind in scoped_out.get(framework, {})
                 },
                 levels_at_cut_width=dict(sorted(at_cut_width.get(framework, {}).items())),
+                awaiting_review=sorted(
+                    r for r in requirement_ids if r in pending and r not in hit and r not in part
+                ),
+                excluded_by_scope={
+                    r: by_fact[r]
+                    for r in sorted(requirement_ids)
+                    if r in by_fact and r not in hit and r not in part
+                },
+                r4_successor=sorted(
+                    r
+                    for r in requirement_ids
+                    if r in successor_route.get(framework, set())
+                    and r not in named_route.get(framework, set())
+                    and r not in direct
+                ),
+                registry_direct=sorted(r for r in requirement_ids if r in direct),
+                registry_direct_by={
+                    r: sorted(direct_by[r]) for r in sorted(requirement_ids) if r in direct
+                },
             )
         )
     return coverage
+
+
+def owned_share(report: CoverageReport) -> str:
+    """The owned share as the report prints it, " (50%)"; "" with nothing in scope."""
+    total = len(report.in_scope)
+    return f" ({len(report.covered) / total:.0%})" if total else ""
 
 
 def format_report(report: CoverageReport, *, show_all: bool = False) -> str:
@@ -816,9 +836,24 @@ def format_report(report: CoverageReport, *, show_all: bool = False) -> str:
     lines.append(f"Coverage — scope: {report.scope}")
     lines.append("=" * 60)
     lines.append(f"  In scope        {total}")
-    lines.append(f"  Owned           {owned}" + (f" ({owned / total:.0%})" if total else ""))
+    lines.append(f"  Owned           {owned}{owned_share(report)}")
     lines.append(f"  Orphaned        {len(report.orphaned)}")
     lines.append(f"  Contested       {len(report.contested)}")
+    excluded = sum(len(ids) for ids in report.excluded_by_scope.values())
+    if excluded:
+        lines.append(f"  Excluded        {excluded} (by declared scope facts)")
+    if report.registry_predates_scope_exclusions:
+        lines.append(
+            "  This registry predates scope exclusions, so what a declared fact leaves out "
+            "reads as orphaned: delete it and run `policyforge init` again to have them named."
+        )
+    for recorded, now in report.stale_scope_facts.items():
+        declared = f"says `{now}`" if now else f"no longer declares `{recorded.split(':')[0]}`"
+        lines.append(
+            f"  This registry was rendered with `{recorded}` and config/config.yaml {declared}, "
+            "so what that fact left out reads as orphaned: delete config/topics.yaml and run "
+            "`policyforge init` again."
+        )
     for framework, aside in sorted(report.vacated.items()):
         lines.append(
             f"  {len(aside.ids)} vacated paragraph(s) of {framework} not counted ({aside.judgment})"
@@ -864,15 +899,34 @@ def format_report(report: CoverageReport, *, show_all: bool = False) -> str:
         for requirement_id, topics in sorted(report.contested.items()):
             lines.append(f"  {requirement_id:<12} {' | '.join(topics)}")
 
+    if report.unowned_topics:
+        lines.append("")
+        lines.append("No owner, so what these anchor counts as orphaned")
+        lines.append("-" * 60)
+        lines.extend(f"  {name}" for name in report.unowned_topics)
+
     if report.orphaned:
         lines.append("")
-        lines.append("Orphaned — no topic claims these")
+        lines.append("Orphaned — no owned topic claims these")
         lines.append("-" * 60)
         shown = report.orphaned if show_all else report.orphaned[:40]
         for index in range(0, len(shown), 8):
             lines.append("  " + ", ".join(shown[index : index + 8]))
         if len(shown) < len(report.orphaned):
             lines.append(f"  ... and {len(report.orphaned) - len(shown)} more (--show-all)")
+
+    if report.excluded_by_scope:
+        lines.append("")
+        lines.append("Excluded by scope — a fact under `program:` leaves these out")
+        lines.append("-" * 60)
+        for fact, ids in sorted(report.excluded_by_scope.items()):
+            shown = ids if show_all else ids[:16]
+            suffix = "" if len(shown) == len(ids) else f", +{len(ids) - len(shown)} more"
+            lines.append(f"  {fact} ({len(ids)}): {', '.join(shown)}{suffix}")
+        lines.append(
+            "  To bring them back in scope, change the fact in config/config.yaml, then delete "
+            "config/topics.yaml and run `policyforge init` again."
+        )
 
     if report.by_owner:
         lines.append("")
@@ -885,10 +939,33 @@ def format_report(report: CoverageReport, *, show_all: bool = False) -> str:
         lines.append("")
         lines.append(f"{framework.framework.upper()} reachable via the crosswalk")
         lines.append("-" * 60)
-        lines.append(
-            f"  {len(framework.covered)} of {framework.total} requirements map to an "
-            "owned NIST control"
-        )
+        if framework.registry_direct:
+            lines.append(
+                f"  {len(framework.covered)} of {framework.total} requirements map to an "
+                "owned NIST control or are anchored by an owned topic"
+            )
+            # 934: the route named, so a direct anchor never reads as a mapping.
+            lines.append(
+                f"  {len(framework.registry_direct)} of those are anchored by an owned topic "
+                "directly (registry-direct):"
+            )
+            if show_all:
+                # 978: in full, each beside the owned topics anchoring it.
+                for requirement in framework.registry_direct:
+                    by = ", ".join(framework.registry_direct_by.get(requirement, []))
+                    lines.append(f"    {requirement}: {by}")
+            else:
+                shown = framework.registry_direct[:12]
+                for index in range(0, len(shown), 4):
+                    lines.append("    " + ", ".join(shown[index : index + 4]))
+                more = len(framework.registry_direct) - len(shown)
+                if more:
+                    lines.append(f"    ... and {more} more (--show-all)")
+        else:
+            lines.append(
+                f"  {len(framework.covered)} of {framework.total} requirements map to an "
+                "owned NIST control"
+            )
         if framework.per_level and framework.scoping:
             # 80's ruling on #283: say what was counted, and which lower
             # level stood in where a reference had none at the declared one.
@@ -925,6 +1002,25 @@ def format_report(report: CoverageReport, *, show_all: bool = False) -> str:
                         lines.append(f"      {requirement_id}  ({why})")
                     if len(shown) < len(pairs):
                         lines.append(f"      ... and {len(pairs) - len(shown)} more (--show-all)")
+        elif framework.per_level and framework.scoped_out.get(OVERLAY_NOT_DECLARED):
+            # 80's ruling on 982, on the user's word: undeclared, only the
+            # native maturity statements count; the overlays are reference,
+            # named in one line and listed by level under --show-all.
+            reference = framework.scoped_out[OVERLAY_NOT_DECLARED]
+            by_level: dict[str, list[str]] = {}
+            for requirement_id, level in reference:
+                by_level.setdefault(level, []).append(requirement_id)
+            lines.append(
+                "  counted per maturity statement (every maturity level, none declared), "
+                "the unit HITRUST publishes its mappings in"
+            )
+            lines.append(
+                f"  {len(reference)} statements on {len(by_level)} overlay levels are "
+                "reference only (declare any that apply under frameworks.scoping)"
+            )
+            if show_all:
+                for level, ids in sorted(by_level.items()):
+                    lines.append(f"    {level} ({len(ids)}): {', '.join(sorted(ids))}")
         elif framework.per_level:
             lines.append(
                 "  counted per level requirement (all levels in the catalog), the unit "
@@ -933,6 +1029,17 @@ def format_report(report: CoverageReport, *, show_all: bool = False) -> str:
             lines.append(
                 "  No level scoping is declared, so every level counts, including levels "
                 "that may not apply to you. Declare yours under frameworks.scoping in config."
+            )
+        if framework.per_level and framework.addons_counted:
+            # 982 part 2 (the user's word at 982/15025): the framework's own
+            # add-ons are native and counted; the report names the ones in
+            # play and the key that narrows them.
+            statements = sum(framework.addons_counted.values())
+            lines.append(
+                f"  {statements} of those counted are on {len(framework.addons_counted)} add-on "
+                f"level(s), the framework's own beside the ladder: "
+                f"{', '.join(f'{level} ({n})' for level, n in framework.addons_counted.items())}"
+                f" (narrow them under frameworks.scoping.{framework.framework}.addons)"
             )
         if framework.partial:
             lines.append(
@@ -944,6 +1051,21 @@ def format_report(report: CoverageReport, *, show_all: bool = False) -> str:
                 lines.append("    " + ", ".join(shown[index : index + 4]))
             if len(shown) < len(framework.partial):
                 lines.append(f"    ... and {len(framework.partial) - len(shown)} more (--show-all)")
+        if framework.r4_successor:
+            # Product's ruling on 935: the route is named, and NIST states no
+            # relationship for a successor.
+            lines.append(
+                f"  {len(framework.r4_successor)} of those reached are reached only by "
+                "r4-successor: the source names a Rev 4 id Rev 5 dropped, and an owned "
+                "control is NIST's Rev 5 successor for it (untyped, so in part):"
+            )
+            shown = framework.r4_successor if show_all else framework.r4_successor[:12]
+            for index in range(0, len(shown), 4):
+                lines.append("    " + ", ".join(shown[index : index + 4]))
+            if len(shown) < len(framework.r4_successor):
+                lines.append(
+                    f"    ... and {len(framework.r4_successor) - len(shown)} more (--show-all)"
+                )
         if framework.unmapped_by_source is not None:
             # Generic wording, the source named from the manifest (80, on #449).
             source = (
@@ -973,6 +1095,25 @@ def format_report(report: CoverageReport, *, show_all: bool = False) -> str:
                 f"  {n} family-level link(s){by} ({pairs}) are shown in `satisfies` and "
                 "reach documents in `drift`, but never count as coverage."
             )
+        if framework.awaiting_review:
+            lines.append(
+                f"  {len(framework.awaiting_review)} of the requirements not reached have a "
+                "proposed overlay row to an owned control, awaiting review; none counts until "
+                "it is accepted (`policyforge crosswalk review`)."
+            )
+        if framework.excluded_by_scope:
+            lines.append(
+                f"  {len(framework.excluded_by_scope)} of the requirements not reached would "
+                "be reached only through controls or direct placements a declared scope fact "
+                "excludes:"
+            )
+            grouped: dict[str, list[str]] = {}
+            for requirement_id, facts in framework.excluded_by_scope.items():
+                grouped.setdefault(" and ".join(facts), []).append(requirement_id)
+            for facts, ids in sorted(grouped.items()):
+                shown = ids if show_all else ids[:8]
+                suffix = "" if len(shown) == len(ids) else f", +{len(ids) - len(shown)} more"
+                lines.append(f"    {facts} ({len(ids)}): {', '.join(shown)}{suffix}")
         if framework.uncovered:
             shown = framework.uncovered if show_all else framework.uncovered[:12]
             lines.append("  Not reached:")

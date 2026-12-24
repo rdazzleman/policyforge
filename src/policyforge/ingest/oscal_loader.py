@@ -1,10 +1,8 @@
 """Parse NIST's official OSCAL edition of SP 800-53 into this project's
 common Control/ControlEnhancement schema.
 
-`ingest/nist_vault_loader.py` parses one specific Obsidian vault's markdown
-notes, which makes it useful only to someone who already has that vault.
-This loader reads NIST's own machine-readable catalog instead, so the
-800-53 data can be populated from scratch by anyone:
+This loader reads NIST's own machine-readable catalog, so the 800-53 data
+can be populated from scratch by anyone:
 
     policyforge etl-oscal
 
@@ -22,7 +20,7 @@ OSCAL shapes that need translating into this project's flatter schema:
   last has no `class` key, and that's the one the rest of this codebase
   uses — see `mapping/crosswalk.py`'s ID regex.
 * **Statements.** Control text is a `parts` tree, not a string: a
-  `statement` part containing labelled `item` parts ("a.", "b.", then
+  `statement` part containing labeled `item` parts ("a.", "b.", then
   nested "1.", "2."). These are flattened back into readable prose with
   their labels preserved, since that lettering is what an SSP's
   implementation narrative refers to.
@@ -43,7 +41,7 @@ each other.** See `OscalDialect`: the bullet above about unclassed `label`
 props is true of 800-53 and false of 800-171, where the unclassed label is
 the control's *title* with the citation in brackets. Everything catalog-
 specific lives in a dialect, and `parse_oscal_catalog` defaults to 800-53
-so callers that predate this keep their behaviour exactly.
+so callers that predate this keep their behavior exactly.
 
 One visible consequence, stated so nobody "fixes" it: **800-53 statements
 render `a.` and 800-171's render `a`.** That is NIST's difference, not
@@ -71,14 +69,17 @@ from .schema import Control, ControlEnhancement
 #: control and not the same as provenance.
 #:
 #: Pinned to a release tag rather than a bare commit because the tag is what
-#: NIST publishes and what a reviewer can look up. Verified before pinning:
-#: at the time of the change the catalog bytes at `v1.5.0` and at `main` were
-#: identical (sha256 01f37cf90ea9…, 10,442,037 bytes), so this changed
-#: nothing about the content — only about whether it can be named.
+#: NIST publishes and what a reviewer can look up. First pinned at `v1.5.0`
+#: (sha256 01f37cf90ea9…, 10,442,037 bytes, then equal to `main`). Moved to
+#: `v1.6.0` on 2026-11-15 (eng2, on 962): the 800-53 catalog there is sha256
+#: 64ca6b4161de…, 10,448,237 bytes, equal to `main` that day; it rewords
+#: SA-15(13). The 800-171 and CSF 2.0 files at `v1.6.0` parse to the same
+#: catalogs as at `v1.5.0`.
 #:
-#: Moving this is a deliberate act: bump the ref, re-run `etl-oscal`, and
-#: let the diff on `controls.json` be reviewed.
-OSCAL_REF = "v1.5.0"
+#: Moving this is a deliberate act: bump the ref, re-run `etl-oscal`,
+#: `etl-800-171` and `etl-csf`, move `csf.CATALOG_SHA256` and
+#: `nist_r4_successors.OSCAL_SHA256`, and let the diff be reviewed.
+OSCAL_REF = "v1.6.0"
 
 _OSCAL_ROOT = f"https://raw.githubusercontent.com/usnistgov/oscal-content/{OSCAL_REF}"
 _REV5_JSON = "/nist.gov/SP800-53/rev5/json"
@@ -103,7 +104,7 @@ CATALOG_URL_800_171 = f"{_OSCAL_ROOT}{_SP800_171_REV3_JSON}/NIST_SP800-171_rev3_
 #: `NIST_SP800-171_rev3_catalog.json`, note where the hyphen goes — so a
 #: URL built by substitution 404s. `tests/test_oscal_loader.py` pins both
 #: as literals for the same reason `test_ecfr_fetch.py` does: a change of
-#: behaviour should fail, not a change of shape.
+#: behavior should fail, not a change of shape.
 
 #: NIST CSF 2.0's OSCAL (#408), from the same repository and tag as 800-53.
 #: Written out, as the two above are: NIST names the directory `CSF/v2.0`.
@@ -193,7 +194,7 @@ def _strip_control_id_from_label(label: str, identifier: str) -> str:
 #: 800-53 rev 5, spelled out so it is a dialect like any other rather than
 #: the one the module is secretly about. **Every value here reproduces what
 #: this module did before dialects existed**, which is the property
-#: `test_the_800_53_dialect_reproduces_the_previous_behaviour` holds.
+#: `test_the_800_53_dialect_reproduces_the_previous_behavior` holds.
 NIST_800_53_REV5 = OscalDialect(
     framework="NIST 800-53",
     version_label=lambda version: f"Rev 5 ({version})",
@@ -228,7 +229,7 @@ NIST_CSF_2_0 = OscalDialect(
 )
 
 #: The key a 800-171 requirement's `source_crosswalk` names 800-53 under, as
-#: the HIPAA catalog's does; `mapping/crosswalk.py` normalises it to its anchor.
+#: the HIPAA catalog's does; `mapping/crosswalk.py` normalizes it to its anchor.
 CROSSWALK_KEY_800_53 = "nist-800-53"
 
 #: A back-matter title that IS a 800-53 control or enhancement id. NIST writes
@@ -343,7 +344,7 @@ def _render_parts(
     dialect: OscalDialect | None = None,
     identifier: str = "",
 ) -> list[str]:
-    """Flatten a `statement`/`guidance` parts tree into labelled lines."""
+    """Flatten a `statement`/`guidance` parts tree into labeled lines."""
     lines: list[str] = []
     for part in parts:
         label = _plain_label(part)
@@ -439,7 +440,7 @@ def parse_oscal_catalog(
     cli/etl.py) instead of the exclusion being invisible.
 
     `dialect` defaults to 800-53 rev 5, so every existing caller keeps the
-    behaviour it had. See `OscalDialect` for why one is needed at all:
+    behavior it had. See `OscalDialect` for why one is needed at all:
     reading 800-171 with 800-53's rules does not fail, it produces a
     well-formed catalog whose identifiers are sentences.
     """
@@ -661,3 +662,25 @@ def fetch_oscal_baselines(*, urls: dict[str, str] | None = None) -> dict[str, se
         response.raise_for_status()
         baselines[name] = parse_baseline_profile(response.json())
     return baselines
+
+
+#: A tag or branch name `at_ref` will put in a URL: no slash, no `..`, so it
+#: can only name a revision, never a different path in the repository.
+_REF = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+
+
+def at_ref(url: str, ref: str) -> str:
+    """One of this module's pinned `oscal-content` URLs, moved to `ref`.
+
+    For comparing an upstream revision with the shipped catalog (`etl-* --ref`,
+    which the scheduled framework-drift job runs at oscal-content's latest
+    release). The shipped catalogs are only ever written from `OSCAL_REF`.
+    Refuses a URL that is not pinned at `OSCAL_REF`, and a `ref` that is not a
+    plain tag or branch name.
+    """
+    pinned = f"/usnistgov/oscal-content/{OSCAL_REF}/"
+    if pinned not in url:
+        raise ValueError(f"{url} is not an oscal-content URL pinned at {OSCAL_REF}")
+    if not _REF.fullmatch(ref) or ".." in ref:
+        raise ValueError(f"{ref!r} is not a tag or branch name")
+    return url.replace(pinned, f"/usnistgov/oscal-content/{ref}/", 1)

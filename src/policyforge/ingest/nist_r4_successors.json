@@ -1,0 +1,1306 @@
+{
+ "sources": {
+  "appendix-j": {
+   "sha256": "d6307e5ca1e74863efb0c3fc086f757d431157de76c6e6e664cdf50754f3bf75",
+   "url": "https://csrc.nist.gov/files/pubs/sp/800/53/r5/upd1/final/docs/sp800-53r4-appj-to-r5-comparison.xlsx"
+  },
+  "oscal": {
+   "sha256": "64ca6b4161de51ab6af098a7d101d326f14c95e1abf721396cd8a049e8115eeb"
+  }
+ },
+ "successors": {
+  "AC-13": {
+   "source": "oscal",
+   "to": [
+    "AC-2",
+    "AU-6"
+   ]
+  },
+  "AC-14(1)": {
+   "source": "oscal",
+   "to": [
+    "AC-14"
+   ]
+  },
+  "AC-15": {
+   "source": "oscal",
+   "to": [
+    "MP-3"
+   ]
+  },
+  "AC-17(5)": {
+   "source": "oscal",
+   "to": [
+    "SI-4"
+   ]
+  },
+  "AC-17(7)": {
+   "source": "oscal",
+   "to": [
+    "AC-3(10)"
+   ]
+  },
+  "AC-17(8)": {
+   "source": "oscal",
+   "to": [
+    "CM-7"
+   ]
+  },
+  "AC-18(2)": {
+   "source": "oscal",
+   "to": [
+    "SI-4"
+   ]
+  },
+  "AC-19(1)": {
+   "source": "oscal",
+   "to": [
+    "MP-7"
+   ]
+  },
+  "AC-19(2)": {
+   "source": "oscal",
+   "to": [
+    "MP-7"
+   ]
+  },
+  "AC-19(3)": {
+   "source": "oscal",
+   "to": [
+    "MP-7"
+   ]
+  },
+  "AC-2(10)": {
+   "source": "oscal",
+   "to": [
+    "AC-2"
+   ]
+  },
+  "AC-3(1)": {
+   "source": "oscal",
+   "to": [
+    "AC-6"
+   ]
+  },
+  "AC-3(6)": {
+   "source": "oscal",
+   "to": [
+    "MP-4",
+    "SC-28"
+   ]
+  },
+  "AC-4(16)": {
+   "source": "oscal",
+   "to": [
+    "AC-4"
+   ]
+  },
+  "AC-4(18)": {
+   "source": "oscal",
+   "to": [
+    "AC-16"
+   ]
+  },
+  "AC-7(1)": {
+   "source": "oscal",
+   "to": [
+    "AC-7"
+   ]
+  },
+  "AP-1": {
+   "source": "appendix-j",
+   "to": [
+    "PT-2"
+   ]
+  },
+  "AP-2": {
+   "source": "appendix-j",
+   "to": [
+    "PT-3"
+   ]
+  },
+  "AR-1": {
+   "source": "appendix-j",
+   "to": [
+    "PM-18",
+    "PM-19",
+    "PM-3"
+   ]
+  },
+  "AR-2": {
+   "source": "appendix-j",
+   "to": [
+    "RA-3",
+    "RA-8"
+   ]
+  },
+  "AR-3": {
+   "source": "appendix-j",
+   "to": [
+    "SA-1",
+    "SA-4",
+    "SA-9"
+   ]
+  },
+  "AR-4": {
+   "source": "appendix-j",
+   "to": [
+    "CA-2"
+   ]
+  },
+  "AR-5": {
+   "source": "appendix-j",
+   "to": [
+    "AT-1",
+    "AT-2",
+    "AT-3",
+    "PL-4"
+   ]
+  },
+  "AR-6": {
+   "source": "appendix-j",
+   "to": [
+    "PM-27"
+   ]
+  },
+  "AR-7": {
+   "note": "No specific control reflects AR-7, but there are discretionary control enhancements that relate to automation.",
+   "source": "appendix-j",
+   "to": []
+  },
+  "AR-8": {
+   "source": "appendix-j",
+   "to": [
+    "PM-21"
+   ]
+  },
+  "AT-3(4)": {
+   "source": "oscal",
+   "to": [
+    "AT-2(4)"
+   ]
+  },
+  "AT-5": {
+   "source": "oscal",
+   "to": [
+    "PM-15"
+   ]
+  },
+  "AU-10(5)": {
+   "source": "oscal",
+   "to": [
+    "SI-7"
+   ]
+  },
+  "AU-14(2)": {
+   "source": "oscal",
+   "to": [
+    "AU-14"
+   ]
+  },
+  "AU-15": {
+   "source": "oscal",
+   "to": [
+    "AU-5(5)"
+   ]
+  },
+  "AU-2(1)": {
+   "source": "oscal",
+   "to": [
+    "AU-12"
+   ]
+  },
+  "AU-2(2)": {
+   "source": "oscal",
+   "to": [
+    "AU-12"
+   ]
+  },
+  "AU-2(3)": {
+   "source": "oscal",
+   "to": [
+    "AU-2"
+   ]
+  },
+  "AU-2(4)": {
+   "source": "oscal",
+   "to": [
+    "AC-6(9)"
+   ]
+  },
+  "AU-3(2)": {
+   "source": "oscal",
+   "to": [
+    "PL-9"
+   ]
+  },
+  "AU-6(10)": {
+   "source": "oscal",
+   "to": [
+    "AU-6"
+   ]
+  },
+  "AU-6(2)": {
+   "source": "oscal",
+   "to": [
+    "SI-4"
+   ]
+  },
+  "AU-7(2)": {
+   "source": "oscal",
+   "to": [
+    "AU-7(1)"
+   ]
+  },
+  "AU-8(1)": {
+   "source": "oscal",
+   "to": [
+    "SC-45(1)"
+   ]
+  },
+  "AU-8(2)": {
+   "source": "oscal",
+   "to": [
+    "SC-45(2)"
+   ]
+  },
+  "CA-3(1)": {
+   "source": "oscal",
+   "to": [
+    "SC-7(25)"
+   ]
+  },
+  "CA-3(2)": {
+   "source": "oscal",
+   "to": [
+    "SC-7(26)"
+   ]
+  },
+  "CA-3(3)": {
+   "source": "oscal",
+   "to": [
+    "SC-7(27)"
+   ]
+  },
+  "CA-3(4)": {
+   "source": "oscal",
+   "to": [
+    "SC-7(28)"
+   ]
+  },
+  "CA-3(5)": {
+   "source": "oscal",
+   "to": [
+    "SC-7(5)"
+   ]
+  },
+  "CA-4": {
+   "source": "oscal",
+   "to": [
+    "CA-2"
+   ]
+  },
+  "CA-7(2)": {
+   "source": "oscal",
+   "to": [
+    "CA-2"
+   ]
+  },
+  "CM-11(1)": {
+   "source": "oscal",
+   "to": [
+    "CM-8(3)"
+   ]
+  },
+  "CM-2(1)": {
+   "source": "oscal",
+   "to": [
+    "CM-2"
+   ]
+  },
+  "CM-2(4)": {
+   "source": "oscal",
+   "to": [
+    "CM-7(4)"
+   ]
+  },
+  "CM-2(5)": {
+   "source": "oscal",
+   "to": [
+    "CM-7(5)"
+   ]
+  },
+  "CM-5(2)": {
+   "source": "oscal",
+   "to": [
+    "CM-3(7)"
+   ]
+  },
+  "CM-5(3)": {
+   "source": "oscal",
+   "to": [
+    "CM-14"
+   ]
+  },
+  "CM-5(7)": {
+   "source": "oscal",
+   "to": [
+    "SI-7"
+   ]
+  },
+  "CM-6(3)": {
+   "source": "oscal",
+   "to": [
+    "SI-7"
+   ]
+  },
+  "CM-6(4)": {
+   "source": "oscal",
+   "to": [
+    "CM-4"
+   ]
+  },
+  "CM-8(5)": {
+   "source": "oscal",
+   "to": [
+    "CM-8"
+   ]
+  },
+  "CP-10(1)": {
+   "source": "oscal",
+   "to": [
+    "CP-4"
+   ]
+  },
+  "CP-10(3)": {
+   "note": "NIST's catalog links it to no successor",
+   "source": "oscal",
+   "to": []
+  },
+  "CP-10(5)": {
+   "source": "oscal",
+   "to": [
+    "SI-13"
+   ]
+  },
+  "CP-2(4)": {
+   "source": "oscal",
+   "to": [
+    "CP-2(3)"
+   ]
+  },
+  "CP-5": {
+   "source": "oscal",
+   "to": [
+    "CP-2"
+   ]
+  },
+  "CP-7(5)": {
+   "source": "oscal",
+   "to": [
+    "CP-7"
+   ]
+  },
+  "CP-9(4)": {
+   "source": "oscal",
+   "to": [
+    "CP-9"
+   ]
+  },
+  "DI-1": {
+   "source": "appendix-j",
+   "to": [
+    "PM-22",
+    "SI-18"
+   ]
+  },
+  "DI-2": {
+   "source": "appendix-j",
+   "to": [
+    "PM-24",
+    "SI-1"
+   ]
+  },
+  "DM-1": {
+   "source": "appendix-j",
+   "to": [
+    "PM-5(1)",
+    "SA-8(33)",
+    "SI-12(1)"
+   ]
+  },
+  "DM-2": {
+   "source": "appendix-j",
+   "to": [
+    "MP-6",
+    "SI-12",
+    "SI-12(3)"
+   ]
+  },
+  "DM-3": {
+   "source": "appendix-j",
+   "to": [
+    "PM-25",
+    "SI-12(2)"
+   ]
+  },
+  "IA-2(11)": {
+   "source": "oscal",
+   "to": [
+    "IA-2(6)"
+   ]
+  },
+  "IA-2(3)": {
+   "source": "oscal",
+   "to": [
+    "IA-2(1)"
+   ]
+  },
+  "IA-2(4)": {
+   "source": "oscal",
+   "to": [
+    "IA-2(2)"
+   ]
+  },
+  "IA-2(7)": {
+   "source": "oscal",
+   "to": [
+    "IA-2(6)"
+   ]
+  },
+  "IA-2(9)": {
+   "source": "oscal",
+   "to": [
+    "IA-2(8)"
+   ]
+  },
+  "IA-3(2)": {
+   "source": "oscal",
+   "to": [
+    "IA-3(1)"
+   ]
+  },
+  "IA-4(2)": {
+   "source": "oscal",
+   "to": [
+    "IA-12(1)"
+   ]
+  },
+  "IA-4(3)": {
+   "source": "oscal",
+   "to": [
+    "IA-12(2)"
+   ]
+  },
+  "IA-4(7)": {
+   "source": "oscal",
+   "to": [
+    "IA-12(4)"
+   ]
+  },
+  "IA-5(11)": {
+   "source": "oscal",
+   "to": [
+    "IA-2(1)",
+    "IA-2(2)"
+   ]
+  },
+  "IA-5(3)": {
+   "source": "oscal",
+   "to": [
+    "IA-12(4)"
+   ]
+  },
+  "IA-5(4)": {
+   "source": "oscal",
+   "to": [
+    "IA-5(1)"
+   ]
+  },
+  "IA-8(3)": {
+   "source": "oscal",
+   "to": [
+    "IA-8(2)"
+   ]
+  },
+  "IA-9(1)": {
+   "source": "oscal",
+   "to": [
+    "IA-9"
+   ]
+  },
+  "IA-9(2)": {
+   "source": "oscal",
+   "to": [
+    "IA-9"
+   ]
+  },
+  "IP-1": {
+   "source": "appendix-j",
+   "to": [
+    "PT-4"
+   ]
+  },
+  "IP-2": {
+   "source": "appendix-j",
+   "to": [
+    "AC-1",
+    "AC-3(14)",
+    "PM-20",
+    "PT-5",
+    "PT-6"
+   ]
+  },
+  "IP-3": {
+   "source": "appendix-j",
+   "to": [
+    "PM-22",
+    "SI-18",
+    "SI-18(4)",
+    "SI-18(5)"
+   ]
+  },
+  "IP-4": {
+   "source": "appendix-j",
+   "to": [
+    "PM-26"
+   ]
+  },
+  "IR-10": {
+   "source": "oscal",
+   "to": [
+    "IR-4(11)"
+   ]
+  },
+  "IR-9(1)": {
+   "source": "oscal",
+   "to": [
+    "IR-9"
+   ]
+  },
+  "MA-2(1)": {
+   "source": "oscal",
+   "to": [
+    "MA-2"
+   ]
+  },
+  "MA-4(2)": {
+   "source": "oscal",
+   "to": [
+    "MA-1",
+    "MA-4"
+   ]
+  },
+  "MP-2(1)": {
+   "source": "oscal",
+   "to": [
+    "MP-4(2)"
+   ]
+  },
+  "MP-2(2)": {
+   "source": "oscal",
+   "to": [
+    "SC-28(1)"
+   ]
+  },
+  "MP-4(1)": {
+   "source": "oscal",
+   "to": [
+    "SC-28(1)"
+   ]
+  },
+  "MP-5(1)": {
+   "source": "oscal",
+   "to": [
+    "MP-5"
+   ]
+  },
+  "MP-5(2)": {
+   "source": "oscal",
+   "to": [
+    "MP-5"
+   ]
+  },
+  "MP-5(4)": {
+   "source": "oscal",
+   "to": [
+    "SC-28(1)"
+   ]
+  },
+  "MP-6(4)": {
+   "source": "oscal",
+   "to": [
+    "MP-6"
+   ]
+  },
+  "MP-6(5)": {
+   "source": "oscal",
+   "to": [
+    "MP-6"
+   ]
+  },
+  "MP-6(6)": {
+   "source": "oscal",
+   "to": [
+    "MP-6"
+   ]
+  },
+  "MP-7(1)": {
+   "source": "oscal",
+   "to": [
+    "MP-7"
+   ]
+  },
+  "PE-10(1)": {
+   "source": "oscal",
+   "to": [
+    "PE-10"
+   ]
+  },
+  "PE-13(3)": {
+   "source": "oscal",
+   "to": [
+    "PE-13(2)"
+   ]
+  },
+  "PE-18(1)": {
+   "source": "oscal",
+   "to": [
+    "PE-23"
+   ]
+  },
+  "PE-3(6)": {
+   "source": "oscal",
+   "to": [
+    "CA-8"
+   ]
+  },
+  "PE-5(1)": {
+   "source": "oscal",
+   "to": [
+    "PE-5"
+   ]
+  },
+  "PE-5(3)": {
+   "source": "oscal",
+   "to": [
+    "PE-22"
+   ]
+  },
+  "PE-7": {
+   "source": "oscal",
+   "to": [
+    "PE-2",
+    "PE-3"
+   ]
+  },
+  "PE-8(2)": {
+   "source": "oscal",
+   "to": [
+    "PE-2"
+   ]
+  },
+  "PL-2(1)": {
+   "source": "oscal",
+   "to": [
+    "PL-7"
+   ]
+  },
+  "PL-2(2)": {
+   "source": "oscal",
+   "to": [
+    "PL-8"
+   ]
+  },
+  "PL-2(3)": {
+   "source": "oscal",
+   "to": [
+    "PL-2"
+   ]
+  },
+  "PL-3": {
+   "source": "oscal",
+   "to": [
+    "PL-2"
+   ]
+  },
+  "PL-5": {
+   "source": "oscal",
+   "to": [
+    "RA-8"
+   ]
+  },
+  "PL-6": {
+   "source": "oscal",
+   "to": [
+    "PL-2"
+   ]
+  },
+  "PS-6(1)": {
+   "source": "oscal",
+   "to": [
+    "PS-3"
+   ]
+  },
+  "RA-4": {
+   "source": "oscal",
+   "to": [
+    "RA-3"
+   ]
+  },
+  "RA-5(1)": {
+   "source": "oscal",
+   "to": [
+    "RA-5"
+   ]
+  },
+  "RA-5(7)": {
+   "source": "oscal",
+   "to": [
+    "CM-8"
+   ]
+  },
+  "RA-5(9)": {
+   "source": "oscal",
+   "to": [
+    "CA-8"
+   ]
+  },
+  "SA-12": {
+   "note": "incorporated into the SR family",
+   "source": "oscal",
+   "to": []
+  },
+  "SA-12(1)": {
+   "source": "oscal",
+   "to": [
+    "SR-5"
+   ]
+  },
+  "SA-12(10)": {
+   "source": "oscal",
+   "to": [
+    "SR-4(3)"
+   ]
+  },
+  "SA-12(11)": {
+   "source": "oscal",
+   "to": [
+    "SR-6(1)"
+   ]
+  },
+  "SA-12(12)": {
+   "source": "oscal",
+   "to": [
+    "SR-8"
+   ]
+  },
+  "SA-12(13)": {
+   "source": "oscal",
+   "to": [
+    "MA-6",
+    "RA-9"
+   ]
+  },
+  "SA-12(14)": {
+   "source": "oscal",
+   "to": [
+    "SR-4(1)",
+    "SR-4(2)"
+   ]
+  },
+  "SA-12(15)": {
+   "source": "oscal",
+   "to": [
+    "SR-3"
+   ]
+  },
+  "SA-12(2)": {
+   "source": "oscal",
+   "to": [
+    "SR-6"
+   ]
+  },
+  "SA-12(3)": {
+   "source": "oscal",
+   "to": [
+    "SR-3"
+   ]
+  },
+  "SA-12(4)": {
+   "source": "oscal",
+   "to": [
+    "SR-3(1)"
+   ]
+  },
+  "SA-12(5)": {
+   "source": "oscal",
+   "to": [
+    "SR-3(2)"
+   ]
+  },
+  "SA-12(6)": {
+   "source": "oscal",
+   "to": [
+    "SR-5(1)"
+   ]
+  },
+  "SA-12(7)": {
+   "source": "oscal",
+   "to": [
+    "SR-5(2)"
+   ]
+  },
+  "SA-12(8)": {
+   "source": "oscal",
+   "to": [
+    "RA-3(2)"
+   ]
+  },
+  "SA-12(9)": {
+   "source": "oscal",
+   "to": [
+    "SR-7"
+   ]
+  },
+  "SA-13": {
+   "source": "oscal",
+   "to": [
+    "SA-8"
+   ]
+  },
+  "SA-14": {
+   "source": "oscal",
+   "to": [
+    "RA-9"
+   ]
+  },
+  "SA-14(1)": {
+   "source": "oscal",
+   "to": [
+    "SA-20"
+   ]
+  },
+  "SA-15(4)": {
+   "source": "oscal",
+   "to": [
+    "SA-11(2)"
+   ]
+  },
+  "SA-15(9)": {
+   "source": "oscal",
+   "to": [
+    "SA-3(2)"
+   ]
+  },
+  "SA-18": {
+   "source": "oscal",
+   "to": [
+    "SR-9"
+   ]
+  },
+  "SA-18(1)": {
+   "source": "oscal",
+   "to": [
+    "SR-9(1)"
+   ]
+  },
+  "SA-18(2)": {
+   "source": "oscal",
+   "to": [
+    "SR-10"
+   ]
+  },
+  "SA-19": {
+   "source": "oscal",
+   "to": [
+    "SR-11"
+   ]
+  },
+  "SA-19(1)": {
+   "source": "oscal",
+   "to": [
+    "SR-11(1)"
+   ]
+  },
+  "SA-19(2)": {
+   "source": "oscal",
+   "to": [
+    "SR-11(2)"
+   ]
+  },
+  "SA-19(3)": {
+   "source": "oscal",
+   "to": [
+    "SR-12"
+   ]
+  },
+  "SA-19(4)": {
+   "source": "oscal",
+   "to": [
+    "SR-11(3)"
+   ]
+  },
+  "SA-21(1)": {
+   "source": "oscal",
+   "to": [
+    "SA-21"
+   ]
+  },
+  "SA-22(1)": {
+   "source": "oscal",
+   "to": [
+    "SA-22"
+   ]
+  },
+  "SA-4(4)": {
+   "source": "oscal",
+   "to": [
+    "CM-8(9)"
+   ]
+  },
+  "SA-5(1)": {
+   "source": "oscal",
+   "to": [
+    "SA-4(1)"
+   ]
+  },
+  "SA-5(2)": {
+   "source": "oscal",
+   "to": [
+    "SA-4(2)"
+   ]
+  },
+  "SA-5(3)": {
+   "source": "oscal",
+   "to": [
+    "SA-4(2)"
+   ]
+  },
+  "SA-5(4)": {
+   "source": "oscal",
+   "to": [
+    "SA-4(2)"
+   ]
+  },
+  "SA-5(5)": {
+   "source": "oscal",
+   "to": [
+    "SA-4(2)"
+   ]
+  },
+  "SA-6": {
+   "source": "oscal",
+   "to": [
+    "CM-10",
+    "SI-7"
+   ]
+  },
+  "SA-7": {
+   "source": "oscal",
+   "to": [
+    "CM-11",
+    "SI-7"
+   ]
+  },
+  "SC-12(4)": {
+   "source": "oscal",
+   "to": [
+    "SC-12(3)"
+   ]
+  },
+  "SC-12(5)": {
+   "source": "oscal",
+   "to": [
+    "SC-12(3)"
+   ]
+  },
+  "SC-13(1)": {
+   "source": "oscal",
+   "to": [
+    "SC-13"
+   ]
+  },
+  "SC-13(2)": {
+   "source": "oscal",
+   "to": [
+    "SC-13"
+   ]
+  },
+  "SC-13(3)": {
+   "source": "oscal",
+   "to": [
+    "SC-13"
+   ]
+  },
+  "SC-13(4)": {
+   "source": "oscal",
+   "to": [
+    "SC-13"
+   ]
+  },
+  "SC-14": {
+   "source": "oscal",
+   "to": [
+    "AC-2",
+    "AC-3",
+    "AC-5",
+    "AC-6",
+    "SI-10",
+    "SI-3",
+    "SI-4",
+    "SI-5",
+    "SI-7"
+   ]
+  },
+  "SC-15(2)": {
+   "source": "oscal",
+   "to": [
+    "SC-7"
+   ]
+  },
+  "SC-19": {
+   "note": "NIST's catalog links it to no successor",
+   "source": "oscal",
+   "to": []
+  },
+  "SC-20(1)": {
+   "source": "oscal",
+   "to": [
+    "SC-20"
+   ]
+  },
+  "SC-21(1)": {
+   "source": "oscal",
+   "to": [
+    "SC-21"
+   ]
+  },
+  "SC-23(2)": {
+   "source": "oscal",
+   "to": [
+    "AC-12(1)"
+   ]
+  },
+  "SC-23(4)": {
+   "source": "oscal",
+   "to": [
+    "SC-23(3)"
+   ]
+  },
+  "SC-26(1)": {
+   "source": "oscal",
+   "to": [
+    "SC-35"
+   ]
+  },
+  "SC-30(1)": {
+   "source": "oscal",
+   "to": [
+    "SC-29(1)"
+   ]
+  },
+  "SC-33": {
+   "source": "oscal",
+   "to": [
+    "SC-8"
+   ]
+  },
+  "SC-34(3)": {
+   "source": "oscal",
+   "to": [
+    "SC-51"
+   ]
+  },
+  "SC-4(1)": {
+   "source": "oscal",
+   "to": [
+    "SC-4"
+   ]
+  },
+  "SC-42(3)": {
+   "source": "oscal",
+   "to": [
+    "SC-42"
+   ]
+  },
+  "SC-7(1)": {
+   "source": "oscal",
+   "to": [
+    "SC-7"
+   ]
+  },
+  "SC-7(2)": {
+   "source": "oscal",
+   "to": [
+    "SC-7"
+   ]
+  },
+  "SC-7(6)": {
+   "source": "oscal",
+   "to": [
+    "SC-7(18)"
+   ]
+  },
+  "SC-9": {
+   "source": "oscal",
+   "to": [
+    "SC-8"
+   ]
+  },
+  "SE-1": {
+   "source": "appendix-j",
+   "to": [
+    "PM-5(1)"
+   ]
+  },
+  "SE-2": {
+   "source": "appendix-j",
+   "to": [
+    "IR-8",
+    "IR-8(1)"
+   ]
+  },
+  "SI-13(2)": {
+   "source": "oscal",
+   "to": [
+    "SI-7(16)"
+   ]
+  },
+  "SI-2(1)": {
+   "source": "oscal",
+   "to": [
+    "PL-9"
+   ]
+  },
+  "SI-3(1)": {
+   "source": "oscal",
+   "to": [
+    "PL-9"
+   ]
+  },
+  "SI-3(2)": {
+   "source": "oscal",
+   "to": [
+    "SI-3"
+   ]
+  },
+  "SI-3(3)": {
+   "source": "oscal",
+   "to": [
+    "AC-6(10)"
+   ]
+  },
+  "SI-3(5)": {
+   "source": "oscal",
+   "to": [
+    "MP-7"
+   ]
+  },
+  "SI-3(7)": {
+   "source": "oscal",
+   "to": [
+    "SI-3"
+   ]
+  },
+  "SI-3(9)": {
+   "source": "oscal",
+   "to": [
+    "AC-17(10)"
+   ]
+  },
+  "SI-4(6)": {
+   "source": "oscal",
+   "to": [
+    "AC-6(10)"
+   ]
+  },
+  "SI-4(8)": {
+   "source": "oscal",
+   "to": [
+    "SI-4"
+   ]
+  },
+  "SI-6(1)": {
+   "source": "oscal",
+   "to": [
+    "SI-6"
+   ]
+  },
+  "SI-7(11)": {
+   "source": "oscal",
+   "to": [
+    "CM-7(6)"
+   ]
+  },
+  "SI-7(13)": {
+   "source": "oscal",
+   "to": [
+    "CM-7(7)"
+   ]
+  },
+  "SI-7(14)": {
+   "source": "oscal",
+   "to": [
+    "CM-7(8)"
+   ]
+  },
+  "SI-7(4)": {
+   "source": "oscal",
+   "to": [
+    "SR-9"
+   ]
+  },
+  "SI-8(1)": {
+   "source": "oscal",
+   "to": [
+    "PL-9"
+   ]
+  },
+  "SI-9": {
+   "source": "oscal",
+   "to": [
+    "AC-2",
+    "AC-3",
+    "AC-5",
+    "AC-6"
+   ]
+  },
+  "TR-1": {
+   "source": "appendix-j",
+   "to": [
+    "PT-5",
+    "PT-5(1)"
+   ]
+  },
+  "TR-2": {
+   "source": "appendix-j",
+   "to": [
+    "PT-5(2)",
+    "PT-6"
+   ]
+  },
+  "TR-3": {
+   "source": "appendix-j",
+   "to": [
+    "PM-20"
+   ]
+  },
+  "UL-1": {
+   "source": "appendix-j",
+   "to": [
+    "PT-3"
+   ]
+  },
+  "UL-2": {
+   "source": "appendix-j",
+   "to": [
+    "AC-21",
+    "AT-3(5)",
+    "AU-2",
+    "PT-2",
+    "PT-3"
+   ]
+  }
+ }
+}

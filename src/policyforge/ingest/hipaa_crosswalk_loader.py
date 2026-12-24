@@ -295,7 +295,7 @@ def _require_nothing_dropped(
     invariant, and it was not held by anything. `unmatched_citations` and
     `unparsed_nist_ids` are both empty against the published crosswalk, so
     a test asserting they are empty stays green when the line that appends
-    to them is deleted. The bookkeeping and the behaviour are
+    to them is deleted. The bookkeeping and the behavior are
     indistinguishable while the data is clean, which is the whole failure
     mode: the day CPRT publishes a citation this data does not carry, a
     dropped `append` turns a reported gap into a silent one, in compliance

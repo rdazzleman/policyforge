@@ -5,20 +5,19 @@ file (HITRUST CSF, GovRAMP, the AICPA Trust Services Criteria) are not part
 of the public, Apache-licensed tool. They live in a private package, which
 registers them here through the `policyforge.licensed` entry-point group.
 The public tool keeps the commands (`etl-hitrust`, `etl-govramp`,
-`etl-soc2-tsc`), the write they end in, and `generate-parser`, which drafts a
-parser from a customer's own sample.
+`etl-soc2-tsc`) and the write they end in.
 
 **One resolver, so the call sites can't disagree about where a parser is,**
 and **five refusals, never an empty answer that reads as "none"** (1d on
 #32, comments 554 and 564):
 
 - `PluginAbsent`: no installed plugin provides the command. Said plainly,
-  pointing to `generate-parser`.
+  pointing to the plugin and how to ask for it.
 - `PluginNotFound`: a plugin is registered, but its declared module isn't
   there. Names the path tried.
 - `PluginBroken`: the module is there and raised on import. Names the
   plugin and the error. Never read as "not installed", which would send the
-  user to `generate-parser` for a broken install.
+  user to ask for a plugin they already have.
 - `PluginAmbiguous`: two plugins provide one command or framework. Names
   both; neither is picked (the #15 rule).
 - `PluginVersionMismatch`: the plugin targets another contract version.
@@ -31,14 +30,13 @@ parser when it needs one, so a broken plugin can't break `check` or
 
 **The plugin parses; the public command writes.** A parser returns
 `ParseResult` and never touches the output path. The GH#460 licensed-write
-guard runs before it is called, and the #10 licence envelope is written
+guard runs before it is called, and the #10 license envelope is written
 after it returns, so no plugin can write a licensed catalog past either
 (1d on #32, comment 564).
 """
 
 from __future__ import annotations
 
-import shlex
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
@@ -53,7 +51,7 @@ ENTRY_POINT_GROUP = "policyforge.licensed"
 
 #: Framework names the licensed importers write into their rows. **A fixed
 #: public list** (80's ruling on #32, comment 562): the names aren't
-#: proprietary, and the unmarked-catalog warning in `llm/boundary.py` must
+#: proprietary, and the unmarked-catalog warning in `llm/boundary/classify.py` must
 #: work for a user with no plugin, the user most likely to have a hand-made
 #: licensed file lying around.
 LICENSED_FRAMEWORK_NAMES = {
@@ -61,6 +59,11 @@ LICENSED_FRAMEWORK_NAMES = {
     "etl-govramp": "GovRAMP",
     "etl-soc2-tsc": "AICPA Trust Services Criteria",
 }
+
+#: The name an importer writes into the manifest it creates, where it differs
+#: from the rows' (#915): the framework as a person writes it. The key stays
+#: the rows' (`hitrust-csf`), and both names key to it.
+LICENSED_MANIFEST_NAMES = {"etl-hitrust": "HITRUST CSF"}
 
 
 class PluginError(Exception):
@@ -92,10 +95,11 @@ class ParseRefused(Exception):
 
     The plugin raises this, with its own reason, instead of its internal
     error types, so the public tool can print a refusal without knowing the
-    plugin's classes. `suggest_generate_parser` is True when the file's
-    LAYOUT is one the parser doesn't know, where drafting a parser from a
-    sample can help, and False when the file was read and its content is the
-    problem (#15), where it can't."""
+    plugin's classes.
+
+    `suggest_generate_parser` is accepted and kept because contract version 1
+    names it, so a plugin that passes it still loads. Nothing reads it: the
+    command it suggested was removed in 1.9 (393)."""
 
     def __init__(self, message: str, *, suggest_generate_parser: bool = False):
         super().__init__(message)
@@ -113,14 +117,20 @@ class ParseResult:
     #: A line for after the write, e.g. "12 HITRUST control references".
     written: str = ""
     #: Manifest keys beyond the ones the public command writes itself (the
-    #: name, `framework_id`, `licence: licensed`, `source`), e.g. SOC 2's
-    #: crosswalk declarations. The public command owns the licence key.
+    #: name, `framework_id`, `license: licensed`, `source`), e.g. SOC 2's
+    #: crosswalk declarations. The public command owns the license key.
     manifest: dict = field(default_factory=dict)
     #: The `framework_id` to declare. Empty: derived from the framework name,
     #: as `_declare_catalog` does.
     framework_id: str = ""
     #: Where the catalog came from, for the manifest's `source`.
     source: str = ""
+    #: The identity of the rules the parse was made under, where the parser
+    #: has rules of its own that can change while an export doesn't (982 part
+    #: 3): a version or hash of the lists it cites, never their content.
+    #: `library reparse` records it and refuses a parse that names none. Empty
+    #: for a parser that declares none, which contract 1 allows.
+    rules: str = ""
 
 
 @dataclass(frozen=True)
@@ -237,17 +247,10 @@ def reset() -> None:
     _cache = None
 
 
-#: `generate-parser --framework` values, per command. SOC 2 has none:
-#: generate-parser drafts HITRUST and GovRAMP loaders only, so its absence
-#: message must not point there.
-GENERATE_PARSER_FRAMEWORK = {"etl-hitrust": "hitrust", "etl-govramp": "govramp"}
-
-
 #: The directory whose README describes each licensed command's framework.
 #: Every install ships that README (package data, and `policyforge init`
 #: lays it out under data/frameworks/), so it's the one next step a user
-#: without the plugin always has, and the only one for SOC 2, which
-#: generate-parser doesn't draft (#101; 80's floor in 2068).
+#: without the plugin always has (#101; 80's floor in 2068).
 FRAMEWORK_README = {
     "etl-hitrust": "hitrust-csf",
     "etl-govramp": "govramp",
@@ -289,25 +292,16 @@ def require(command: str) -> Parser:
 
     Absent, it says the plugin is distributed separately from the public
     tool and how to ask for it (`PLUGIN_CONTACT`, the user's decision on
-    #156), and gives a next step that exists: `generate-parser` where it
-    drafts this framework's loader, and always the framework's README
-    (#101)."""
+    #156), and the framework's README as the next step (#101). It names no
+    command (393)."""
     parser = parsers().get(command)
     if parser is None:
-        framework = GENERATE_PARSER_FRAMEWORK.get(command)
-        draft = (
-            " Without it, you can draft a parser for your own export with "
-            f"`policyforge generate-parser --framework {shlex.quote(framework)} "
-            "--sample <your file>`."
-            if framework
-            else ""
-        )
         readme = framework_readme(command)
         read = f" How this framework is brought in: {readme}" if readme else ""
         raise PluginAbsent(
             f"`{command}` needs the licensed-framework plugin, which isn't installed. The "
             "parsers for licensed frameworks aren't part of the public PolicyForge: the "
-            f"plugin is distributed separately. {PLUGIN_CONTACT} If your organisation "
-            f"has it, install it into this environment.{draft}{read}"
+            f"plugin is distributed separately. {PLUGIN_CONTACT} If your organization "
+            f"has it, install it into this environment.{read}"
         )
     return parser

@@ -11,8 +11,10 @@
        core topic, even when another team does part of the work: the core
        topic's owner stays accountable. A conditional area under the bar
        (Personnel, Maintenance) folds the same way when its fact is off. A
-       conditional area that meets the bar (Secure Development, Physical)
-       is simply absent when its fact is off: there is nothing to fold.
+       conditional area that meets the bar (Secure Development, Physical,
+       Privacy) is absent when its fact is off: the fact excludes its
+       anchors, except those it carries to an on-topic because every
+       organization has them (936).
     4. **AI is a block, sized by role.** `user`: 3 topics; `builder`: the
        example's 5, and up to 2 more.
     5. **The ceiling is 25**, AI block included. Over it, in this order and
@@ -49,6 +51,20 @@ class Merge:
         return f"{names} {verb} into {self.into}: {self.why}."
 
 
+@dataclass(frozen=True)
+class Carry:
+    """Anchors of an absent area that every organization has, moved to an
+    on-topic: the fact excludes the area's other anchors, not these (936)."""
+
+    area: str
+    fact: str
+    anchors: tuple[str, ...]
+    into: str
+
+    def line(self) -> str:
+        return f"{', '.join(self.anchors)} carried into {self.into}: {self.fact} is off."
+
+
 @dataclass
 class Selection:
     #: The topics, in table order, the AI block last.
@@ -60,6 +76,10 @@ class Selection:
     undeclared: list[str] = field(default_factory=list)
     #: Areas on, by id, for `coverage`.
     areas_on: list[str] = field(default_factory=list)
+    #: Conditional areas that meet the bar and are absent, by id, to the fact
+    #: that is off: what excludes their anchors that are not carried.
+    excluded: dict[str, str] = field(default_factory=dict)
+    carries: list[Carry] = field(default_factory=list)
 
     @property
     def count(self) -> int:
@@ -97,7 +117,13 @@ def select(facts: ScopeFacts) -> Selection:
                     f"{area.name} is below the bar ({area.score:g} of {BAR:g})",
                 )
             )
-        # else: a conditional area that meets the bar and is off is absent.
+        elif area.condition:
+            # A conditional area that meets the bar and is off is absent: its
+            # fact excludes its anchors, except the ones it carries.
+            result.excluded[area.id] = area.condition
+            result.carries.extend(
+                Carry(area.id, area.condition, anchors, into) for into, anchors in area.carry
+            )
 
     ai: list[str] = []
     if facts.ai == "user":

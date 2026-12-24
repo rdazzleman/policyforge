@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Publish a locally released version to the public repository (#115).
 
-WHY. A release is cut on the private Forgejo first (`release.py --publish
-local`, #90). The public sees only RELEASE COMMITS: a separate Forgejo repo,
+WHY. A release is cut on the private Forgejo first (`scripts/release`,
+#90). The public sees only RELEASE COMMITS: a separate Forgejo repo,
 `policyforge/policyforge-public`, holds one commit P per minor release and its
 tag, and a Forgejo push mirror (the user's token, entered by the user) carries
 that whole repo to github.com. The private repo is never mirrored: its history
@@ -34,8 +34,12 @@ THE CONTRACT (`release.py`'s engine, the same gates/postconditions/keys):
   The public repo starts as one root commit with only its tag, a shape no
   team check ran in, and 1.7.0's CI failed there on every leg (#163: a test
   read `HEAD~1`). So, after the install, CI's own `pytest` and `skip_gate.py`
-  run on Linux in a fresh clone of P's tree ALONE, as one root commit with
-  only its tag. Anything but a pass stops the run before approval is asked.
+  run on Linux from a fresh clone of the release tree, as one root commit with
+  only its tag, against an INSTALL (not editable) of a fresh clone of P's tree
+  ALONE, likewise one root commit with only its tag. P carries no `tests/`
+  (806), so the suite cannot run inside P's clone; the printed
+  `policyforge.__file__` must resolve to the container's site-packages.
+  Anything but a pass stops the run before approval is asked.
 - **And on macOS, Windows and Linux before approval** (#326, from #165 Part B).
   A candidate commit with the release tree (P's, plus the workflows that run
   there) goes to `policyforge-ci`'s release/X.Y.Z
@@ -77,6 +81,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
+import pypi_dists  # noqa: E402
 import release  # noqa: E402
 import release_check  # noqa: E402
 from release import ACT, CHECK, WAIT, Check, Context, Step  # noqa: E402
@@ -95,7 +100,24 @@ GITHUB_TAP_URL = f"https://github.com/{release_check.OWNER}/homebrew-tap.git"
 #: workflows ran (161). The team still uses them on Forgejo and on the private
 #: CI repo, so they stay in the release tree and in the CI candidate; only P
 #: drops them. A path ending in `/` is a folder, dropped whole.
-PUBLIC_DROPPED = (".github/dependabot.yml", ".github/dependabot.yaml", ".github/workflows/")
+#:
+#: From the 1.9 cut P also drops the SUITE and what only it needs (806; the user,
+#: 2026-11-01: "i'd like to remove it from the released code mirror"): `tests/`,
+#: the dev lock (`requirements/ci.txt`, read only by CI, the
+#: suite and the dev container), and `.devcontainer/` (which installs that lock
+#: to run the suite). `runtime.txt` stays (the container image's lock) and so
+#: does `build.txt` (the backend `pip install --no-build-isolation` of P needs).
+#: The release tree and the CI candidate keep all of it. `publish_guard.py`
+#: refuses a P that carries any of these, from its OWN list, so taking an entry
+#: out of this one is caught by a second instrument.
+PUBLIC_DROPPED = (
+    ".github/dependabot.yml",
+    ".github/dependabot.yaml",
+    ".github/workflows/",
+    "tests/",
+    "requirements/ci.txt",
+    ".devcontainer/",
+)
 #: The private test repo (#165 Part B, #326): a candidate with the release tree goes to
 #: its release/X.Y.Z, whose push mirror (the user's token) carries it to the
 #: private rdazzleman/policyforge-ci, where GitHub runs Linux, macOS and Windows.
@@ -112,8 +134,7 @@ CI_REQUIRED = (
     re.compile(r"pytest \(macos-[^)]*\)"),
     re.compile(r"pytest \(windows-[^)]*\)"),
     # Every Python `requires-python` claims, one leg each, so a leg that never
-    # ran is missing rather than absorbed by its neighbours (#380).
-    re.compile(r"pytest \(ubuntu-latest, 3\.10\)"),
+    # ran is missing rather than absorbed by its neighbors (#380).
     re.compile(r"pytest \(ubuntu-latest, 3\.11\)"),
     re.compile(r"pytest \(ubuntu-latest, 3\.12\)"),
     re.compile(r"pytest \(ubuntu-latest, 3\.13\)"),
@@ -151,6 +172,13 @@ CI_LINE = re.compile(
     r"^Candidate-ci: ([0-9a-f]{40}) release=(\S+) tree=([0-9a-f]{40}) "
     r"result=(passed|FAILED|did-not-run|refused)\s*$"
 )
+#: The user's waiver of GitHub's result on a candidate (472): when no run can be
+#: had (the user, 2026-10-14: the private CI repo's Actions minutes ran out), the
+#: approver alone may stand in for it, naming this run's candidate and release
+#: tree. A line by any other login never counts, so no session can waive CI.
+WAIVER_LINE = re.compile(
+    r"^Ci-waived: ([0-9a-f]{40}) release=(\S+) tree=([0-9a-f]{40}) reason=(\S.*?)\s*$"
+)
 CANDIDATE_LINE = re.compile(
     r"^Candidate-install: ([0-9a-f]{40}) release=(\S+) archive-sha256=([0-9a-f]{64}) "
     r"formula-sha256=([0-9a-f]{64}) result=(passed|FAILED|did-not-run|refused)\s*$"
@@ -174,8 +202,14 @@ class PublicContext(Context):
     fetch_anonymous: Callable[[str, Path], int] = None  # type: ignore[assignment]
     #: Runs a git command that must reach GitHub WITHOUT credentials (#121, 1d).
     run_signed_out: Callable[[list[str]], subprocess.CompletedProcess] = None  # type: ignore[assignment]
-    #: Runs CI's pytest and skip_gate in a clone: (clone) -> (ran, passed, lines).
-    test_shape: Callable[[Path], tuple[bool, bool, list[str]]] = None  # type: ignore[assignment]
+    #: Runs CI's pytest and skip_gate from a clone of the release tree against an
+    #: install of P's clone: (P's clone, gitleaks pins, the release tree's clone)
+    #: -> (ran, passed, lines). The pins are (version, sha256) read from the RELEASE
+    #: tree's ci.yml, or None when it names none: P has no workflows (161), so its
+    #: own clone can't say what CI installs. P has no tests/ either (806).
+    test_shape: Callable[
+        [Path, tuple[str, str] | None, Path | None], tuple[bool, bool, list[str]]
+    ] = None  # type: ignore[assignment]
     ci_url: str = CI_URL
     #: One read of GitHub's results through ops' ci-read: (ctx) -> its summary
     #: text, or None when it couldn't be read this time.
@@ -185,6 +219,13 @@ class PublicContext(Context):
     ci_poll_every: float = 180.0
     #: The macOS wheel check (#325): (lock, formula, pyproject) texts -> (exit, lines).
     macos_wheels: Callable[[str, str, str], tuple[int, list[str]]] = None  # type: ignore[assignment]
+    #: The PyPI files (182): build the sdist and wheel of a tree -> the files;
+    #: `twine check` them -> (exit, output); read PyPI's JSON for a name ->
+    #: (status, body). None is the real one; a test passes stand-ins, so no test
+    #: builds for real or touches the network. Nothing here uploads.
+    build_dists: Callable[[Path, Path], list[Path]] | None = None
+    twine_check: Callable[[list[Path]], tuple[int, str]] | None = None
+    fetch_pypi: Callable[[str], tuple[int, dict | None]] | None = None
     #: How long to wait for the mirror, and the pause between looks.
     mirror_timeout: float = 1200.0
     poll_every: float = 30.0
@@ -420,9 +461,14 @@ def build_public(ctx: PublicContext) -> tuple[str, list[str]]:
     ]
 
 
-def _guard(ctx: PublicContext, public: str, parent: str) -> Check:
+def _guard(ctx: PublicContext, public: str, parent: str, *, suite: bool = False) -> Check:
     """The publish guard on P, by exit code (#35): its history source is the
-    tag commit, whose ancestry carries the licensed parsers."""
+    tag commit, whose ancestry carries the licensed parsers.
+
+    `suite=True` is for the CI candidate ONLY (806): it is the release tree
+    whole, suite included, on purpose, and the guard otherwise refuses any tree
+    that carries `tests/`. The default refuses, so a call that forgets the flag
+    stops a push rather than publishing the suite."""
     script = ctx.root / "scripts" / "publish_guard.py"
     argv = [
         sys.executable,
@@ -436,6 +482,8 @@ def _guard(ctx: PublicContext, public: str, parent: str) -> Check:
     ]
     if parent:
         argv[4:4] = ["--base", parent]
+    if suite:
+        argv.append("--with-suite")
     code = ctx.run(argv).returncode
     return Check(code == 0, [f"publish_guard.py on P {public[:12]}: exit {code} (must be 0)"])
 
@@ -469,16 +517,87 @@ def _public_built(ctx: PublicContext) -> Check:
     return Check(ok, [*lines, *guard.measured])
 
 
+# --- the PyPI files, built from P (182) --------------------------------------------
+
+
+def _pypi_dists_ok(ctx: PublicContext) -> Check:
+    """The sdist and wheel built from P's own tree hold no filtered path, name
+    this project and this version, pass `twine check`, and the name is free (or
+    ours) on PyPI. Re-derived every run, as P is. When everything holds, the
+    exact `twine upload` line is among the measured lines: the user's to run
+    with their own token, after the public release is green. Nothing is
+    uploaded here."""
+    public = ctx.notes.get("public_sha", "")
+    if not public:
+        return Check(False, ["no P to build the PyPI files from (public-build did not hold)"])
+    with tempfile.TemporaryDirectory() as scratch:
+        work = Path(scratch)
+        tarball = work / "p.tar"
+        archived = ctx.run(
+            [
+                "git",
+                "-C",
+                str(ctx.root),
+                "-c",
+                "core.autocrlf=false",
+                "-c",
+                "core.eol=lf",
+                "archive",
+                "--format=tar",
+                "-o",
+                str(tarball),
+                public,
+            ]
+        )
+        if archived.returncode != 0:
+            return Check(
+                False,
+                [
+                    f"git archive of P {public[:12]} failed ({archived.returncode}): "
+                    f"{(archived.stderr or '').strip()[:200]}; no PyPI files were built"
+                ],
+            )
+        tree = work / "tree"
+        tree.mkdir()
+        import tarfile
+
+        try:
+            with tarfile.open(tarball) as archive:
+                archive.extractall(tree, filter="data")
+        except (tarfile.TarError, OSError) as exc:
+            return Check(False, [f"P {public[:12]}'s archive could not be read: {exc}"])
+        out = ctx.root / "output" / "pypi" / ctx.version
+        if out.exists():
+            import shutil
+
+            shutil.rmtree(out)
+        ok, lines, files = pypi_dists.run_all(
+            tree,
+            out,
+            ctx.version,
+            repository=release_check.REPOSITORY,
+            build=ctx.build_dists or pypi_dists.build_from_tree,
+            twine=ctx.twine_check or pypi_dists.real_twine_check,
+            fetch=ctx.fetch_pypi or pypi_dists.real_fetch_pypi,
+        )
+    if ok:
+        ctx.notes["pypi_files"] = files
+    return Check(ok, [f"PyPI files from P {public[:12]}:", *lines])
+
+
 # --- the install before approval ---------------------------------------------------
 
 
-def _latest(ctx: PublicContext, pattern: re.Pattern[str], authors=None) -> re.Match[str] | None:
+def _latest(
+    ctx: PublicContext, pattern: re.Pattern[str], authors=None, where=None
+) -> re.Match[str] | None:
     found = [
         m
         for login, line in _comments(ctx, ctx.tracking)
         if (authors is None or login in authors)
         and (m := pattern.match(line))
         and m.group(2) == ctx.version
+        and (where is None or where(m))
     ]
     return found[-1] if found else None
 
@@ -563,8 +682,12 @@ def _shape_tested(ctx: PublicContext) -> Check:
     )
 
 
-def _clone_alone(ctx: PublicContext, public: str) -> tuple[Path | None, list[str]]:
+def _clone_alone(
+    ctx: PublicContext, public: str, label: str = "P"
+) -> tuple[Path | None, list[str]]:
     """A fresh clone holding P's tree as ONE root commit, with only its tag.
+    `public` may be any commit or tree (the release tree, for the suite's
+    checkout: 806); `label` names it in the proof.
 
     That is the public repo as GitHub first served 1.7.0, and as a user's
     clone of a first release sees it. P itself can't be cloned alone: from
@@ -620,7 +743,7 @@ def _clone_alone(ctx: PublicContext, public: str) -> tuple[Path | None, list[str
     borrowed = (clone / ".git" / "objects" / "info" / "alternates").exists()
     proof = [
         f"clone alone: {commits or '?'} commit(s), tree {head_tree[:12] or '-'} "
-        f"(P's {tree[:12]}), {ctx.tag} -> {tagged[:12] or 'absent'}, "
+        f"({label}'s {tree[:12]}), {ctx.tag} -> {tagged[:12] or 'absent'}, "
         f"HEAD~1 {'resolves' if parent.returncode == 0 else 'absent'}, "
         f"alternates {'present' if borrowed else 'none'}"
     ]
@@ -635,40 +758,67 @@ def _clone_alone(ctx: PublicContext, public: str) -> tuple[Path | None, list[str
 
 
 def _test_public_shape(ctx: PublicContext) -> None:
-    """CI's pytest and skip_gate in P's tree ALONE, and the result recorded.
-    P is on no server, and nothing here pushes it."""
+    """CI's pytest and skip_gate, run from the release tree ALONE against an
+    INSTALL of P's tree ALONE, and the result recorded (806). P carries no
+    `tests/`, so the suite comes from the release tree, in the same one-root-
+    commit shape P has; P is installed, not editable, into the container's own
+    python, and `policyforge.__file__` must resolve there. P is on no server,
+    and nothing here pushes it."""
     public = ctx.notes["public_sha"]
     clone, proof = _clone_alone(ctx, public)
-    for line in proof:
+    suite, suite_proof = _clone_alone(ctx, ctx.notes.get("tag_tree", ""), "the release tree")
+    for line in [*proof, *suite_proof]:
         print(f"      {line}")
-    if clone is None:
+    if clone is None or suite is None:
         result = "refused"
     else:
-        ran, passed, out = ctx.test_shape(clone)
+        ran, passed, out = ctx.test_shape(clone, _release_gitleaks(ctx), suite)
         for line in out[-8:]:
             print(f"      | {line}")
         result = "passed" if ran and passed else ("did-not-run" if not ran else "FAILED")
     _post(
         ctx,
         (
-            f"CI's `pytest` and `skip_gate.py`, run in a clone of the {ctx.version} public "
-            f"commit P `{public}`'s tree ALONE (one root commit with only its tag, the shape "
-            f"GitHub first holds): **{result}**. P is on no server.\n\n"
+            f"CI's `pytest` and `skip_gate.py`, run from a clone of the release tree ALONE "
+            f"against an install of the {ctx.version} public commit P `{public}`'s tree ALONE "
+            f"(each one root commit with only its tag, the shape GitHub first holds): "
+            f"**{result}**. P is on no server.\n\n"
             f"Public-shape: {public} release={ctx.version} result={result}"
         ),
     )
 
 
+def _gitleaks_pins(text: str) -> tuple[str, str] | None:
+    """The gitleaks version and sha256 a ci.yml's text pins, or None."""
+    version = re.search(r'GITLEAKS_VERSION:\s*"([0-9][0-9.]*)"', text)
+    digest = re.search(r'GITLEAKS_SHA256:\s*"([0-9a-f]{64})"', text)
+    return (version.group(1), digest.group(1)) if version and digest else None
+
+
 def _ci_gitleaks(clone: Path) -> tuple[str, str] | None:
-    """The gitleaks version and sha256 CI pins, read from the clone's own
-    workflow, so the shape test installs what that tree's CI installs."""
+    """The pins in a checkout's own workflow, or None when it has none."""
     try:
         text = (clone / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
     except OSError:
         return None
-    version = re.search(r'GITLEAKS_VERSION:\s*"([0-9][0-9.]*)"', text)
-    digest = re.search(r'GITLEAKS_SHA256:\s*"([0-9a-f]{64})"', text)
-    return (version.group(1), digest.group(1)) if version and digest else None
+    return _gitleaks_pins(text)
+
+
+def _release_gitleaks(ctx: PublicContext) -> tuple[str, str] | None:
+    """The pins CI installs gitleaks by, read from the RELEASE tree's ci.yml.
+
+    The shape test installs what CI installs, and P's tree no longer holds
+    `.github/workflows/` (161), so a clone of P can't say: the release tree,
+    which keeps it, does. None when that tree names none, and the step then
+    refuses (`_real_test_shape`) rather than guess a version."""
+    tree = ctx.notes.get("tag_tree", "")
+    if not tree:
+        return None
+    try:
+        text = ctx.git("show", f"{tree}:.github/workflows/ci.yml")
+    except Exception:  # noqa: BLE001 - a tree without the file, or no git: no pins
+        return None
+    return _gitleaks_pins(text or "")
 
 
 #: The exit code the shape script gives when it never reached the tests.
@@ -676,10 +826,15 @@ SHAPE_SETUP_FAILED = 3
 
 
 def _shape_script(gitleaks_version: str, gitleaks_sha256: str) -> str:
-    """CI's `scan-and-test` install, then its two test steps, in a clone of
-    the read-only clone (so git owns it). Setup failing is not a test result:
-    it exits SHAPE_SETUP_FAILED, read as did-not-run. Either test step
-    failing exits 1."""
+    """CI's `scan-and-test` install, then its worker count and its two test
+    steps, run from a clone of the release tree (`/suite`, so git owns it)
+    against an install of P (`/src`), NOT editable (806): P has no `tests/`.
+    The interpreter is asked, isolated, where `policyforge` comes from; the
+    script prints it and refuses (as setup failing) unless it is the
+    container's site-packages, and hands `tree_guard` the directory so the
+    suite refuses any other. Setup failing (the worker count included) is not
+    a test result: it exits SHAPE_SETUP_FAILED, read as did-not-run. Either
+    test step failing exits 1."""
     url = (
         "https://github.com/gitleaks/gitleaks/releases/download/"
         f"v{gitleaks_version}/gitleaks_{gitleaks_version}_linux_x64.tar.gz"
@@ -696,22 +851,32 @@ def _shape_script(gitleaks_version: str, gitleaks_sha256: str) -> str:
             "apt-get update -qq > /dev/null && apt-get install -y -qq --no-install-recommends "
             "git curl ca-certificates > /dev/null || fail apt",
             "git config --global --add safe.directory '*'",
-            "git clone -q /src /work || fail clone",
+            "git clone -q /src /pub || fail clone-public",
+            "git clone -q /suite /work || fail clone-suite",
             "cd /work",
             f"curl -sSfL -o /tmp/gitleaks.tgz '{url}' || fail gitleaks-download",
             f"echo '{gitleaks_sha256}  /tmp/gitleaks.tgz' | sha256sum -c - > /dev/null "
             "|| fail gitleaks-sha256",
             "tar -xzf /tmp/gitleaks.tgz -C /usr/local/bin gitleaks || fail gitleaks-unpack",
             # CI's install lines, verbatim (a test holds them to ci.yml).
-            "pip install --require-hashes --only-binary :all: -r requirements/ci.txt "
+            "python -m pip install --require-hashes --only-binary :all: -r requirements/ci.txt "
             "> /tmp/pip.log 2>&1 || { tail -5 /tmp/pip.log; fail pip; }",
-            "pip install --require-hashes --only-binary :all: -r requirements/build.txt "
+            "python -m pip install --require-hashes --only-binary :all: -r requirements/build.txt "
             "> /tmp/pip-build.log 2>&1 || { tail -5 /tmp/pip-build.log; fail pip-build; }",
-            "pip install --no-deps --no-build-isolation -e . > /tmp/pip-project.log 2>&1 "
+            "python -m pip install --no-deps --no-build-isolation /pub > /tmp/pip-project.log 2>&1 "
             "|| fail pip-project",
+            "installed=$(cd /tmp && python -I -c "
+            "'import policyforge; print(policyforge.__file__)') || fail resolve",
+            'echo "public-shape: policyforge.__file__ = $installed"',
+            'case "$installed" in */site-packages/policyforge/__init__.py) ;; '
+            "*) fail not-the-install ;; esac",
+            'export POLICYFORGE_PROVE_INSTALL="${installed%/__init__.py}"',
             'echo "public-shape: $(git rev-list --count --all) commit(s); tags: $(git tag)"',
-            # CI's own two steps, as `scan-and-test` spells them.
-            'pytest -q -rs -n auto --junitxml="/tmp/pytest.xml"; t=$?',
+            # CI's worker count (#577), with GITHUB_ENV a file read back here,
+            # then its own two steps, as `scan-and-test` spells them.
+            "GITHUB_ENV=/tmp/github_env python scripts/pytest_workers.py || fail pytest-workers",
+            ". /tmp/github_env || fail pytest-workers",
+            'pytest -q -rs -n "$PYTEST_WORKERS" --durations=40 --junitxml="/tmp/pytest.xml"; t=$?',
             'python scripts/skip_gate.py "/tmp/pytest.xml"; s=$?',
             'echo "public-shape: pytest exit $t, skip_gate exit $s"',
             '[ "$t" = 0 ] && [ "$s" = 0 ] || exit 1',
@@ -719,22 +884,33 @@ def _shape_script(gitleaks_version: str, gitleaks_sha256: str) -> str:
     )
 
 
-def _shape_docker_argv(clone: Path, script: str) -> list[str]:
-    """The clone read-only at /src and the script, nothing else: no `-e`,
-    `--env` or `--env-file`, so no host variable (FORGEJO_TOKEN included)
-    reaches the container, as `release._docker_argv`."""
-    return ["docker", "run", "--rm", "-v", f"{clone}:/src:ro", SHAPE_IMAGE, "bash", "-c", script]
+def _shape_docker_argv(clone: Path, script: str, suite: Path | None = None) -> list[str]:
+    """P's clone read-only at /src, the release tree's read-only at /suite, and
+    the script, nothing else: no `-e`, `--env` or `--env-file`, so no host
+    variable (FORGEJO_TOKEN included) reaches the container, as
+    `release._docker_argv`."""
+    mounts = ["-v", f"{clone}:/src:ro"]
+    if suite is not None:
+        mounts += ["-v", f"{suite}:/suite:ro"]
+    return ["docker", "run", "--rm", *mounts, SHAPE_IMAGE, "bash", "-c", script]
 
 
-def _real_test_shape(clone: Path) -> tuple[bool, bool, list[str]]:
+def _real_test_shape(
+    clone: Path, pins: tuple[str, str] | None = None, suite: Path | None = None
+) -> tuple[bool, bool, list[str]]:
     import shutil
 
     if shutil.which("docker") is None:
         return False, False, ["docker is not on PATH"]
-    pins = _ci_gitleaks(clone)
+    if suite is None:
+        return False, False, ["no checkout of the release tree to take the suite from"]
     if pins is None:
-        return False, False, ["the clone's ci.yml names no GITLEAKS_VERSION and GITLEAKS_SHA256"]
-    proc = release._real_run(_shape_docker_argv(clone, _shape_script(*pins)))
+        return (
+            False,
+            False,
+            ["the release tree's ci.yml names no GITLEAKS_VERSION and GITLEAKS_SHA256"],
+        )
+    proc = release._real_run(_shape_docker_argv(clone, _shape_script(*pins), suite))
     lines = ((proc.stdout or "") + (proc.stderr or "")).strip().splitlines()[-15:]
     lines.append(f"docker exit status: {proc.returncode}")
     if proc.returncode not in (0, 1):
@@ -832,7 +1008,7 @@ def _push_ci_candidate(ctx: PublicContext) -> None:
         print(f"      {line}")
     if not candidate or candidate == _ci_tip(ctx):
         return
-    guard = _guard(ctx, candidate, parent)
+    guard = _guard(ctx, candidate, parent, suite=True)
     for line in guard.measured:
         print(f"      {line}")
     if not guard.ok:
@@ -866,7 +1042,7 @@ def ci_verdict(run: dict | None) -> tuple[str | None, list[str]]:
         for rule in CI_REQUIRED
         if not any(rule.fullmatch(name) and mark == "success" for mark, name in run["jobs"])
     ]
-    # The run's own conclusion too (1d on PR 362): a cancelled, timed-out or
+    # The run's own conclusion too (1d on PR 362): a canceled, timed-out or
     # failed run is not a pass, even with every required job green.
     if failed or missing or run["conclusion"] != "success":
         return "FAILED", [
@@ -877,16 +1053,63 @@ def ci_verdict(run: dict | None) -> tuple[str | None, list[str]]:
     return "passed", lines
 
 
+def _ci_waiver(ctx: PublicContext) -> re.Match[str] | None:
+    """The approver's latest `Ci-waived:` line for this version, when it names
+    this run's candidate and release tree (472); None otherwise. The latest
+    only, as `_approved` reads `Publish-approved`: a waiver for an earlier
+    candidate doesn't carry to a new one."""
+    waiver = _latest(ctx, WAIVER_LINE, {APPROVER})
+    candidate, tree = ctx.notes.get("ci_candidate", ""), ctx.notes.get("tag_tree", "")
+    if waiver and candidate and tree and (waiver.group(1), waiver.group(3)) == (candidate, tree):
+        return waiver
+    return None
+
+
 def _ci_passed(ctx: PublicContext) -> Check:
-    record = _latest(ctx, CI_LINE, release.FORGEJO_RECORD_AUTHORS)
+    """GitHub's result on the release tree passed, or the approver waived it
+    (472). Both read the latest Candidate-ci record for this run's candidate
+    and tree, so a later record for another candidate or tree doesn't hide it
+    (#478). A waiver counts only when that record is missing or says
+    `did-not-run`; over any other result the gate stays closed. The measured
+    line says which."""
+    candidate = ctx.notes.get("ci_candidate", "")
     tree = ctx.notes.get("tag_tree", "")
-    ok = bool(record) and bool(tree) and record.group(3) == tree and record.group(4) == "passed"
+    record = (
+        _latest(
+            ctx,
+            CI_LINE,
+            release.FORGEJO_RECORD_AUTHORS,
+            where=lambda m: (m.group(1), m.group(3)) == (candidate, tree),
+        )
+        if candidate and tree
+        else None
+    )
+    ok = bool(record) and record.group(4) == "passed"
     said = f"{record[1][:12]} tree {record[3][:12]} {record[4]}" if record else "none"
+    waiver = None if ok else _ci_waiver(ctx)
+    if waiver:
+        if record is not None and record.group(4) != "did-not-run":
+            what = "failure" if record.group(4) == "FAILED" else f"`{record.group(4)}`"
+            return Check(
+                False,
+                [
+                    f"Candidate-ci record on #{ctx.tracking}: {said}; "
+                    f"the approver's waiver does not override a recorded {what}"
+                ],
+            )
+        return Check(
+            True,
+            [
+                f"Candidate-ci record on #{ctx.tracking}: waived by {APPROVER}: {waiver.group(4)} "
+                f"(candidate {waiver.group(1)[:12]}, release tree {tree[:12]}; CI record: {said})"
+            ],
+        )
     return Check(
         ok,
         [
             f"Candidate-ci record on #{ctx.tracking}: {said} "
-            f"(must be the release tree {tree[:12] or '?'} passed)"
+            f"(must be the release tree {tree[:12] or '?'} passed for candidate "
+            f"{candidate[:12] or '?'}, or a `Ci-waived:` line by {APPROVER} naming it)"
         ],
     )
 
@@ -1360,6 +1583,13 @@ def steps() -> list[Step]:
             _test_public_shape,
             would="run CI's pytest and skip_gate on Linux in a clone of P's tree as one "
             "root commit with only its tag, and post the result",
+        ),
+        Step(
+            "pypi-dists",
+            "the PyPI sdist and wheel built from P are clean; the upload line is printed",
+            CHECK,
+            _pypi_dists_ok,
+            _pypi_dists_ok,
         ),
         Step(
             "ci-candidate",

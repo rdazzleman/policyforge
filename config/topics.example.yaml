@@ -1,5 +1,5 @@
 # The topic POOL that `policyforge init` draws from, and a registry in its own
-# right. `init` reads the scope facts under `programme:` in config/config.yaml
+# right. `init` reads the scope facts under `program:` in config/config.yaml
 # (builds_software, own_facilities, personal_data, baseline, ai) and writes
 # config/topics.yaml (gitignored) with the topics they call for, at most 25;
 # set `owner` there to your own team names. Copying this file whole instead
@@ -28,14 +28,17 @@
 # `policies:`, and not on a topic.
 #
 # Check your work with:
-#     policyforge coverage --controls data/frameworks/nist-800-53-r5/controls.json --controls data/frameworks/nist-ai-rmf/controls.json --controls data/frameworks/hipaa-security-rule/controls.json --controls data/frameworks/hipaa-privacy-rule/controls.json --controls data/frameworks/hipaa-breach-notification-rule/controls.json --baseline moderate
+#     policyforge coverage --baseline moderate
 #
-# which reports controls no topic claims (orphaned) and controls two topics
-# claim (contested). Roughly 25 topics is the practical ceiling; past that,
+# which reads the catalogs `program.catalogs` names in config/config.yaml
+# (`policyforge init` writes them from your scope answers, so a PHI or AI topic
+# you add from this pool may need its catalog added there too; --controls
+# replaces them), and reports controls no owned topic claims (orphaned) and controls two
+# topics claim (contested). Roughly 25 topics is the practical ceiling; past that,
 # processes start getting sliced apart and accountability blurs again.
 #
 # THIS FILE IS A POOL, NOT A STARTING REGISTRY. It ships more topics than any
-# organisation should keep (33), so that the shapes are here to be recognised
+# organization should keep (33), so that the shapes are here to be recognized
 # rather than invented from nothing. A topic you keep because it was in the
 # example is worse than one you never had, because it owns requirements
 # nobody is actually accountable for. How `init` picks, in order:
@@ -56,12 +59,12 @@
 #      with a role carry no anchors here: `init` assigns the categories they
 #      take from the topics that hold them in this file.
 #
-# An organisation that does no AI declares `ai: none`, and `/coverage` then
+# An organization that does no AI declares `ai: none`, and `/coverage` then
 # leaves the AI RMF out of its numbers entirely and says so under the report,
 # rather than counting 91 requirements against it that it never took on.
 
 # Policies: one covers one or more Standards, and each Standard (a topic) names
-# exactly one with `policy:`. A Policy is read by the whole organisation, so it
+# exactly one with `policy:`. A Policy is read by the whole organization, so it
 # states intent and scope and points to its Standards; the technical detail
 # stays in them. About half as many Policies as Standards is the aim. The owner
 # of a Policy is the accountable executive, who is often not a topic's owner.
@@ -71,7 +74,13 @@ policies:
   - name: Governance & Risk
     owner: Chief Information Security Officer
     cadence: annual
-    description: How the security programme is run and how risk is assessed and accepted.
+    description: How the security program is run and how risk is assessed and accepted.
+    # Optional: who the Policy applies to, as a phrase that finishes "It applies
+    # to ..." in the Standard's About block. A Standard under it with no `scope`
+    # of its own reads this one, and a Standard whose topic and Policy state
+    # none leaves a placeholder in its text for you to fill. Shown here, and
+    # on the first topic below, only as an example.
+    scope: all workforce members, contractors and the systems they operate
   - name: Access Control
     owner: Chief Information Security Officer
     cadence: annual
@@ -97,7 +106,7 @@ policies:
   - name: Continuity
     owner: Chief Operating Officer
     cadence: annual
-    description: How the organisation backs up, restores and keeps working.
+    description: How the organization backs up, restores and keeps working.
   - name: Data Protection & Privacy
     owner: Chief Privacy Officer
     cadence: annual
@@ -128,12 +137,14 @@ topics:
     policy: Governance & Risk
     owner: Security Program / GRC
     cadence: annual
+    scope: the security program's own staff, and every team that owns a policy or a plan
     description: >-
       Policy set, roles, program plan and the risk management strategy. Owned
       by the program rather than an engineering team — these are
       organizational obligations, not system ones.
-    nist_controls: [PM-1, PM-2, PM-9, PL-1, PL-2, PL-4, PL-8, PL-10, PL-11,
-                    SA-1, SA-2]
+    nist_controls: [PM-1, PM-2, PM-9, PL-1, PL-2, PL-4, PL-8, PL-10, PL-11, SA-1, SA-2,
+                    PL-7, PL-9, PM-3, PM-6, PM-7, PM-8, PM-11, PM-12, PM-13, PM-14,
+                    PM-15, PM-16, PM-32, SC-38]
     evidence:
       - Approved policy set with review dates
       - Program plan and org chart
@@ -145,7 +156,8 @@ topics:
     description: >-
       System categorization, risk assessment, authorization and continuous
       monitoring strategy.
-    nist_controls: [RA-1, RA-2, RA-3, RA-7, RA-9, CA-1, CA-2, CA-5, CA-6, CA-7, CA-8]
+    nist_controls: [RA-1, RA-2, RA-3, RA-7, RA-9, CA-1, CA-2, CA-5, CA-6, CA-7, CA-8,
+                    PM-4, PM-10, PM-28, PM-29, PM-31, RA-6]
     evidence:
       - Risk register
       - Authorization decision record
@@ -157,7 +169,7 @@ topics:
     description: >-
       Joiner/mover/leaver, entitlement assignment and periodic access
       recertification. Spans HR, IAM and app owners; IAM owns the process.
-    nist_controls: [AC-1, AC-2, AC-3, AC-5, AC-6, AC-14, IA-4, IA-12]
+    nist_controls: [AC-1, AC-2, AC-3, AC-5, AC-6, AC-14, IA-4, IA-12, AC-24, AC-25]
     evidence:
       - Identity provider user export
       - HR active-employee roster
@@ -172,10 +184,10 @@ topics:
     policy: Access Control
     owner: IAM Engineering
     cadence: continuous
-    nist_controls: [AC-7, AC-8, AC-10, AC-11, AC-12, IA-1, IA-2, IA-3, IA-5, IA-6,
-                    IA-7, IA-8, IA-11]
+    nist_controls: [AC-7, AC-8, AC-10, AC-11, AC-12, IA-1, IA-2, IA-3, IA-5, IA-6, IA-7,
+                    IA-8, IA-11, AC-9, IA-9, IA-10, IA-13]
     evidence:
-      - MFA enrolment report
+      - MFA enrollment report
       - Authentication policy configuration export
 
   - name: Remote & Third-Party Access
@@ -191,8 +203,10 @@ topics:
     policy: Network & Cryptography
     owner: Network Security
     cadence: continuous
-    nist_controls: [AC-4, CA-9, SC-1, SC-2, SC-3, SC-4, SC-5, SC-7, SC-8, SC-10,
-                    SC-15, SC-20, SC-21, SC-22, SC-23, SC-24, SC-39]
+    nist_controls: [AC-4, CA-9, SC-1, SC-2, SC-3, SC-4, SC-5, SC-7, SC-8, SC-10, SC-15,
+                    SC-20, SC-21, SC-22, SC-23, SC-24, SC-39, SC-6, SC-11, SC-16, SC-25,
+                    SC-26, SC-27, SC-29, SC-30, SC-31, SC-32, SC-37, SC-40, SC-46,
+                    SC-49, SC-50]
     evidence:
       - Firewall and segmentation rule review
       - External attack-surface scan
@@ -210,8 +224,8 @@ topics:
     policy: Monitoring & Incident
     owner: Detection & Response
     cadence: continuous
-    nist_controls: [AU-1, AU-2, AU-3, AU-4, AU-5, AU-6, AU-7, AU-8, AU-9, AU-10,
-                    AU-11, AU-12, SI-4]
+    nist_controls: [AU-1, AU-2, AU-3, AU-4, AU-5, AU-6, AU-7, AU-8, AU-9, AU-10, AU-11,
+                    AU-12, SI-4, AU-13, AU-14, AU-16, RA-10, SC-45, SC-48]
     evidence:
       - Log source inventory and coverage report
       - Alert tuning and review records
@@ -220,7 +234,7 @@ topics:
     policy: Monitoring & Incident
     owner: Security Operations
     cadence: continuous
-    nist_controls: [IR-1, IR-2, IR-3, IR-4, IR-5, IR-6, IR-7, IR-8]
+    nist_controls: [IR-1, IR-2, IR-3, IR-4, IR-5, IR-6, IR-7, IR-8, IR-9]
     evidence:
       - Incident tickets with timelines
       - Tabletop exercise report
@@ -238,7 +252,8 @@ topics:
     policy: Operations Security
     owner: Endpoint Engineering
     cadence: continuous
-    nist_controls: [SI-3, SI-6, SI-8, SI-16, MP-7, SC-18]
+    nist_controls: [SI-3, SI-6, SI-8, SI-16, MP-7, SC-18, SC-35, SC-41, SC-42, SC-43,
+                    SC-44]
     evidence:
       - EDR deployment coverage report
       - Removable media policy configuration
@@ -247,8 +262,8 @@ topics:
     policy: Operations Security
     owner: Platform Engineering
     cadence: continuous
-    nist_controls: [CM-1, CM-2, CM-3, CM-4, CM-5, CM-6, CM-7, CM-9, CM-10,
-                    CM-11, CM-12, SI-7]
+    nist_controls: [CM-1, CM-2, CM-3, CM-4, CM-5, CM-6, CM-7, CM-9, CM-10, CM-11, CM-12,
+                    SI-7, CM-14, SC-34, SC-51]
     evidence:
       - Change tickets with approvals
       - Baseline configuration and drift report
@@ -258,7 +273,7 @@ topics:
     owner: IT Asset Management
     cadence: quarterly
     description: >-
-      The inventory of systems, software and data stores the programme
+      The inventory of systems, software and data stores the program
       answers for, who owns each, and the reconciliation that keeps it
       true. CM-8 moved here from Change & Configuration Management.
     nist_controls: [CM-8]
@@ -270,9 +285,9 @@ topics:
     policy: Secure Development
     owner: Application Security
     cadence: continuous
-    nist_controls: [SA-3, SA-4, SA-5, SA-8, SA-10, SA-11, SA-15, SA-16, SA-17,
-                    SA-21, SA-22, SI-10, SI-11, SR-3, SR-5, SR-9, SR-10, SR-11,
-                    SR-12]
+    nist_controls: [SA-3, SA-4, SA-5, SA-8, SA-10, SA-11, SA-15, SA-16, SA-17, SA-21,
+                    SA-22, SI-10, SI-11, SR-3, SR-5, SR-9, SR-10, SR-11, SR-12, SA-20,
+                    SA-23, SA-24, SI-15, SR-4]
     evidence:
       - SAST/DAST results per release
       - Dependency and supply-chain scan output
@@ -281,7 +296,8 @@ topics:
     policy: Continuity
     owner: Site Reliability Engineering
     cadence: quarterly
-    nist_controls: [CP-1, CP-2, CP-3, CP-4, CP-6, CP-7, CP-8, CP-9, CP-10]
+    nist_controls: [CP-1, CP-2, CP-3, CP-4, CP-6, CP-7, CP-8, CP-9, CP-10, CP-11, CP-12,
+                    CP-13, SC-36, SC-47, SI-13, SI-14, SI-17, SI-22]
     evidence:
       - Restore test results
       - Backup job success report
@@ -290,7 +306,7 @@ topics:
     policy: Data Protection & Privacy
     owner: IT Asset Management
     cadence: continuous
-    nist_controls: [MP-1, MP-2, MP-3, MP-4, MP-5, MP-6]
+    nist_controls: [MP-1, MP-2, MP-3, MP-4, MP-5, MP-6, MP-8]
     evidence:
       - Certificates of destruction
       - Media transport log
@@ -299,17 +315,18 @@ topics:
     policy: Physical
     owner: Facilities / Physical Security
     cadence: quarterly
-    nist_controls: [PE-1, PE-2, PE-3, PE-4, PE-5, PE-6, PE-8, PE-9, PE-10, PE-11,
-                    PE-12, PE-13, PE-14, PE-15, PE-16, PE-17, PE-18]
+    nist_controls: [PE-1, PE-2, PE-3, PE-4, PE-5, PE-6, PE-8, PE-9, PE-10, PE-11, PE-12,
+                    PE-13, PE-14, PE-15, PE-16, PE-17, PE-18, PE-19, PE-20, PE-21,
+                    PE-22, PE-23]
     evidence:
       - Badge access review
-      - Data centre environmental monitoring records
+      - Data center environmental monitoring records
 
   - name: System Maintenance
     policy: Operations Security
     owner: Infrastructure Security
     cadence: continuous
-    nist_controls: [MA-1, MA-2, MA-3, MA-4, MA-5, MA-6]
+    nist_controls: [MA-1, MA-2, MA-3, MA-4, MA-5, MA-6, MA-7]
     evidence:
       - Maintenance records with authorization
       - Remote maintenance session logs
@@ -321,7 +338,7 @@ topics:
     description: >-
       Due diligence, contracts and ongoing monitoring for vendors and
       business associates handling ePHI.
-    nist_controls: [CA-3, SA-9, SR-1, SR-2, SR-6, SR-8]
+    nist_controls: [CA-3, SA-9, SR-1, SR-2, SR-6, SR-8, PM-17, PM-30, SR-7]
     evidence:
       - Executed business associate agreements
       - Vendor security review records
@@ -330,7 +347,7 @@ topics:
     policy: People
     owner: Security Awareness
     cadence: annual
-    nist_controls: [AT-1, AT-2, AT-3, AT-4]
+    nist_controls: [AT-1, AT-2, AT-3, AT-4, AT-6]
     evidence:
       - Training completion report
       - Phishing simulation results
@@ -355,8 +372,9 @@ topics:
     cadence: annual
     description: >-
       Data classification, minimization and retention. Privacy (the PT
-      family) is its own topic once the organisation handles personal data.
-    nist_controls: [AC-21, SI-12, SI-18, PM-5]
+      family) is its own topic once the organization handles personal data.
+    nist_controls: [AC-21, SI-12, SI-18, PM-5, AC-16, AC-23, PM-23, SI-19, SI-20, SI-21,
+                    SI-23]
     evidence:
       - Data inventory and classification register
       - Retention schedule
@@ -369,7 +387,8 @@ topics:
       Processing authority, consent, notice and the privacy controls of
       800-53's PT family. On when `personal_data` is `pii` or `phi`;
       the HIPAA topics below add themselves for `phi`.
-    nist_controls: [PT-1, PT-2, PT-3]
+    nist_controls: [PT-1, PT-2, PT-3, CM-13, PM-18, PM-19, PM-20, PM-21, PM-22, PM-24,
+                    PM-25, PM-26, PM-27, PT-4, PT-5, PT-6, PT-7, PT-8, RA-8]
     evidence:
       - Record of processing and its authority
       - Privacy notices and consent records
@@ -385,7 +404,7 @@ topics:
   # crosswalk. Delete both if you handle no PHI: `/coverage` then leaves
   # both rules out of your numbers and says so under the report.
 
-  # On when `programme.personal_data` is `phi` (22, part 3): `init` includes it then.
+  # On when `program.personal_data` is `phi` (22, part 3): `init` includes it then.
   - name: HIPAA Privacy Practices
     policy: Data Protection & Privacy
     owner: Privacy
@@ -406,7 +425,7 @@ topics:
       - Notice of privacy practices and its distribution record
       - Log of access, amendment and accounting requests, with response dates
 
-  # On when `programme.personal_data` is `phi` (22, part 3): `init` includes it then.
+  # On when `program.personal_data` is `phi` (22, part 3): `init` includes it then.
   - name: Breach Notification
     policy: Data Protection & Privacy
     owner: Privacy
@@ -439,7 +458,7 @@ topics:
   #
   # So a document generated from one of these topics describes OUTCOMES:
   # what good AI risk management looks like. It does not, by itself, tell
-  # anyone what they must do. The obligations an AI programme draws on come
+  # anyone what they must do. The obligations an AI program draws on come
   # from the security topics above that own the 800-53 controls, for
   # example Security Program Governance, Risk Assessment & Authorization,
   # Secure Development Lifecycle, Workforce Security Training, Business
@@ -448,7 +467,7 @@ topics:
   #
   # PolicyForge does NOT claim those controls achieve the AI RMF outcomes.
   # NIST declined to make that claim, and there is deliberately no
-  # crosswalk. Which obligations serve which outcome is your organisation's
+  # crosswalk. Which obligations serve which outcome is your organization's
   # decision (#188).
 
   - name: AI Governance & Accountability
@@ -459,7 +478,7 @@ topics:
       The AI policy set, who is accountable for what, the workforce and
       culture expectations around AI risk, and engagement with affected AI
       actors. Organizational obligations rather than system ones, which is
-      why they sit with the programme and not with a model team.
+      why they sit with the program and not with a model team.
     nist_controls: [Govern 1, Govern 2, Govern 3, Govern 4, Govern 5]
     evidence:
       - Approved AI policy set with review dates
@@ -513,7 +532,7 @@ topics:
 
   # ---- Roles (22 part 3). Not anchored here: `init` gives them what they own. --
   #
-  # An organisation that USES AI (`ai: user`) runs three AI topics, not five:
+  # An organization that USES AI (`ai: user`) runs three AI topics, not five:
   # the Inventory and Impact, Evaluation and Risk Treatment topics fold into
   # this one, and it takes their categories. One that BUILDS AI (`ai: builder`)
   # has the five above, and up to two more that take one category each from
@@ -524,9 +543,9 @@ topics:
     owner: AI Risk / GRC
     cadence: annual
     description: >-
-      How staff may use AI tools and systems the organisation did not build:
+      How staff may use AI tools and systems the organization did not build:
       what is approved, what may not be put into them, and who answers when
-      it goes wrong. Feeds the acceptable use policy. For an organisation
+      it goes wrong. Feeds the acceptable use policy. For an organization
       that uses AI rather than builds it, this topic also holds the AI RMF's
       Map, Measure and Manage categories.
     nist_controls: []
@@ -545,7 +564,7 @@ topics:
       while this topic is on.
     nist_controls: []
     evidence:
-      - Dataset register with provenance and licence
+      - Dataset register with provenance and license
 
   - name: Transparency to Affected People
     policy: AI Governance
@@ -553,7 +572,7 @@ topics:
     cadence: annual
     description: >-
       What people affected by an AI system's decisions are told, and how they
-      can contest it (ISO/IEC 42001 Annex A.8). For an organisation whose AI
+      can contest it (ISO/IEC 42001 Annex A.8). For an organization whose AI
       decides about people. Anchored at the category level: Map 5 comes here
       from AI System Inventory & Impact Assessment while this topic is on.
     nist_controls: []

@@ -45,7 +45,12 @@ Two details of the text are load-bearing:
   CMS has made these decisions and the numbers are in the prose, not in a
   parameter table — so unlike a profile there is nothing to put in
   `parameter_values`, and folding the statements into anything else would
-  lose the decided values.
+  lose the decided values. **What CMS left undecided is prose too**:
+  "approved by organization-defined personnel or roles". Where the same
+  800-53 control has a parameter of that label, `key_parameters` writes the
+  phrase as that parameter's placeholder, so the ledger asks for it once for
+  both catalogs; where it has none, or several, the phrase stays as CMS
+  wrote it and the ingest lists it.
 * **96 of the 402 guidance cells are a placeholder**, reading "There are no
   supplemental control requirements and guidance for this control". That is
   the template saying nothing, not CMS saying something, so it is dropped to
@@ -70,6 +75,7 @@ against the bundled Rev 5 catalog — so ids are normalized on the way in.
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass, field
 
 from .schema import Control, ControlEnhancement
 
@@ -368,9 +374,8 @@ def find_controls_sheet(workbook) -> tuple[str, dict[str, int], int]:
             f"'Control Number', 'Control Name' and 'ARC-AMPE CONTROL', with "
             f"control-numbered rows beneath it (recognized captions: {captions}). "
             "If this is ARC-AMPE Volume I, it is the narrative PDF and holds no "
-            "controls — Volume II is the workbook. Otherwise `policyforge "
-            "generate-parser --framework arc-ampe --sample <path>` drafts a loader "
-            "for this file's shape."
+            "controls — Volume II is the workbook. Otherwise this file's layout "
+            "is not one this loader reads."
         )
 
     _, _, title, columns, data_start = best
@@ -561,7 +566,7 @@ def _require_every_row(summary: Summary, *, consumed: int, with_content: int) ->
 
     **Counted in rows, not in emitted items**, and the difference is not
     cosmetic. A control stated only as an enhancement gets a parent
-    synthesised for it, and that parent has no row — so emitted items can
+    synthesized for it, and that parent has no row — so emitted items can
     legitimately exceed rows read. The first version of this check
     compared against emitted items; it reconciled exactly against CMS's
     published workbook, where every parent happens to have its own row,
@@ -591,6 +596,254 @@ def _require_every_row(summary: Summary, *, consumed: int, with_content: int) ->
             f"A row was neither read nor reported, which usually means the header "
             f"matched the wrong sheet or a column moved."
         )
+
+
+#: Where CMS's phrase ends, for `key_parameters`. The phrase "organization-
+#: defined <label>" is the same decision as an 800-53 parameter only when its
+#: label *equals* the parameter's, so the words after the label must not
+#: carry it on. "Personnel or roles" does not equal PE-8's "personnel", and
+#: "physical access control systems or devices" is PE-3's nested "systems or
+#: devices", not its "physical access controls": a prefix match, as 2b's
+#: restore reads a model's prose, keys both wrongly here.
+#:
+#: The phrase ends at sentence punctuation, at the end of the text, or at a
+#: preposition or subordinator. Those are closed classes, so this is a list
+#: of the language rather than of v1.02's wording. "of", "and" and "or" are
+#: not in it: each carries a noun phrase on ("duties of individuals", "terms
+#: and conditions"). Nor is a verb, an open class: "rules governing ..." ends
+#: there in fact, and stays prose, listed. The one other end admitted is the
+#: token 800-53's own text has after that marker, because then CMS's words
+#: are NIST's sentence: AU-6 "inappropriate or unusual activity and ...",
+#: PT-2 "processing of PII".
+_PHRASE_END_PUNCTUATION = frozenset('.,;:()[]"')
+_PHRASE_END_WORDS = frozenset(
+    [
+        "about",
+        "above",
+        "across",
+        "after",
+        "against",
+        "along",
+        "among",
+        "around",
+        "at",
+        "because",
+        "before",
+        "behind",
+        "below",
+        "beneath",
+        "beside",
+        "between",
+        "beyond",
+        "by",
+        "concerning",
+        "despite",
+        "during",
+        "except",
+        "for",
+        "from",
+        "if",
+        "in",
+        "including",
+        "inside",
+        "into",
+        "near",
+        "on",
+        "once",
+        "onto",
+        "outside",
+        "over",
+        "per",
+        "regarding",
+        "since",
+        "than",
+        "that",
+        "through",
+        "throughout",
+        "to",
+        "toward",
+        "towards",
+        "under",
+        "unless",
+        "until",
+        "upon",
+        "via",
+        "when",
+        "whenever",
+        "where",
+        "whereas",
+        "wherever",
+        "whether",
+        "which",
+        "while",
+        "who",
+        "whom",
+        "whose",
+        "with",
+        "within",
+        "without",
+        "as",
+        "such",
+    ]
+)
+_NEXT_TOKEN_RE = re.compile(r"\s*([A-Za-z0-9]+(?:['-][A-Za-z0-9]+)*|\S|$)")
+#: An "organization-defined" already inside a placeholder is not prose.
+_IN_PLACEHOLDER_RE = re.compile(r"\[(?:Assignment|Selection)\b[^\[\]]*$")
+#: A phrase as the report shows it: "organization-defined" and the words after.
+_REPORTED_WORDS = 6
+
+
+@dataclass
+class Unkeyed:
+    """An organization-defined phrase left as CMS wrote it."""
+
+    #: The control or enhancement whose text holds it.
+    item: str
+    #: As written, "organization-defined" and up to six words after it.
+    phrase: str
+    #: "none": no 800-53 parameter of the control has a label that starts the
+    #: phrase. "longer": some do, and the phrase runs on past each. "several":
+    #: more than one label equals it.
+    kind: str
+    labels: list[str] = field(default_factory=list)
+
+
+@dataclass
+class Keying:
+    """What `key_parameters` did: each phrase keyed, and each left as prose."""
+
+    keyed: list[tuple[str, str]] = field(default_factory=list)
+    unkeyed: list[Unkeyed] = field(default_factory=list)
+
+    def format_report(self) -> list[str]:
+        lines = [
+            f"Keyed {len(self.keyed)} organization-defined phrase(s) as the 800-53 "
+            f"parameter of the same control and label."
+        ]
+        if self.unkeyed:
+            lines.append(
+                f"Left {len(self.unkeyed)} as prose (none: no parameter of that label; "
+                f"longer: the phrase runs on past every label that starts it; several: "
+                f"more than one parameter has it):"
+            )
+            lines += [
+                f'  {u.item}: {u.kind}: "{u.phrase}"'
+                + (f" ({'; '.join(u.labels)})" if u.labels else "")
+                for u in self.unkeyed
+            ]
+        return lines
+
+
+def _next_token(text: str, position: int) -> str:
+    return _NEXT_TOKEN_RE.match(text, position).group(1).lower()
+
+
+def _ends_phrase(token: str) -> bool:
+    return not token or token in _PHRASE_END_PUNCTUATION or token in _PHRASE_END_WORDS
+
+
+def _label_end(text: str, position: int, label: str) -> int | None:
+    """Where `label` ends if its words are the ones after `position`, else
+    None. A parenthetical of the label's own ("attributes (as required)",
+    "purpose(s)") is part of it when the text repeats it, so it is not
+    written twice; any other parenthetical (CMS's "(e.g., ...)") is not."""
+    from policyforge.parameters.restore import _PARENTHETICAL_RE, _following, _label_words
+
+    words = _label_words(label)
+    found, end = _following(text, position, len(words))
+    if not words or found != words:
+        return None
+    for qualifier in _PARENTHETICAL_RE.findall(label):
+        same = re.compile(r"\s*" + re.escape(qualifier.strip()), re.IGNORECASE).match(text, end)
+        if same:
+            end = same.end()
+    return end
+
+
+def _key_text(item: str, text: str, parameters, nist_text: str, keying: Keying) -> str:
+    from policyforge.parameters.restore import _PHRASE_RE, _following
+
+    edits: list[tuple[int, int, str]] = []
+    for match in _PHRASE_RE.finditer(text):
+        if _IN_PLACEHOLDER_RE.search(text, 0, match.start()):
+            continue
+        starts, equal = [], []
+        for parameter in parameters:
+            end = _label_end(text, match.end(), parameter.label)
+            if end is None:
+                continue
+            starts.append(parameter)
+            after_marker = {
+                _next_token(nist_text, m.end())
+                for m in re.finditer(re.escape(parameter.marker), nist_text)
+            }
+            token = _next_token(text, end)
+            if _ends_phrase(token) or token in after_marker:
+                equal.append((parameter, end))
+        if len(equal) == 1:
+            parameter, end = equal[0]
+            edits.append((match.start(), end, parameter.marker))
+            keying.keyed.append((item, parameter.key))
+            continue
+        kind = "several" if equal else ("longer" if starts else "none")
+        shown_end = _following(text, match.end(), _REPORTED_WORDS)[1]
+        keying.unkeyed.append(
+            Unkeyed(
+                item=item,
+                phrase=" ".join(text[match.start() : shown_end].split()),
+                kind=kind,
+                labels=[p.label for p, _ in equal] or [p.label for p in starts],
+            )
+        )
+    for start, end, marker in reversed(edits):
+        text = text[:start] + marker + text[end:]
+    return text
+
+
+def key_parameters(controls: list[Control], nist_controls: list[Control]) -> Keying:
+    """Write each of CMS's undecided values as 800-53's placeholder (540).
+
+    ARC-AMPE states the values CMS decided ("within twenty-four (24) hours")
+    and leaves the rest to the entity as prose: "reviewed and approved by
+    organization-defined personnel or roles". Where the same control in
+    800-53 has an Assignment parameter whose label equals the phrase's
+    (case- and number-insensitive, as 2b's restore compares; see
+    `_PHRASE_END_WORDS` for where the phrase ends), the phrase becomes that
+    parameter's marker, exactly as 800-53 writes it, so the ledger reads it
+    under 800-53's key and a decision fills both catalogs. A phrase with no
+    such parameter, or with several, stays as CMS wrote it and is reported.
+
+    The control statements and enhancement descriptions are keyed, the text
+    the parameter ledger reads. Guidance is left as written. Candidates are
+    800-53's parameters of the same control id, its enhancements' included,
+    as the ledger keys them. Mutates `controls`.
+    """
+    from policyforge.parameters.ledger import ASSIGNMENT, extract_parameters
+
+    candidates: dict[str, list] = {}
+    for parameter in extract_parameters(nist_controls):
+        if parameter.kind == ASSIGNMENT:
+            candidates.setdefault(parameter.control_id, []).append(parameter)
+    nist_text = {
+        c.control_id: "\n".join(
+            [c.control_statement or ""] + [e.description or "" for e in c.enhancements]
+        )
+        for c in nist_controls
+    }
+    keying = Keying()
+    for control in controls:
+        parameters = candidates.get(control.control_id, [])
+        context = nist_text.get(control.control_id, "")
+        if control.control_statement:
+            control.control_statement = _key_text(
+                control.control_id, control.control_statement, parameters, context, keying
+            )
+        for enhancement in control.enhancements:
+            if enhancement.description:
+                enhancement.description = _key_text(
+                    enhancement.enhancement_id, enhancement.description, parameters, context, keying
+                )
+    return keying
 
 
 def load_workbook_from_bytes(content: bytes):
@@ -629,6 +882,7 @@ __all__ = [
     "detect_columns",
     "fetch_arc_ampe",
     "find_controls_sheet",
+    "key_parameters",
     "load_workbook_from_bytes",
     "normalize_control_id",
     "parse_arc_ampe",

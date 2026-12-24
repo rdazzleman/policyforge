@@ -32,7 +32,7 @@ under which a practice that would otherwise be blocking is not.
 So an entry here is a condition of an exception. Citing `171.203(a)` says
 a practice **qualifies for the security exception**; it does not say a
 safeguard exists, and it is not evidence that one does. The two readings
-point opposite ways in a report: one is a defence for withholding
+point opposite ways in a report: one is a defense for withholding
 information, the other a claim to have protected it.
 
 Two consequences worth stating plainly:

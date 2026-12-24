@@ -12,6 +12,9 @@ config/topics.yaml
 # Crosswalk overlays — your organization's mapping decisions, and from a licensed
 # catalog its quote digests (see `policyforge crosswalk`)
 config/crosswalks/
+# Elements breakdowns: your organization's, and from a licensed catalog they
+# quote its statements (see `policyforge elements`)
+config/elements/
 
 # Licensed / BYOC content — never redistribute this
 local_content/*
@@ -20,10 +23,14 @@ local_content/*
 # Generated output (policies/standards/procedures drafted for a specific org)
 output/
 
+# Console state, logs and diffs
+.console/
+
 # Build artifact: derived entirely from the committed controls.json files by
 # `policyforge map`, so committing it would only invite drift against them.
 data/frameworks/crosswalk.json
 data/frameworks/crosswalk.overlays.json
+data/frameworks/crosswalk.reference.json
 
 # Python
 __pycache__/

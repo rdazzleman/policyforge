@@ -9,7 +9,7 @@ names what was rejected.
 171 set. 800-53 says what to implement. Most of Part 2 says when a
 disclosure is permitted, what a consent must contain, and what a court must
 find before it orders a record produced. Citing § 2.66 asserts that a court
-*may* authorise a disclosure; it does not assert that a control exists. A
+*may* authorize a disclosure; it does not assert that a control exists. A
 catalog that crosswalked these to 800-53 by resemblance would be wrong in
 the direction that is hardest to see, because every entry would look
 plausible.
@@ -30,14 +30,14 @@ is the reason this catalog has two entries rather than one or four:**
     If yes, it is a control. If it only says *apply § 2.16 to this
     population*, it is a requirement of § 2.16.
 
-Applied mechanically rather than by judgement — an obligation is
+Applied mechanically rather than by judgment — an obligation is
 independent if the section is the only place in the part where the
 machinery appears, which is a set difference against § 2.16's own text that
 anyone can re-run:
 
     2.19   CONTROL     13 terms absent from § 2.16 — encryption at rest,
                        separated decryption tools, backup on separate media,
-                       labelled sealed containers, climate control, a
+                       labeled sealed containers, climate control, a
                        one-year sanitization deadline, retention periods
     2.52   derivative  0 terms unique to it; 2 references to § 2.16
     2.53   derivative  0 terms unique to it; 2 references to § 2.16
@@ -102,14 +102,14 @@ PART = "2"
 #: capital-initial words, so `[42 CFR Part 2 2.16(a)]` is not a tag at all -- it is
 #: prose, and a document citing this catalog reported nothing cited while
 #: `satisfies --strict` exited 0. `FRAMEWORK_ALIASES` cannot rescue it: the
-#: pattern rejects the string before any normalisation runs, so the alias
+#: pattern rejects the string before any normalization runs, so the alias
 #: table is downstream of the failure. The alias below pins the key; this
 #: name is what makes the citation reachable at all.
 FRAMEWORK = "Substance Use Disorder Records"
 FRAMEWORK_VERSION = "42 CFR Part 2"
 
 #: A section identifier as *this part* numbers them, derived from the part
-#: rather than adapted from a neighbour. Part 2 runs `2.1` to `2.68`: one or
+#: rather than adapted from a neighbor. Part 2 runs `2.1` to `2.68`: one or
 #: two digits after the dot, never three.
 #:
 #: Stated as a measurement because the near miss is silent. Part 171's
@@ -151,7 +151,7 @@ _NON_OBLIGATION_RE = re.compile(
 #:
 #: Two guards hold it, and they cover different things:
 #: `test_the_catalog_still_matches_the_test_that_produced_it` sweeps every
-#: parsed section and fails if the qualifying set stops equalling this one
+#: parsed section and fails if the qualifying set stops equaling this one
 #: -- so a section here ceasing to qualify, or one not here starting to, is
 #: caught. `_require_sections` fails when the part carries a different
 #: number of sections than `EXPECTED_SECTIONS` records, which is what
@@ -334,7 +334,7 @@ def _opens_requirement(letter: str, previous: str | None, saw_digit: bool) -> bo
     requirement only if it is the successor of the last one. `(i)` after
     `(b)` and a digit is roman one opening a deeper list; `(i)` after `(h)`
     would be the ninth requirement. `saw_digit` resolves the case both
-    readings fit in favour of roman, because a list that has descended to
+    readings fit in favor of roman, because a list that has descended to
     digits continues downward rather than stepping back up.
 
     The rule is `info_blocking._opens_condition`'s, and it is stated here

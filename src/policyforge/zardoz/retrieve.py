@@ -59,7 +59,7 @@ TITLE_WEIGHT = 2
 #: Added per control identifier shared by the query and the chunk. Large
 #: enough to dominate term scoring, because it is a different kind of
 #: evidence: "AC-2" in the question and "AC-2" in the section is not a
-#: similarity judgement, it is a match.
+#: similarity judgment, it is a match.
 CONTROL_ID_BONUS = 8.0
 
 #: Added when the document knows who owns it. Only ever a tiebreak — it
@@ -88,7 +88,7 @@ MIN_SCORE = 0.0
 #: moves with corpus size — a term in one chunk of two scores 0.69, one of
 #: nine scores 1.90, one of five hundred scores 5.81 — so any absolute
 #: threshold means something different at each scale, and a 0.7 cut made the
-#: gate literally unreachable below three chunks. Normalising against that
+#: gate literally unreachable below three chunks. Normalizing against that
 #: ceiling fixes the scale problem but not the ordering: it let a term in 3
 #: of 5 chunks through while refusing one in 5 of 9, which is backwards.
 #:
@@ -109,6 +109,16 @@ FULL_COVERAGE = 0.75
 #: vocabulary a document uses, and a guess must never outrank the words
 #: somebody chose.
 EXPANSION_WEIGHT = 0.6
+
+#: How far down the plain list and the widened list a merge reads. A chunk
+#: both lists hold in their middles has two readings behind it, which is what
+#: earns it a place beside either list's top, so the depth has to reach those
+#: middles and not only the tops.
+MERGE_DEPTH = 30
+
+#: The constant in reciprocal rank fusion: a list gives a chunk 1 / (this +
+#: its rank). The value `embed.dense` fuses with.
+MERGE_RRF_K = 60
 
 _K1 = 1.5
 _B = 0.75
@@ -407,7 +417,7 @@ def term_groups(text: str) -> list[tuple[str, ...]]:
     look for, and the distinction decides whether a question gets answered.
     Counted as three flat terms, `SSO` can never be more than two-thirds
     matched by a document that spells out "single sign-on" — so the
-    expansion ends up penalising exactly the documents it exists to reach.
+    expansion ends up penalizing exactly the documents it exists to reach.
     Grouped, matching any member satisfies the group.
 
     The acronym is kept alongside its expansion because documents use both,
@@ -535,6 +545,10 @@ class Passage:
     #: honest: "matched cadence" and "matched cadence, which we guessed you
     #: meant" are different claims about the evidence.
     matched_expansions: list[str] = field(default_factory=list)
+    #: The document's file no longer reads as the sync read it, so this text
+    #: may not be what it says now. Set by the shell per answer, and shown to
+    #: the reader; the model isn't told.
+    changed_since_sync: bool = False
 
     @property
     def citation(self) -> str:
@@ -665,7 +679,7 @@ class RetrievalIndex:
     whole corpus again.
     """
 
-    def __init__(self, corpus: Corpus) -> None:
+    def __init__(self, corpus: Corpus, *, include_excluded: bool = False) -> None:
         self._entries: list[_Indexed] = []
         self._document_frequency: Counter = Counter()
         #: Synced documents left out because the injection scanner flags them
@@ -674,9 +688,14 @@ class RetrievalIndex:
         #: sent to the model (80's ruling on issue 288). Sync still stores and
         #: reports them.
         self.excluded: list = []
+        self._corpus = corpus
+        #: The corpus as it would be indexed with nothing left out, built when
+        #: `reached_excluded` first needs it. Only ever asked which documents
+        #: a search finds: no passage of it goes anywhere.
+        self._unfiltered: RetrievalIndex | None = None
 
         for document in corpus.documents:
-            if document.reader_directed():
+            if not include_excluded and document.reader_directed():
                 self.excluded.append(document)
                 continue
             title_terms = tokenize(document.title) * TITLE_WEIGHT
@@ -706,6 +725,33 @@ class RetrievalIndex:
 
         lengths = [entry.length for entry in self._entries]
         self._average_length = (sum(lengths) / len(lengths)) if lengths else 0.0
+
+    def reached_excluded(
+        self, query: str, *, limit: int = 5, expansion: str = "", keep: int = 4
+    ) -> list:
+        """The left-out documents this search would have returned, best first.
+
+        So an answer can name a document that bears on the question rather
+        than say the documents are silent (issue 712). The same search over
+        the corpus with nothing left out: a flagged page crowded out by better
+        passages isn't named, because it wouldn't have been read. Documents
+        only, never their passages, which is what keeps issue 288's ruling.
+        """
+        if not self.excluded:
+            return []
+        if self._unfiltered is None:
+            self._unfiltered = RetrievalIndex(self._corpus, include_excluded=True)
+        left_out = {id(document) for document in self.excluded}
+        reached: dict[int, object] = {}
+        hits = (
+            self._unfiltered.search_merged(query, expansion, keep=keep, limit=limit)
+            if expansion
+            else self._unfiltered.search(query, limit=limit)
+        )
+        for passage in hits:
+            if id(passage.document) in left_out:
+                reached.setdefault(id(passage.document), passage.document)
+        return list(reached.values())
 
     def __len__(self) -> int:
         return len(self._entries)
@@ -874,6 +920,47 @@ class RetrievalIndex:
         # runs cannot be regression-tested.
         passages.sort(key=lambda p: (-p.score, p.document.doc_id, p.chunk.index))
         return passages[:limit]
+
+    def search_merged(self, query: str, expansion: str, *, keep: int, limit: int) -> list[Passage]:
+        """The plain search and the search with `expansion`, merged, best first.
+
+        A merge and never a replacement (issue 725). Scoring the guessed words
+        into one list lifts a chunk the question's words missed, and pushes out
+        one they found: an access review's own sentence went from rank 2 to rank
+        16 on a question that used its words. So the top `keep` of each list are
+        always here, which is the promise: nothing the plain search would have
+        sent is lost, and nothing the widened search would have sent is either.
+        The rest, up to `limit`, go by reciprocal rank fusion of the two lists.
+
+        `keep` is not above `limit`. Where the two can't both fit, the plain
+        passages come first.
+
+        A passage the plain top holds is the plain copy, since the guess isn't
+        why it is here; any other is the widened copy, which names the guessed
+        words it matched.
+        """
+        plain = self.search(query, limit=MERGE_DEPTH)
+        widened = self.search(query, limit=MERGE_DEPTH, expansion=expansion)
+
+        def key(passage: Passage) -> tuple[str, int]:
+            return (passage.chunk.doc_id, passage.chunk.index)
+
+        fused: dict[tuple[str, int], float] = {}
+        for hits in (plain, widened):
+            for rank, passage in enumerate(hits, start=1):
+                fused[key(passage)] = fused.get(key(passage), 0.0) + 1 / (MERGE_RRF_K + rank)
+        order = sorted(fused, key=lambda chunk: (-fused[chunk], chunk))
+
+        kept = {key(passage): passage for passage in plain[:keep]}
+        for passage in widened[:keep]:
+            if len(kept) < limit:
+                kept.setdefault(key(passage), passage)
+        copies = {key(passage): passage for passage in [*plain, *widened]}
+        for chunk in order:
+            if len(kept) >= limit:
+                break
+            kept.setdefault(chunk, copies[chunk])
+        return [kept[chunk] for chunk in order if chunk in kept]
 
 
 def build_index(corpus: Corpus) -> RetrievalIndex:

@@ -3,14 +3,13 @@
 **Not bundled here, and never will be.** HITRUST CSF is licensed content:
 its requirement text and its mappings can't be redistributed, so no
 open-source project can ship them. This directory holds no `controls.json`
-and no `framework.yaml` on purpose — a manifest here would make the licence
+and no `framework.yaml` on purpose — a manifest here would make the license
 check report a licensed catalog committed to a public repository, which is
 exactly the thing it exists to catch.
 
 Bring your own export instead. `etl-hitrust` is part of the
 licensed-framework plugin, which is distributed separately from the public
-PolicyForge (to ask for it, email [info@zardoz.io](mailto:info@zardoz.io?subject=PolicyForge%20licensed-framework%20plugin)). Without it, the command says so and points you to
-`generate-parser`, which can draft a loader for your own export.
+PolicyForge (to ask for it, email [info@zardoz.io](mailto:info@zardoz.io?subject=PolicyForge%20licensed-framework%20plugin)). Without it, the command says so.
 
 ```bash
 policyforge etl-hitrust --export local_content/hitrust/CSFLibraryReport.csv
@@ -21,14 +20,14 @@ it found; it writes nothing unless you pass `--out`.
 
 ## If your own repository may hold it
 
-Your MyCSF licence very likely permits your *private* repository to carry
+Your MyCSF license very likely permits your *private* repository to carry
 the export, even though this public one cannot. That is a decision only the
 repository owner can make, so it is declared rather than assumed — in your
 `config.yaml`:
 
 ```yaml
 frameworks:
-  allow_licensed_in_repo: true    # our MyCSF licence permits this
+  allow_licensed_in_repo: true    # our MyCSF license permits this
 ```
 
 Then write the parsed catalog into your own tree, next to your `docs/`:
@@ -46,7 +45,7 @@ and declare it beside the data, so `policyforge check` knows what it is:
 id: hitrust-csf
 name: HITRUST CSF v11.7
 licence: licensed
-source: MyCSF library export, under our own licence
+source: MyCSF library export, under our own license
 version: v11.7
 ```
 
@@ -70,13 +69,13 @@ most of the value — they are HITRUST's own reconciliation against NIST
 Two things about a CSV export are worth expecting:
 
 - Its column headers are SSRS textbox names (`Textbox52`, `Textbox105`) and
-  identify nothing. Columns are recognised by their caption columns and by
+  identify nothing. Columns are recognized by their caption columns and by
   the shape of their values instead.
 - It repeats whole rows, as an artifact of a join the report does not
   render. They are collapsed on the way in.
 
 If detection fails on your export's shape it will say which fields it could
-not find, and `policyforge generate-parser --framework hitrust --sample <path>` drafts a loader for that specific file.
+not find.
 
 ## What it looks like once parsed
 

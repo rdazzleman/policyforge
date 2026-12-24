@@ -1,7 +1,7 @@
 """Build a NIST 800-53 System Security Plan as a spreadsheet workbook.
 
 Format: `.xlsx`. Despite the name, this is not a Microsoft-proprietary
-format and needs no Excel licence — it's the open ISO/IEC 29500 (ECMA-376)
+format and needs no Excel license — it's the open ISO/IEC 29500 (ECMA-376)
 standard, written here by `openpyxl` in pure Python, and LibreOffice Calc
 opens and edits it natively. It's preferred over `.ods` only because the
 same file also opens unmodified in Excel and Google Sheets, and over `.csv`
@@ -10,14 +10,15 @@ structure that make a control table usable.
 
 Everything here is deliberately conservative about which spreadsheet
 features it uses — plain cell values, column widths, freeze panes,
-autofilter, list validation bound to a named range, and simple cross-sheet
-formulas. No pivot tables, rich text, or conditional formatting, all of
-which are where Excel/LibreOffice fidelity actually diverges.
+autofilter, list validation bound to a named range, simple cross-sheet
+formulas, and one formula-rule conditional fill. No pivot tables or rich
+text, which are where Excel/LibreOffice fidelity actually diverges.
 
 **Every cell filled from input is written as text** (`_as_text`, `_put`,
 `_text_row`), never left to openpyxl, which stores any string beginning with
-`=` as a formula (#218, CR-13). The CIS Summary's `=IF` cells are the only
-formulas, and the only cells built by `_formula`.
+`=` as a formula (#218, CR-13). The CIS Summary's `=IF` cells and its one
+`=COUNTIFS` count are the only formulas, and the only cells built by
+`_formula`.
 
 Structure, and where it comes from:
 
@@ -26,7 +27,10 @@ Structure, and where it comes from:
   official, operational status, environment, interconnections).
 * **Control Implementation** — one row per control: NIST's verbatim control
   text alongside the implementation status, control origination, responsible
-  role and implementation narrative that the organization supplies.
+  role and implementation narrative that the organization supplies. Its
+  Scope column says whether the organization's declared scope excludes the
+  control (980): one a scope fact excludes is written N/A, naming the fact,
+  and an N/A set on an in-scope row is filled to flag it, never refused.
 * **Control Enhancements** — one row per enhancement, since enhancements are
   separately selected by baseline and separately assessed.
 * **CIS Summary** — the checkbox matrix FedRAMP's SSP Appendix J "CIS
@@ -44,12 +48,15 @@ internal SSP needs.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+import json
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from policyforge.generate.policy_writer import OrgContext
-from policyforge.ingest.schema import Control
-from policyforge.ssp.narrative import DRAFT_PREFIX, SystemProfile
+from policyforge.ingest.schema import Control, replace_row
+from policyforge.parameters.ledger import Decision, Parameter, build_report, extract_parameters
+from policyforge.ssp.narrative import DRAFT_PREFIX, NO_DOCUMENT, SystemProfile
+from policyforge.topics.registry import Topic
 
 # FedRAMP SSP Appendix J, "CIS Worksheet" — Implementation Status columns.
 IMPLEMENTATION_STATUS = (
@@ -78,7 +85,10 @@ STATUS_DEFINITIONS = {
     "Alternative Implementation": (
         "A compensating control is used instead; describe it and why it is equivalent."
     ),
-    "N/A": "The control does not apply to this system; justify why in the narrative.",
+    "N/A": (
+        "The control does not apply to this system. The Scope column says what supports "
+        "an N/A; an N/A whose Scope is in scope needs its reason in the narrative."
+    ),
 }
 
 SHEET_SYSTEM = "System Information"
@@ -87,8 +97,20 @@ SHEET_ENHANCEMENTS = "Control Enhancements"
 SHEET_CIS = "CIS Summary"
 SHEET_REFERENCE = "Reference"
 
+#: Column A's text on the Reference sheet's row that carries the workbook's
+#: `generated_by` header (984), its JSON in column B. `policyforge plan`
+#: reads it back with `read_stamp`.
+STAMP_LABEL = "PolicyForge generated_by"
+#: The header's key for `cells_digest` at the time it was written.
+CELLS_SHA256 = "cells_sha256"
+
+#: The Scope column's text for a row no declared scope fact excludes (980).
+IN_SCOPE = "in scope"
+
 _HEADER_FILL = "FF1F3864"
 _SUBHEADER_FILL = "FFD9E2F3"
+#: The fill on an N/A whose Scope is in scope: flagged, not refused (980).
+_UNSUPPORTED_NA_FILL = "FFF8CBAD"
 _WRAP_WIDTH = 70
 
 
@@ -102,13 +124,12 @@ def select_for_baseline(controls: list[Control], baseline: str) -> list[Control]
     baseline names the control itself, and it keeps only those of its
     enhancements the baseline also names.
     """
-    import dataclasses
 
     selected: list[Control] = []
     for control in controls:
         if baseline.lower() not in (control.baseline or "").lower():
             continue
-        narrowed = dataclasses.replace(
+        narrowed = replace_row(
             control,
             enhancements=[
                 e for e in control.enhancements if baseline.lower() in (e.baseline or "").lower()
@@ -124,6 +145,11 @@ class SSPBuildResult:
     control_count: int
     enhancement_count: int
     narrative_count: int
+    decided_count: int = 0
+    #: {declared fact: the rows it writes N/A, controls and enhancements} (980).
+    excluded_by_scope: dict[str, list[str]] = field(default_factory=dict)
+    undecided_count: int = 0
+    contested: dict[str, list[str]] = field(default_factory=dict)
 
 
 #: First characters a spreadsheet reads as the start of a formula when a cell
@@ -174,8 +200,9 @@ def _put(worksheet, ref: str, value) -> None:
 
 def _formula(worksheet, formula: str):
     """A cell the writer means as a formula: the CIS Summary's `=IF(...)`
-    cells, which are this module's own text, built from its own sheet names
-    and vocabularies. The only formulas in the workbook (#218)."""
+    cells and its `=COUNTIFS(...)` count, which are this module's own text,
+    built from its own sheet names and vocabularies. The only formulas in the
+    workbook (#218)."""
     from openpyxl.cell.cell import Cell
 
     cell = Cell(worksheet, value=formula)
@@ -258,7 +285,10 @@ def _build_reference_sheet(worksheet, catalog_version: str, generated: str) -> N
         (
             "Control text is reproduced verbatim from the NIST catalog. Implementation "
             f"narratives marked '{DRAFT_PREFIX}' are machine-drafted scaffolds and must be "
-            "reviewed and corrected by the system owner before this plan is relied upon."
+            "reviewed and corrected by the system owner before this plan is relied upon. "
+            "Each is drafted from the organization's Standard and Procedure sections that "
+            f"cite the control; one also marked '{NO_DOCUMENT}' had none to draw on and was "
+            "drafted from the control text alone."
         ),
     )
     _put(
@@ -336,13 +366,154 @@ def _crosswalk_frameworks(
     return sorted(frameworks)
 
 
+def _parameters_in(text: str, control: Control) -> list[Parameter]:
+    """The parameters of `control` whose marker is in `text`, in the order the
+    text reaches them.
+
+    Keys come from the control's WHOLE extraction (statement and enhancements
+    together), because that is what the ledger and `apply_to_controls` key by:
+    extracting an enhancement alone restarts the ordinals of parameters that
+    slug alike, and 24 of 637 enhancement parameters in the shipped 800-53
+    catalog then read another parameter's decision (1d on PR 492). A marker the
+    control repeats is one parameter, so it shows in every text that holds it.
+    """
+    found = [p for p in extract_parameters([control]) if p.marker in text]
+    return sorted(found, key=lambda p: text.index(p.marker))
+
+
+def _format_odp_values(parameters: list[Parameter], decisions: dict[str, Decision]) -> str:
+    """Format one cell of Organization-Defined Values.
+
+    One line per parameter: `<label>: <decided value>` from the ledger, or
+    `<label>: [undecided]` when the ledger has no decision. Blank only when
+    there are no parameters.
+    """
+    if not parameters:
+        return ""
+    lines = []
+    for parameter in parameters:
+        decision = decisions.get(parameter.key)
+        value = decision.value if decision is not None and decision.decided else None
+
+        if value is not None:
+            lines.append(f"{parameter.label}: {value}")
+        else:
+            lines.append(f"{parameter.label}: [undecided]")
+    return "\n".join(lines)
+
+
+def resolve_responsible_roles(
+    controls: list[Control],
+    topics: list[Topic] | None = None,
+    vacated: dict | None = None,
+) -> tuple[dict[str, str], dict[str, list[str]]]:
+    """Resolve Responsible Role for each control and enhancement from topics,
+    through `coverage`'s own claim resolution (394, part 2).
+
+    `vacated` is the declared vacated paragraphs, as `coverage` is given them:
+    a paragraph a court vacated binds nobody, so `coverage` leaves it out and
+    so does its owner here (measured on a 39-topic registry: without it, 16
+    vacated HIPAA Privacy Rule paragraphs were the only rows whose owner
+    differed from `coverage`'s).
+
+    Returns (roles, contested) where:
+    - roles maps requirement_id to the owner string (or "" if orphaned).
+    - contested maps requirement_id to the list of claiming topic names.
+      A contested cell names each distinct owner once, in claim order: two
+      topics with one owner are still contested, and the run says so.
+    """
+    if not topics:
+        return {}, {}
+    from policyforge.topics.coverage import analyze_coverage
+
+    report = analyze_coverage(topics, controls, vacated=vacated)
+    owner_of = {t.name: t.owner for t in topics}
+    roles: dict[str, str] = {}
+    for req_id, topic_name in report.covered.items():
+        roles[req_id] = owner_of.get(topic_name, "")
+    for req_id, topic_names in report.contested.items():
+        owners = dict.fromkeys(owner_of[t] for t in topic_names if owner_of.get(t))
+        roles[req_id] = "; ".join(owners)
+    return roles, report.contested
+
+
+def scope_exclusions(
+    controls: list[Control],
+    topics: list[Topic] | None,
+    excluded: dict[str, list[str]] | None,
+    vacated: dict | None = None,
+) -> dict[str, str]:
+    """{control or enhancement id: the declared fact that excludes it} (980),
+    as `coverage` reads it: `excluded` is the registry's `excluded_by_scope:`
+    less its stale facts (`topics.build.declared_exclusions`), and an id it
+    names, or an enhancement of one, is excluded only when no owned topic
+    claims it, so an anchor an area carries (PE-17) stays in scope."""
+    if not topics or not excluded:
+        return {}
+    from policyforge.topics.coverage import analyze_coverage
+
+    report = analyze_coverage(topics, controls, vacated=vacated, excluded=excluded)
+    return {i: fact for fact, ids in report.excluded_by_scope.items() for i in ids}
+
+
+def _scope_cell(requirement_id: str, excluded: dict[str, str]) -> str:
+    fact = excluded.get(requirement_id)
+    return f"excluded by {fact}" if fact else IN_SCOPE
+
+
+def scope_reason(fact: str, areas: list[str] | None = None) -> str:
+    """The Implementation Description of a row `fact` excludes: the fact in
+    the words `coverage` prints it in, and the areas it turns off (980)."""
+    names = list(areas or [])
+    if not names:
+        return f"Excluded by the organization's scope: {fact}."
+    joined = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+    verb = "area is" if len(names) == 1 else "areas are"
+    return f"Excluded by the organization's scope: {fact} (the {joined} {verb} off)."
+
+
+def _flag_unsupported_na(worksheet, status: str, scope: str, last_row: int) -> None:
+    """Fill an N/A whose Scope is in scope: an N/A a person sets is flagged,
+    never refused (980, the 888 pattern: inform and record)."""
+    from openpyxl.formatting.rule import FormulaRule
+    from openpyxl.styles import PatternFill
+
+    worksheet.conditional_formatting.add(
+        f"{status}2:{status}{last_row}",
+        FormulaRule(
+            formula=[f'AND(${status}2="N/A",${scope}2="{IN_SCOPE}")'],
+            fill=PatternFill("solid", fgColor=_UNSUPPORTED_NA_FILL, bgColor=_UNSUPPORTED_NA_FILL),
+        ),
+    )
+
+
+def _na_in_scope(sheet: str, status: str, scope: str, last_row: int) -> str:
+    """`COUNTIFS` of the rows of `sheet` whose status is N/A and whose Scope
+    is in scope. The range runs to row 2 at least, so an empty sheet's range
+    is its one data row, never the header."""
+    last = max(last_row, 2)
+
+    def column(letter: str) -> str:
+        return f"'{sheet}'!${letter}$2:${letter}${last}"
+
+    return f'COUNTIFS({column(status)},"N/A",{column(scope)},"{IN_SCOPE}")'
+
+
 def _build_controls_sheet(
     worksheet,
     controls: list[Control],
     narratives: dict[str, str],
     crosswalk: dict[str, dict[str, list[str]]],
     frameworks: list[str],
+    decisions: dict[str, Decision] | None = None,
+    roles: dict[str, str] | None = None,
+    excluded: dict[str, str] | None = None,
+    areas: dict[str, list[str]] | None = None,
 ) -> None:
+    decisions = decisions or {}
+    roles = roles or {}
+    excluded = excluded or {}
+    areas = areas or {}
     headers = [
         "Control ID",
         "Control Name",
@@ -356,6 +527,8 @@ def _build_controls_sheet(
         "Implementation Description",
         "Review Status",
         "Related Controls",
+        "Organization-Defined Values",
+        "Scope",
     ] + [f"Maps to: {name.upper()}" for name in frameworks]
 
     worksheet.append(_text_row(worksheet, headers))
@@ -363,6 +536,12 @@ def _build_controls_sheet(
 
     for control in controls:
         mappings = crosswalk.get(control.control_id, {})
+        odp_cell = _format_odp_values(
+            _parameters_in(control.control_statement or "", control), decisions
+        )
+        fact = excluded.get(control.control_id)
+        narrative = narratives.get(control.control_id, "")
+
         row = [
             control.control_id,
             control.title,
@@ -370,12 +549,14 @@ def _build_controls_sheet(
             control.baseline or "",
             control.control_statement,
             ", ".join(e.enhancement_id for e in control.enhancements),
+            "N/A" if fact else "",
             "",
-            "",
-            "",
-            narratives.get(control.control_id, ""),
-            REVIEW_STATUS[0] if narratives.get(control.control_id) else "",
+            roles.get(control.control_id, ""),
+            scope_reason(fact, areas.get(fact)) if fact else narrative,
+            REVIEW_STATUS[0] if narrative and not fact else "",
             ", ".join(control.related_controls),
+            odp_cell,
+            _scope_cell(control.control_id, excluded),
         ] + [", ".join(mappings.get(name, [])) for name in frameworks]
         worksheet.append(_text_row(worksheet, row))
 
@@ -395,9 +576,11 @@ def _build_controls_sheet(
             "J": _WRAP_WIDTH,
             "K": 14,
             "L": 26,
+            "M": _WRAP_WIDTH,
+            "N": 30,
         },
     )
-    _wrap(worksheet, ["E", "F", "J", "L"], 2, last_row)
+    _wrap(worksheet, ["E", "F", "J", "L", "M", "N"], 2, last_row)
     worksheet.freeze_panes = "C2"
     worksheet.auto_filter.ref = f"A1:{worksheet.cell(1, len(headers)).column_letter}{last_row}"
 
@@ -405,9 +588,21 @@ def _build_controls_sheet(
         _add_list_validation(worksheet, f"G2:G{last_row}", f"'{SHEET_REFERENCE}'!$A$2:$A$6")
         _add_list_validation(worksheet, f"H2:H{last_row}", f"'{SHEET_REFERENCE}'!$D$2:$D$8")
         _add_list_validation(worksheet, f"K2:K{last_row}", f"'{SHEET_REFERENCE}'!$F$2:$F$4")
+        _flag_unsupported_na(worksheet, "G", "N", last_row)
 
 
-def _build_enhancements_sheet(worksheet, controls: list[Control]) -> None:
+def _build_enhancements_sheet(
+    worksheet,
+    controls: list[Control],
+    decisions: dict[str, Decision] | None = None,
+    roles: dict[str, str] | None = None,
+    excluded: dict[str, str] | None = None,
+    areas: dict[str, list[str]] | None = None,
+) -> None:
+    decisions = decisions or {}
+    roles = roles or {}
+    excluded = excluded or {}
+    areas = areas or {}
     headers = [
         "Control ID",
         "Enhancement ID",
@@ -419,12 +614,19 @@ def _build_enhancements_sheet(worksheet, controls: list[Control]) -> None:
         "Responsible Role",
         "Implementation Description",
         "Review Status",
+        "Organization-Defined Values",
+        "Scope",
     ]
     worksheet.append(_text_row(worksheet, headers))
     _style_header(worksheet, 1, len(headers))
 
     for control in controls:
         for enhancement in control.enhancements:
+            odp_cell = _format_odp_values(
+                _parameters_in(enhancement.description or "", control), decisions
+            )
+            fact = excluded.get(enhancement.enhancement_id)
+
             worksheet.append(
                 _text_row(
                     worksheet,
@@ -434,11 +636,13 @@ def _build_enhancements_sheet(worksheet, controls: list[Control]) -> None:
                         enhancement.title,
                         enhancement.baseline or "",
                         enhancement.description,
+                        "N/A" if fact else "",
                         "",
+                        roles.get(enhancement.enhancement_id, ""),
+                        scope_reason(fact, areas.get(fact)) if fact else "",
                         "",
-                        "",
-                        "",
-                        "",
+                        odp_cell,
+                        _scope_cell(enhancement.enhancement_id, excluded),
                     ],
                 )
             )
@@ -457,16 +661,19 @@ def _build_enhancements_sheet(worksheet, controls: list[Control]) -> None:
             "H": 22,
             "I": _WRAP_WIDTH,
             "J": 14,
+            "K": _WRAP_WIDTH,
+            "L": 30,
         },
     )
-    _wrap(worksheet, ["E", "I"], 2, last_row)
+    _wrap(worksheet, ["E", "I", "K", "L"], 2, last_row)
     worksheet.freeze_panes = "C2"
-    worksheet.auto_filter.ref = f"A1:J{last_row}"
+    worksheet.auto_filter.ref = f"A1:L{last_row}"
 
     if last_row > 1:
         _add_list_validation(worksheet, f"F2:F{last_row}", f"'{SHEET_REFERENCE}'!$A$2:$A$6")
         _add_list_validation(worksheet, f"G2:G{last_row}", f"'{SHEET_REFERENCE}'!$D$2:$D$8")
         _add_list_validation(worksheet, f"J2:J{last_row}", f"'{SHEET_REFERENCE}'!$F$2:$F$4")
+        _flag_unsupported_na(worksheet, "F", "L", last_row)
 
 
 def _build_cis_sheet(worksheet, controls: list[Control]) -> None:
@@ -480,7 +687,18 @@ def _build_cis_sheet(worksheet, controls: list[Control]) -> None:
             "change status and origination there."
         ),
     )
-    worksheet.append([])
+    # Live, so an N/A a person sets later on an in-scope row is counted (980).
+    enhancements = sum(len(c.enhancements) for c in controls)
+    worksheet.append(
+        [
+            *_text_row(worksheet, ["N/A without a scope fact"]),
+            _formula(
+                worksheet,
+                f"={_na_in_scope(SHEET_CONTROLS, 'G', 'N', len(controls) + 1)}"
+                f"+{_na_in_scope(SHEET_ENHANCEMENTS, 'F', 'L', enhancements + 1)}",
+            ),
+        ]
+    )
 
     headers = ["Control ID", *IMPLEMENTATION_STATUS, *CONTROL_ORIGINATION]
     worksheet.append(_text_row(worksheet, headers))
@@ -524,12 +742,35 @@ def build_ssp_workbook(
     narratives: dict[str, str] | None = None,
     catalog_version: str = "Rev 5",
     generated: str = "",
+    decisions: dict[str, Decision] | None = None,
+    topics: list[Topic] | None = None,
+    vacated: dict | None = None,
+    excluded: dict[str, str] | None = None,
+    excluded_areas: dict[str, list[str]] | None = None,
+    generated_by: dict | None = None,
 ) -> SSPBuildResult:
-    """Write the SSP workbook and return what went into it."""
+    """Write the SSP workbook and return what went into it.
+
+    `excluded` is `scope_exclusions`: {id: the declared fact that excludes
+    it}. Each such row stays in its sheet, written N/A with the fact as its
+    Implementation Description and in its Scope column, and `excluded_areas`
+    (`topics.build.excluded_areas`) names the areas each fact turns off
+    (980). None, or empty, writes every row in scope, as before.
+
+    `generated_by` is the run's header (`reports._header`): given, it goes on
+    the Reference sheet's last row with `cells_digest` of every other cell
+    added, so `read_stamp` can tell the inputs it was made from and whether
+    anyone has changed a cell since (984)."""
     from openpyxl import Workbook
+
+    decisions = decisions or {}
+    report = build_report(controls, decisions)
+    roles, contested = resolve_responsible_roles(controls, topics, vacated)
 
     crosswalk = crosswalk or {}
     narratives = narratives or {}
+    excluded = excluded or {}
+    excluded_areas = excluded_areas or {}
     frameworks = _crosswalk_frameworks(controls, crosswalk)
 
     workbook = Workbook()
@@ -538,18 +779,107 @@ def build_ssp_workbook(
     _build_system_sheet(system_sheet, system, org)
 
     _build_controls_sheet(
-        workbook.create_sheet(SHEET_CONTROLS), controls, narratives, crosswalk, frameworks
+        workbook.create_sheet(SHEET_CONTROLS),
+        controls,
+        narratives,
+        crosswalk,
+        frameworks,
+        decisions=decisions,
+        roles=roles,
+        excluded=excluded,
+        areas=excluded_areas,
     )
-    _build_enhancements_sheet(workbook.create_sheet(SHEET_ENHANCEMENTS), controls)
+    _build_enhancements_sheet(
+        workbook.create_sheet(SHEET_ENHANCEMENTS),
+        controls,
+        decisions=decisions,
+        roles=roles,
+        excluded=excluded,
+        areas=excluded_areas,
+    )
     _build_cis_sheet(workbook.create_sheet(SHEET_CIS), controls)
     _build_reference_sheet(workbook.create_sheet(SHEET_REFERENCE), catalog_version, generated)
+    if generated_by is not None:
+        reference = workbook[SHEET_REFERENCE]
+        row = reference.max_row + 2
+        header = {**generated_by, CELLS_SHA256: cells_digest(workbook)}
+        _put(reference, f"A{row}", STAMP_LABEL)
+        _put(reference, f"B{row}", json.dumps(header, sort_keys=True))
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
     workbook.save(out_path)
+
+    in_sheets = {c.control_id for c in controls} | {
+        e.enhancement_id for c in controls for e in c.enhancements
+    }
+    by_fact: dict[str, list[str]] = {}
+    for requirement_id, fact in excluded.items():
+        if requirement_id in in_sheets:
+            by_fact.setdefault(fact, []).append(requirement_id)
 
     return SSPBuildResult(
         path=out_path,
         control_count=len(controls),
         enhancement_count=sum(len(c.enhancements) for c in controls),
         narrative_count=sum(1 for v in narratives.values() if v),
+        decided_count=len(report.decided),
+        undecided_count=len(report.undecided),
+        contested=contested,
+        excluded_by_scope=by_fact,
     )
+
+
+def _stamp_row(worksheet) -> int | None:
+    for row in worksheet.iter_rows(min_col=1, max_col=1):
+        if row[0].value == STAMP_LABEL:
+            return row[0].row
+    return None
+
+
+def cells_digest(workbook) -> str:
+    """sha256 over the value of every cell of every sheet, each named by its
+    sheet and coordinate, less the Reference sheet's stamp row. A value typed,
+    changed or cleared changes it; formatting, validation, comments and a
+    sheet's order do not. An empty string counts as an empty cell, as a
+    spreadsheet saves one."""
+    from policyforge.content.inputs import digest
+
+    cells = []
+    for worksheet in workbook.worksheets:
+        skip = _stamp_row(worksheet) if worksheet.title == SHEET_REFERENCE else None
+        for row in worksheet.iter_rows():
+            for cell in row:
+                if cell.row == skip or cell.value is None or cell.value == "":
+                    continue
+                cells.append(
+                    [worksheet.title, cell.coordinate, type(cell.value).__name__, str(cell.value)]
+                )
+    return digest(sorted(cells))
+
+
+def read_stamp(path: Path) -> tuple[dict, bool] | None:
+    """(the workbook's `generated_by` header, whether a cell has changed since
+    it was written), or None where the file is missing, isn't a workbook, or
+    carries no header: each a workbook that is built again (984)."""
+    import zipfile
+
+    from openpyxl import load_workbook
+    from openpyxl.utils.exceptions import InvalidFileException
+
+    try:
+        workbook = load_workbook(Path(path))
+    except (OSError, zipfile.BadZipFile, InvalidFileException, KeyError, ValueError):
+        return None
+    if SHEET_REFERENCE not in workbook.sheetnames:
+        return None
+    reference = workbook[SHEET_REFERENCE]
+    row = _stamp_row(reference)
+    if row is None:
+        return None
+    try:
+        header = json.loads(str(reference.cell(row=row, column=2).value))
+    except ValueError:
+        return None
+    if not isinstance(header, dict) or not isinstance(header.get(CELLS_SHA256), str):
+        return None
+    return header, header[CELLS_SHA256] != cells_digest(workbook)

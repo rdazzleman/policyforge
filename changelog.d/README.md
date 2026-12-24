@@ -39,5 +39,5 @@ is genuinely invisible to a user, write no fragment and put
 Assembly emits fragments in filename order and has no opinion about what
 belongs first. **Arrange the assembled section by hand at release** — once,
 in one file, with no conflict to resolve. Entries that change someone's exit
-codes belong at the top. That judgement was never the expensive part; the
+codes belong at the top. That judgment was never the expensive part; the
 conflict was.

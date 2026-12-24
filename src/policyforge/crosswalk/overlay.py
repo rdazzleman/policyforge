@@ -30,10 +30,24 @@ pair is gone, an added one is present, a proposed one waits. A requirement
 the overlay does not list keeps the catalog's mapping, so a partial overlay
 is a safe one: reviewing ten requirements does not unmap the other sixty.
 
+**A signature is a person's word.** `reviewed_by.who` is the name the
+reviewer gave `crosswalk review --who`: a signature claims that a
+person read the row, and the engine can't tell a person from an account,
+so there is no default (a clone's git `user.name` may be an agent's).
+`propose` never signs a row. A signature is replaced only when a person
+decides the row again (`--re-decide`), and the earlier one is kept under
+`superseded`.
+
 **Stale is reported, not dropped.** A requirement id or a control id the
 catalog no longer has is listed by `check_overlay`, the same way the
 parameter ledger treats a key that matches nothing: a catalog revision
-surfaces as a question rather than a lost decision.
+surfaces as a question rather than a lost decision. A requirement id the
+loaded catalog does not hold also stops `apply_overlays`, so no command
+builds a crosswalk with a reviewed decision silently left out of it.
+
+**A catalog stated per level** (HITRUST's shape) is mapped per requirement
+statement: the overlay lists `01.a Level 2`, not the control reference
+`01.a`, and its rows replace that statement's own mapping.
 """
 
 from __future__ import annotations
@@ -81,7 +95,7 @@ class OverlayError(ValueError):
 #: but has no true form.
 #:
 #: Refusing rather than seeding an empty overlay, because the empty one is
-#: the more dangerous artefact. `seed` against 45 CFR 171 produced 76 rows
+#: the more dangerous artifact. `seed` against 45 CFR 171 produced 76 rows
 #: reading `0 published pairs, 76 with none` and exited 0, which says *no
 #: mappings found* — indistinguishable from a catalog whose crosswalk nobody
 #: has published yet, and it hands `crosswalk propose` a ready-made worklist
@@ -419,6 +433,25 @@ class MappingRow:
     #: which coverage reads: only `review` promotes it, so a model reply can
     #: never change a report before a person has seen it.
     proposed_relationship: str = ""
+    #: How a proposed control reached the model's candidate list: the word
+    #: index (`word-index`), a family's policy control (`family-policy`), the
+    #: published mapping (`published`), or another framework's published
+    #: route to the anchor (`route:<framework>`). For the reviewer, never for
+    #: the model, which is not told (897, product's ruling 4.4); a route is a
+    #: suggestion, never reach.
+    candidate_from: list[str] = field(default_factory=list)
+    #: Every proposer of this pair other than `proposed_by`'s (on a row a
+    #: person decided before any model proposed it, every model), each in the shape
+    #: `proposed_by` holds plus the `relationship` it suggested. `crosswalk
+    #: propose` appends a model whose model and prompt differ from the
+    #: listed ones; review shows them. Nothing that reads `status` or
+    #: `relationship` reads it, coverage included.
+    also_proposed_by: list[dict[str, str]] = field(default_factory=list)
+    #: The decisions this row held before it was re-decided (930), oldest
+    #: first: each its `status`, `relationship`, and the `reviewed_by` and
+    #: `rationale` it had. A record for a reader; nothing that reads `status`
+    #: or `relationship` reads it, coverage and `apply_overlays` included.
+    superseded: list[dict] = field(default_factory=list)
 
     @property
     def needs_review(self) -> bool:
@@ -433,11 +466,14 @@ class MappingRow:
         for name in (
             "proposed_relationship",
             "sources",
+            "candidate_from",
             "flags",
             "evidence",
             "rationale",
             "proposed_by",
+            "also_proposed_by",
             "reviewed_by",
+            "superseded",
         ):
             value = getattr(self, name)
             if value:
@@ -535,6 +571,47 @@ def parse_overlay(data, *, path: Path | None = None) -> Overlay:
             flags = row.get("flags") or []
             if isinstance(flags, str):
                 flags = [flags]
+            candidate_from = row.get("candidate_from") or []
+            if isinstance(candidate_from, str):
+                candidate_from = [candidate_from]
+            also = row.get("also_proposed_by") or []
+            if not isinstance(also, list):
+                raise OverlayError(f"{where}: also_proposed_by must be a list of proposers.")
+            also_proposed_by = [
+                _string_map(entry, f"{where} also_proposed_by {n}")
+                for n, entry in enumerate(also, start=1)
+            ]
+            for n, entry in enumerate(also_proposed_by, start=1):
+                if not (entry.get("model") or entry.get("person")):
+                    raise OverlayError(
+                        f"{where}: also_proposed_by {n} names no proposer; "
+                        "give a `model:` or a `person:`."
+                    )
+                if entry.get("relationship", "unspecified") not in RELATIONSHIPS:
+                    allowed = ", ".join(RELATIONSHIPS)
+                    raise OverlayError(
+                        f"{where}: also_proposed_by {n} relationship "
+                        f"{entry['relationship']!r} is not one of {allowed}."
+                    )
+            superseded = row.get("superseded") or []
+            if not isinstance(superseded, list):
+                raise OverlayError(f"{where}: superseded must be a list of earlier decisions.")
+            history = []
+            for n, earlier in enumerate(superseded, start=1):
+                at = f"{where} superseded {n}"
+                if not isinstance(earlier, dict):
+                    raise OverlayError(f"{at} must be a mapping.")
+                # In the order `crosswalk.decisions` writes them, so a load
+                # and a save leave the file's bytes as they were.
+                kept: dict = {}
+                for key in ("status", "relationship", "reviewed_by", "rationale"):
+                    if earlier.get(key) in (None, "", {}):
+                        continue
+                    if key == "reviewed_by":
+                        kept[key] = _string_map(earlier[key], f"{at} reviewed_by")
+                    else:
+                        kept[key] = printable(earlier[key])
+                history.append(kept)
             parsed.append(
                 MappingRow(
                     control=control,
@@ -547,6 +624,9 @@ def parse_overlay(data, *, path: Path | None = None) -> Overlay:
                     reviewed_by=_string_map(row.get("reviewed_by"), f"{where} reviewed_by"),
                     flags=[printable(f) for f in flags],
                     proposed_relationship=proposed_relationship,
+                    candidate_from=[printable(c) for c in candidate_from],
+                    also_proposed_by=also_proposed_by,
+                    superseded=history,
                 )
             )
         overlay.requirements[rid] = parsed
@@ -576,10 +656,10 @@ def overlay_digests(directory: Path = DEFAULT_OVERLAY_DIR) -> dict[str, str]:
 
     What `map` records beside the crosswalk it builds, and what `synthesize`
     compares against, so a crosswalk built before an overlay was added,
-    edited or deleted is recognised as stale. Content, not modification time:
+    edited or deleted is recognized as stale. Content, not modification time:
     a timestamp can tie, and a deleted file has none.
 
-    **Line endings are normalised first, and this hashed raw bytes until
+    **Line endings are normalized first, and this hashed raw bytes until
     2026-09-21.** `ingest/provenance.content_digest` exists because raw
     hashing made every stamp recorded on Windows a mismatch in CI — the
     same file, byte for byte apart from `\\r\\n`. This site bypassed it.
@@ -591,7 +671,9 @@ def overlay_digests(directory: Path = DEFAULT_OVERLAY_DIR) -> dict[str, str]:
     inferred: the same overlay gives `edba2eba…` with LF and `154707dc…`
     with CRLF, while `content_digest` gives `edba2eba…` for both.
 
-    **The consequence is a hard failure, not a warning.** `synthesize`
+    **The consequence is a hard failure, not a warning.** A command that
+    reads crosswalk.json (`generate`'s acceptable-use and plan kinds, and
+    `synthesize` until 902 part 3 built its own)
     raises `"<path> was not built from the crosswalk overlays now in
     config/crosswalks/"` and tells the operator to rebuild — blaming the
     overlays for a checkout difference, on a crosswalk that is correct.
@@ -611,6 +693,14 @@ def provenance_path(crosswalk_path: Path) -> Path:
     return crosswalk_path.with_name(f"{crosswalk_path.stem}.overlays.json")
 
 
+def reference_path(crosswalk_path: Path) -> Path:
+    """Where `map` writes the crosswalk rows of statements the declared scope
+    does not process (982/15052): beside the processing view, and read by no
+    consumer of the crosswalk."""
+    crosswalk_path = Path(crosswalk_path)
+    return crosswalk_path.with_name(f"{crosswalk_path.stem}.reference.json")
+
+
 def load_overlays(directory: Path = DEFAULT_OVERLAY_DIR) -> list[Overlay]:
     """Every overlay in `directory`. A missing directory is no overlays.
 
@@ -618,6 +708,14 @@ def load_overlays(directory: Path = DEFAULT_OVERLAY_DIR) -> list[Overlay]:
     order: the later one would silently replace the earlier one's decisions
     for every requirement both list.
     """
+    from policyforge.frameworks.registry import copied_once
+
+    # Under `one_reading`, read once a plan (1005): 24 times before, one per topic probed.
+    return copied_once(("overlays", Path(directory).resolve()), lambda: _read_overlays(directory))
+
+
+def _read_overlays(directory: Path) -> list[Overlay]:
+    """`load_overlays`, read off the disk."""
     directory = Path(directory)
     if not directory.is_dir():
         return []
@@ -641,15 +739,83 @@ def dump_overlay(overlay: Overlay) -> str:
 
 
 def _requirement_targets(controls, framework: str) -> dict:
+    """Each requirement of `framework` an overlay row can be about, by id.
+
+    A control stated per level (HITRUST's shape) is assessed per requirement
+    statement, and its mapping is published per statement, so the statements
+    are the targets and the control reference, a heading, is not (897).
+    Before this, an overlay row for `01.a Level 2` found nothing to apply to.
+    """
     wanted = _framework_key(framework)
     targets = {}
     for control in controls:
         if _framework_key(control.framework) != wanted:
             continue
+        if control.requirements:
+            for requirement in control.requirements:
+                targets[requirement.requirement_id] = requirement
+            continue
         targets[control.control_id] = control
         for enhancement in control.enhancements:
             targets[enhancement.enhancement_id] = enhancement
     return targets
+
+
+def _per_level_hint(controls, framework: str, unknown: list[str]) -> str:
+    """The remedy when unknown ids are control references of a per-level catalog.
+
+    An overlay written before 1.9 for such a catalog lists control references
+    (`01.a`), which are no longer targets. Removing them, as for a stale id,
+    would lose the decisions they hold.
+    """
+    wanted = _framework_key(framework)
+    headings = {
+        control.control_id
+        for control in controls
+        if _framework_key(control.framework) == wanted and control.requirements
+    }
+    if not headings.intersection(unknown):
+        return ""
+    return (
+        " Some are control references of a catalog stated per level, whose rows now go"
+        " on its requirement statements: copy the overlay aside, since seeding over it"
+        " loses its decisions; seed it again (`policyforge crosswalk seed --force`); and"
+        " re-enter each accepted row from the copy on the statement it was meant for."
+    )
+
+
+def _published_ids(target, anchor: str) -> list[str]:
+    """The anchor ids `target`'s own mapping names, as the crosswalk reads them.
+
+    A requirement statement holds a list per authoritative source, in the
+    source's spelling (`SR-2b`), and `build_crosswalk` reads each through
+    `canonical_anchor(_extract_ids(...))`; reading it the same way here is
+    what keeps a seeded overlay from changing anything.
+    """
+    from policyforge.ingest.schema import Requirement
+    from policyforge.mapping.crosswalk import _extract_ids
+    from policyforge.topics.anchoring import canonical_anchor
+
+    ids: dict[str, None] = {}
+    if isinstance(target, Requirement):
+        for key in _anchor_keys(target.mappings, anchor):
+            for written in target.mappings[key]:
+                ids.update(dict.fromkeys(map(canonical_anchor, _extract_ids(written))))
+        return list(ids)
+    for key in _anchor_keys(target.source_crosswalk, anchor):
+        ids.update(dict.fromkeys(_extract_ids(target.source_crosswalk[key])))
+    return list(ids)
+
+
+def _replace_mapping(target, anchor: str, ids: list[str]) -> None:
+    """Replace `target`'s anchor mapping with `ids`, in the form its readers take."""
+    from policyforge.ingest.schema import Requirement
+
+    mapping = target.mappings if isinstance(target, Requirement) else target.source_crosswalk
+    for key in _anchor_keys(mapping, anchor):
+        mapping.pop(key)
+    if ids:
+        mapping[anchor] = list(ids) if isinstance(target, Requirement) else ", ".join(ids)
 
 
 def _anchor_keys(crosswalk: dict, anchor: str) -> list[str]:
@@ -702,8 +868,10 @@ def _check_framework_is_loaded(controls, overlay: Overlay) -> None:
     for control in controls:
         if normalize_framework(control.framework) == overlay.anchor:
             continue
-        if control.control_id in listed or any(
-            e.enhancement_id in listed for e in control.enhancements
+        if (
+            control.control_id in listed
+            or any(e.enhancement_id in listed for e in control.enhancements)
+            or any(r.requirement_id in listed for r in control.requirements)
         ):
             owners.add(control.framework)
 
@@ -726,37 +894,48 @@ def apply_overlays(controls, overlays: list[Overlay]) -> int:
     """Replace each listed requirement's mapping with its accepted rows, in place.
 
     Returns how many requirements were rewritten. The value is written in the
-    free-text form `mapping/crosswalk.py` already reads ("SI-3, IR-6"), so
-    nothing downstream needs to know an overlay exists.
+    form `mapping/crosswalk.py` already reads ("SI-3, IR-6" on a control, a
+    list on a requirement statement), so nothing downstream needs to know an
+    overlay exists.
+
+    **A listed requirement the loaded catalog does not hold stops the
+    command**, every overlay unapplied (897). Skipping it left a reviewed
+    decision out of the crosswalk with nothing said; `crosswalk check`
+    names the same ids. A framework that is not loaded at all is still not
+    an error: most commands load 800-53 alone.
     """
-    rewritten = 0
+    plans = []
     for overlay in overlays:
         _check_framework_is_loaded(controls, overlay)
         targets = _requirement_targets(controls, overlay.framework)
+        if not targets:
+            continue
+        unknown = [rid for rid in overlay.requirements if rid not in targets]
+        if unknown:
+            shown = ", ".join(repr(rid) for rid in unknown[:5])
+            more = f" and {len(unknown) - 5} more" if len(unknown) > 5 else ""
+            raise OverlayError(
+                f"{overlay.path or 'overlay'}: {len(unknown)} requirement id(s) the loaded "
+                f"{overlay.framework!r} catalog does not hold: {shown}{more}. None of the "
+                "overlay's decisions were applied. `policyforge crosswalk check` lists them."
+                + _per_level_hint(controls, overlay.framework, unknown)
+            )
+        plans.append((overlay, targets))
+    rewritten = 0
+    for overlay, targets in plans:
         for requirement_id in overlay.requirements:
-            target = targets.get(requirement_id)
-            if target is None:
-                continue
-            for key in _anchor_keys(target.source_crosswalk, overlay.anchor):
-                target.source_crosswalk.pop(key)
             ids = [row.control for row in overlay.accepted(requirement_id)]
-            if ids:
-                target.source_crosswalk[overlay.anchor] = ", ".join(ids)
+            _replace_mapping(targets[requirement_id], overlay.anchor, ids)
             rewritten += 1
     return rewritten
 
 
 def published_pairs(controls, framework: str, anchor: str = NIST_ANCHOR) -> dict[str, list[str]]:
     """The catalog's own mapping for `framework`, before any overlay."""
-    from policyforge.mapping.crosswalk import _extract_ids
-
-    pairs = {}
-    for rid, target in _requirement_targets(controls, framework).items():
-        ids: dict[str, None] = {}
-        for key in _anchor_keys(target.source_crosswalk, anchor):
-            ids.update(dict.fromkeys(_extract_ids(target.source_crosswalk[key])))
-        pairs[rid] = list(ids)
-    return pairs
+    return {
+        rid: _published_ids(target, anchor)
+        for rid, target in _requirement_targets(controls, framework).items()
+    }
 
 
 def seed_overlay(
@@ -857,6 +1036,9 @@ class OverlayCheck:
     #: looked at yet, since a listed requirement's mapping is the overlay's.
     unreviewed_published: list[tuple[str, str]] = field(default_factory=list)
     proposed: int = 0
+    #: Rows naming a Rev 4 id Rev 5 dropped, which the crosswalk reads through
+    #: NIST's successors for it (935). Not unknown: they reach the successors.
+    through_successors: int = 0
 
     @property
     def is_clean(self) -> bool:
@@ -867,6 +1049,7 @@ def check_overlay(overlay: Overlay, controls) -> OverlayCheck:
     """What in `overlay` no longer matches the catalogs, before it is applied."""
     targets = _requirement_targets(controls, overlay.framework)
     published = published_pairs(controls, overlay.framework, overlay.anchor)
+    from policyforge.ingest.nist_r4_successors import successors
     from policyforge.mapping.crosswalk import normalize_framework
 
     anchor_ids = set()
@@ -888,7 +1071,12 @@ def check_overlay(overlay: Overlay, controls) -> OverlayCheck:
             if row.needs_review:
                 check.proposed += 1
             if anchor_ids and row.control not in anchor_ids:
-                check.unknown_controls.append((rid, row.control))
+                # An id NIST maps to nothing (`AR-7`, `SC-19`) stays unknown,
+                # and so does one its tables do not list at all (`DI-1(1)`).
+                if overlay.anchor == NIST_ANCHOR and successors(row.control):
+                    check.through_successors += 1
+                else:
+                    check.unknown_controls.append((rid, row.control))
     return check
 
 
@@ -915,6 +1103,27 @@ def accepted_rows(overlays: list[Overlay]) -> dict[tuple[str, str, str], Mapping
     return found
 
 
+def awaiting_review(overlays: list[Overlay]) -> dict[str, dict[str, set[str]]]:
+    """`{framework: {requirement id: anchor ids}}` for proposed rows nobody has decided.
+
+    Keyed like `accepted_rows`. Nothing here is a mapping: `coverage` names
+    these beside what is reached, so a reader can see how much one review
+    would move, and counts none of them as reach.
+    """
+    from policyforge.mapping.crosswalk import normalize_framework
+
+    found: dict[str, dict[str, set[str]]] = {}
+    for overlay in overlays:
+        framework = normalize_framework(overlay.framework)
+        for requirement_id, rows in overlay.requirements.items():
+            for row in rows:
+                if row.status == PROPOSED and not row.reviewed_by:
+                    found.setdefault(framework, {}).setdefault(requirement_id, set()).add(
+                        row.control
+                    )
+    return found
+
+
 def accepted_relationships(overlays: list[Overlay]) -> dict[tuple[str, str, str], str]:
     """(framework, requirement id, anchor id) -> relationship, for accepted rows.
 
@@ -933,11 +1142,15 @@ def relationships_for(
     A catalog whose manifest declares a `crosswalk_relationship` gives it to
     every pair of its published crosswalk (CSF 2.0: `source-untyped`, since
     NIST's mapping is untyped and not comprehensive). An accepted overlay row
-    then overrides it, since that is an organisation's reviewed decision.
+    then overrides it, since that is an organization's reviewed decision.
     A catalog that declares nothing contributes nothing, so its pairs read as
     they always have. `declared` defaults to the manifests on disk.
+
+    A pair the crosswalk holds only through NIST's Rev 4 successor table
+    (935) reads `source-untyped`, single successors included: NIST states no
+    relationship, and says few of its Appendix J controls moved whole.
     """
-    from policyforge.mapping.crosswalk import build_crosswalk
+    from policyforge.mapping.crosswalk import _build
 
     if declared is None:
         from policyforge.frameworks.registry import (
@@ -949,11 +1162,13 @@ def relationships_for(
             config_or_defaults("crosswalk relationships were read")
         )
     table: dict[tuple[str, str, str], str] = {}
-    for nist_id, mapped in build_crosswalk(controls).items():
+    crosswalk, through_successors = _build(controls)
+    for nist_id, mapped in crosswalk.items():
         for framework, requirement_ids in mapped.items():
             relationship = declared.get(framework)
             if relationship:
                 for requirement_id in requirement_ids:
                     table[(framework, requirement_id, nist_id)] = relationship
+    table.update(dict.fromkeys(through_successors, "source-untyped"))
     table.update(accepted_relationships(overlays))
     return table

@@ -42,6 +42,17 @@ Two things about the text are worth expecting:
   CMS's decisions are in the prose rather than in a parameter table, so
   unlike a profile there is nothing in `parameter_values` — the values are
   in `control_statement`, where CMS put them.
+- **What CMS left to the entity is keyed where 800-53 has the same
+  parameter.** CMS writes an undecided value as prose, "approved by
+  organization-defined personnel or roles". Where the same 800-53 control
+  has a parameter whose label is the phrase's, the phrase is written as that
+  parameter's placeholder,
+  `[Assignment: organization-defined personnel or roles]`, so the parameter
+  ledger asks for one decision and fills both
+  catalogs with it. 199 phrases in the control statements and enhancements
+  are keyed this way; 56 stay as CMS wrote them, because no single 800-53
+  parameter of the control has that label (the ingest lists each). The
+  guidance text is left as written.
 - **96 of the 402 guidance cells say there is no guidance**, in words
   ("There are no supplemental control requirements and guidance for this
   control"). That is the template speaking, not CMS, so it is dropped rather

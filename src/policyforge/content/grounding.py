@@ -71,7 +71,7 @@ class Claim:
 
 @dataclass(frozen=True)
 class Unanchored:
-    """A binding sentence with no citation, where its neighbours have one.
+    """A binding sentence with no citation, where its neighbors have one.
 
     **A fact, not an opinion**, which is why it may gate: no model is
     consulted and the answer does not move between runs.
@@ -313,7 +313,7 @@ def ungrounded(body: str, synthesis: str, entailer) -> list[Ungrounded]:
 
     **Opinions, and never a gate.** Each is one model call, and a model's
     verdict can differ between runs on identical input — so these are
-    reported beside the facts and labelled, never folded into them and never
+    reported beside the facts and labeled, never folded into them and never
     behind an exit code.
 
     **The premises are judged together, not one at a time.** A generated

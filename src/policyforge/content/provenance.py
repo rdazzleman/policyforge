@@ -23,9 +23,10 @@ So the stamp travels in the document, as a `generated_by:` block.
 **It does not survive a round trip through Confluence.** A document that was
 generated, published, and later pulled back comes home as storage format
 converted to markdown, and the frontmatter this wrote is not in the page
-body. `import-confluence` writes an `imported_from` record in its place and
-carries the predecessor's content class forward (see below, #197), but it
-never restores `models`: which model wrote an edited page is not known.
+body. Until 1.9, `import-confluence` wrote an `imported_from` record in its
+place and carried the predecessor's content class forward (see below,
+#197), but never restored `models`: which model wrote an edited page is
+not known.
 That is a real limit and it is why absence is never treated as
 suspicious: an unstamped document may be hand-written, may predate this, or
 may have been pulled. What a stamp asserts is positive only — this model
@@ -35,6 +36,8 @@ wrote this text — and nothing is inferred from its absence.
 from __future__ import annotations
 
 from dataclasses import dataclass
+
+from policyforge.topics.registry import owner_name
 
 #: The frontmatter key. One block rather than scattered keys so a reader can
 #: see at a glance which part of the frontmatter a person chose and which
@@ -64,7 +67,7 @@ def stamp_document(text: str, stamp: dict) -> str:
     # newline; the caller's text kept its own.
     stamped = frontmatter.dumps(parsed) + "\n"
 
-    # Normalised through mdformat so a stamped document passes the same
+    # Normalized through mdformat so a stamped document passes the same
     # markdown gate everything else here is held to. Two different YAML
     # dumpers are involved — python-frontmatter's and mdformat's — and they
     # disagree about list indentation, so without this every generated
@@ -90,6 +93,10 @@ def read_generated_by(metadata: dict) -> dict:
 
 #: The key in `generated_by` holding the hash of the body `generate` wrote.
 BODY_SHA256 = "body_sha256"
+#: The owner `generate` last took from the synthesis, recorded in the stamp
+#: (392 part 2b). A document whose `owner:` still equals it holds no person's
+#: edit, only a stale copy of the registry.
+STAMPED_OWNER = "owner"
 
 #: What `edit_state` says about a document.
 UNEDITED = "unedited"  # its body is what `generate` wrote
@@ -103,12 +110,18 @@ def body_digest(text: str) -> str:
     with surrounding whitespace dropped, so an editor's newline at the end of
     the file is not an edit. `frontmatter` folds CRLF to LF itself (measured,
     and held by a test), so a checkout with Windows line endings hashes the
-    same."""
+    same.
+
+    A Standard's canned blocks (`content.canned`, 537) are left out: code
+    wrote them and `build` writes them again, so a person's edit inside one
+    is not an edit this hash can hold, and a block that changes (a date, a
+    version) is not one either."""
     import hashlib
 
+    from policyforge.content.canned import strip_canned_blocks
     from policyforge.textfile import loads_frontmatter
 
-    body = loads_frontmatter(text).content
+    body = strip_canned_blocks(loads_frontmatter(text).content)
     return hashlib.sha256(body.strip().encode("utf-8")).hexdigest()
 
 
@@ -116,7 +129,7 @@ def stamp_with_body_hash(text: str, stamp: dict) -> str:
     """`stamp_document`, with the hash of the body it ends up with recorded
     under `generated_by.body_sha256`.
 
-    The hash is taken from the stored text, after the markdown normalisation
+    The hash is taken from the stored text, after the markdown normalization
     `stamp_document` applies, and checked again after the stamp that holds it
     is written: a hash of a body the file doesn't have would call every
     untouched document edited.
@@ -128,7 +141,7 @@ def stamp_with_body_hash(text: str, stamp: dict) -> str:
         if body_digest(again) == digest:
             return again
         stamped = again
-    raise ValueError("the document body kept changing under markdown normalisation")
+    raise ValueError("the document body kept changing under markdown normalization")
 
 
 def edit_state(text: str) -> str:
@@ -164,8 +177,9 @@ def edit_state(text: str) -> str:
 # way. One is attribution. The other is the licensed-content ceiling: the
 # GitHub-wiki exporter refuses a public wiki to a document whose class is
 # `licensed`, and a document with no class falls back to the wiki's
-# visibility rule. So `import-confluence` writes its own record, and 80's
-# ruling on #197 fixes what that record may say:
+# visibility rule. So `import-confluence`, until 1.9 removed it (393), wrote
+# its own record, and 80's ruling on #197 fixed what that record says.
+# Documents it wrote still carry the record, and `attribution` reads it:
 #
 #   - `content_class` is CARRIED from a local predecessor, never invented.
 #     With no predecessor it is left out, and the command says so. A
@@ -177,16 +191,14 @@ def edit_state(text: str) -> str:
 #   - the earlier generation, if any, is kept as `previously_generated_by`,
 #     which nothing counts as a claim about the current text.
 
-#: Where the import is recorded.
+#: Where an import was recorded.
 IMPORTED_FROM = "imported_from"
-#: The predecessor's `generated_by`, kept as history and not as attribution.
-PREVIOUSLY_GENERATED_BY = "previously_generated_by"
 #: A top-level class. The wiki exporter reads it before `generated_by`'s.
 CONTENT_CLASS = "content_class"
 
 
 def declared_content_class(metadata: dict) -> str:
-    """The content class a document states, normalised, or "".
+    """The content class a document states, normalized, or "".
 
     The same two places the wiki exporter reads: a top-level
     `content_class` and `generated_by.content_class`. Stripped and
@@ -283,22 +295,6 @@ def carried_content_class(classes) -> str | None:
     return max(read, key=CONTENT_CLASSES.index) if read else None
 
 
-def import_metadata(
-    *,
-    imported_from: dict,
-    content_class: str | None,
-    previously_generated_by: dict | None = None,
-) -> dict:
-    """The frontmatter `import-confluence` writes on an imported document."""
-    metadata: dict = {}
-    if content_class:
-        metadata[CONTENT_CLASS] = content_class
-    metadata[IMPORTED_FROM] = dict(imported_from)
-    if previously_generated_by:
-        metadata[PREVIOUSLY_GENERATED_BY] = dict(previously_generated_by)
-    return metadata
-
-
 @dataclass(frozen=True)
 class Attribution:
     """One document and what is known about who wrote it."""
@@ -312,8 +308,8 @@ class Attribution:
     #: recorded", never 0.
     cost_known_usd: float | None = None
     calls_unpriced: int | None = None
-    #: Pulled back from Confluence by `import-confluence`, which records
-    #: where the text came from rather than which model wrote it.
+    #: Pulled back from Confluence by `import-confluence` (until 1.9), which
+    #: recorded where the text came from rather than which model wrote it.
     imported: bool = False
 
     @property
@@ -461,7 +457,11 @@ def merge_frontmatter(
       other topic's page (9b, on PR 407).
     - `owner`: the synthesis's value fills a document with none. One already
       there that differs is kept, and named in the line, because a person set
-      it (or `pull` carried it) and the synthesis can't tell which.
+      it (or `pull` carried it) and the synthesis can't tell which. **Unless**
+      it equals the owner recorded in the document's own stamp: that is what
+      `generate` wrote, not an edit, so the synthesis's replaces it and the
+      line reads `owner: <old> -> <new> (registry)`. A document with no
+      recorded owner (stamped before this) is kept, as above.
     - `confluence:` from the registry fills what the document's own block
       lacks, wherever the document spells it (`confluence:` or
       `targets: {confluence: ...}`, as `pull` does); it never overwrites a
@@ -499,8 +499,18 @@ def merge_frontmatter(
     elif "topic" in existing:
         metadata["topic"] = existing["topic"]
 
-    kept = existing.get("owner")
-    if kept not in (None, ""):
+    # A placeholder keeps nothing: the synthesis's owner, or none, takes its place.
+    kept = existing.get("owner") if owner_name(existing.get("owner")) else None
+    stamp = existing.get(GENERATED_BY)
+    stamped = stamp.get(STAMPED_OWNER) if isinstance(stamp, dict) else None
+    if kept not in (None, "") and owner and stamped is not None and str(kept) == str(stamped):
+        # What `generate` itself wrote last time: not hand-set, so the registry's
+        # current owner replaces it (80's ruling on 392: "hand-set" means "differs
+        # from what generate last wrote", not "differs from the new synthesis").
+        metadata["owner"] = owner
+        if str(kept) != owner:
+            note = f"owner: {kept!s} -> {owner} (registry)"
+    elif kept not in (None, ""):
         metadata["owner"] = kept
         if owner and str(kept) != owner:
             note = (  # one line: the topic note above has dropped `owner` already
@@ -509,6 +519,8 @@ def merge_frontmatter(
             )
     elif owner:
         metadata["owner"] = owner
+    elif not owner_name(metadata.get("owner")):
+        metadata.pop("owner", None)
 
     if binding:
         current = metadata.get("confluence")
@@ -526,3 +538,78 @@ def merge_frontmatter(
         elif isinstance(current, dict):
             metadata["confluence"] = {**binding, **current}
     return metadata, note
+
+
+# -- what `publish --apply` sent, recorded beside the stamp (984) --------------
+#
+# product's ruling on 984 (15066, Q2): the plan makes no call off the machine,
+# so whether a page is behind its file is told from a record `publish --apply`
+# writes in the file, one per store it published to. The plan compares the
+# body now with the body recorded there; `publish`'s own comparison against
+# the live page is unchanged and stays the truth when publishing.
+
+#: The frontmatter key: `{<store kind>: <record>}`.
+PUBLISHED = "published"
+
+
+def body_published_digest(body: str) -> str:
+    """The sha256 of a document's body (`ContentDocument.body`) as `publish`
+    publishes from it: canned blocks included, since they are on the page.
+    A store may render it before sending (the wiki does); this is the body
+    it rendered."""
+    import hashlib
+
+    return hashlib.sha256(body.encode("utf-8")).hexdigest()
+
+
+def published_body_digest(text: str) -> str:
+    """`body_published_digest` of the file `text`, its body read as
+    `load_content_tree` reads it."""
+    from policyforge.textfile import loads_frontmatter
+
+    return body_published_digest(loads_frontmatter(text).content)
+
+
+def read_published(metadata: dict, kind: str) -> dict:
+    """The record of the last publish to the store `kind`, or {}."""
+    block = metadata.get(PUBLISHED)
+    record = block.get(kind) if isinstance(block, dict) else None
+    return dict(record) if isinstance(record, dict) else {}
+
+
+def record_published(path, kind: str, record: dict) -> None:
+    """Write `record` into the file at `path` as `published.<kind>`.
+
+    Only the frontmatter block is written again, as `pull` writes its
+    binding; the body's bytes are kept, and a body that would come out
+    different refuses the write (ValueError) rather than change a document a
+    person may have edited. Line endings follow the file's. A file with no
+    frontmatter is refused too (ValueError): only a block there names where
+    a document is published, so a published file always has one."""
+    from pathlib import Path
+
+    import yaml
+
+    from policyforge.textfile import BOM, frontmatter_body, loads_frontmatter, replace_bytes
+
+    path = Path(path)
+    text = path.read_bytes().decode("utf-8")
+    body = frontmatter_body(text)
+    metadata = dict(loads_frontmatter(text).metadata)
+    published = metadata.get(PUBLISHED)
+    published = dict(published) if isinstance(published, dict) else {}
+    published[kind] = dict(record)
+    metadata[PUBLISHED] = published
+    newline = "\r\n" if "\r\n" in text else "\n"
+    front = yaml.safe_dump(metadata, sort_keys=False, allow_unicode=True).replace("\n", newline)
+    prefix = text[: len(text) - len(body)]
+    if not prefix.strip(BOM).strip():
+        raise ValueError(f"{path} has no frontmatter to record the publish in")
+    bom = BOM if text.startswith(BOM) else ""
+    tail = prefix[prefix.rindex("---") + 3 :]
+    written = f"{bom}---{newline}{front}---{tail}{body}"
+    if frontmatter_body(written) != body or published_body_digest(written) != (
+        published_body_digest(text)
+    ):
+        raise ValueError(f"recording the publish would change the body of {path}")
+    replace_bytes(path, written.encode("utf-8"))

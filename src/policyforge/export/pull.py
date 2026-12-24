@@ -55,30 +55,6 @@ def target_path(root: Path, *, tier: str, slug: str) -> Path:
     return (root / directory / f"{slug}.md") if directory else (root / f"{slug}.md")
 
 
-def pull_pages(
-    pages: list[tuple[str, str, str]],
-    *,
-    root: Path,
-    host: str,
-    dry_run: bool = True,
-    allow_macros: bool = False,
-) -> PullReport:
-    """Fetch `(space, title, tier)` triples into the tree.
-
-    Takes an explicit list rather than discovering pages itself, so the
-    caller decides what is in scope — a topic's declared set, a whole space,
-    or one page somebody hand-edited.
-    """
-    return pull_documents(
-        ConfluencePublisher(host=host),
-        pages,
-        root=root,
-        target_path=target_path,
-        dry_run=dry_run,
-        allow_unsupported=allow_macros,
-    )
-
-
 def pages_from_topics(topics, *, kind: str = "confluence") -> list[tuple[str, str, str]]:
     """Every page the topic registry declares for one store, as pull targets.
 

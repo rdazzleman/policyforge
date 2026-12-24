@@ -39,7 +39,7 @@ from __future__ import annotations
 import re
 
 # Parsed with the stdlib parser rather than regex over the raw markup, which
-# is what `hipaa_loader` does for the neighbouring regulation. The difference
+# is what `hipaa_loader` does for the neighboring regulation. The difference
 # is `<I>`: Part 171 names most of its conditions in an italic run inside the
 # paragraph, and those names are content this catalog keeps. Matching `<P>`
 # bodies textually would have to reproduce the element's own nesting rules to
@@ -71,11 +71,11 @@ import re
 # XML cannot come from anywhere an attacker chooses. If the fetch ever accepts
 # an operator-supplied URL, or this parser is pointed at third-party or
 # user-supplied XML, every line above stops being true and `defusedxml`
-# becomes the right answer. Stated because a change that parameterises the
+# becomes the right answer. Stated because a change that parameterizes the
 # URL would invalidate this reasoning silently, without ever meeting it.
 #
 # ElementTree rather than regex over the markup — which is what `hipaa_loader`
-# does for the neighbouring regulation — because of `<I>`: Part 171 names most
+# does for the neighboring regulation — because of `<I>`: Part 171 names most
 # of its conditions in an italic run inside the paragraph, and those names are
 # content this catalog keeps. Matching `<P>` bodies textually would have to
 # reproduce the element's own nesting rules to get them out.
@@ -95,7 +95,7 @@ PART = "171"
 #: capital-initial words, so `[45 CFR 171 171.203(a)]` is not a tag at all -- it is
 #: prose, and a document citing this catalog reported nothing cited while
 #: `satisfies --strict` exited 0. `FRAMEWORK_ALIASES` cannot rescue it: the
-#: pattern rejects the string before any normalisation runs, so the alias
+#: pattern rejects the string before any normalization runs, so the alias
 #: table is downstream of the failure. The alias below pins the key; this
 #: name is what makes the citation reachable at all.
 FRAMEWORK = "Information Blocking"
@@ -200,7 +200,7 @@ def _opens_condition(letter: str, previous: str | None, saw_digit: bool) -> bool
     only if it is the successor of the last one. `(i)` following `(c)` and
     a digit is roman one opening a deeper list; `(i)` following `(h)` is
     the ninth condition. The `saw_digit` guard resolves the case both
-    readings fit — `(h)`, `(1)`, `(2)`, `(i)` — in favour of roman, because
+    readings fit — `(h)`, `(1)`, `(2)`, `(i)` — in favor of roman, because
     a list that has descended to digits continues downward rather than
     stepping back up to a sibling of `(h)`.
     """
@@ -290,7 +290,7 @@ def _require_every_section(unaccounted: list[str]) -> None:
 
     **This asks the document, not a constant.** `unaccounted` holds every
     section-level node eCFR emitted that `SECTION_ID_RE` did not
-    recognise, so the comparison tests the pattern against the source
+    recognize, so the comparison tests the pattern against the source
     rather than against a number someone typed. A hand-written expected
     count is correct on the day it is written and unverifiable
     afterwards; both sides of this one come from the document being
@@ -308,13 +308,13 @@ def _require_every_section(unaccounted: list[str]) -> None:
     over.
 
     Reserved and definitions sections are **not** unaccounted: they are
-    recognised and then excluded on purpose, which is the distinction
+    recognized and then excluded on purpose, which is the distinction
     between a decision and an omission.
     """
     if unaccounted:
         raise ValueError(
             f"{len(unaccounted)} section-level node(s) in the document were not "
-            f"recognised as sections: {unaccounted}. Either eCFR changed how it "
+            f"recognized as sections: {unaccounted}. Either eCFR changed how it "
             f"numbers Part 171, or SECTION_ID_RE no longer matches it — and the "
             f"catalog that would have been returned is smaller than the part."
         )

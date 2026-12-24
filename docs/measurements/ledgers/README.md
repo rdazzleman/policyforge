@@ -7,34 +7,50 @@ one session's scratch directory and nowhere else**, which is how most of the
 file's history lost its source.
 
 Each row is one model call, or one topic in the 2026-09-21 file, as the
-project's ledger (`src/policyforge/llm/ledger.py`) or the partial-matrix
+project's ledger (`src/policyforge/llm/ledger/`) or the partial-matrix
 runner wrote it. The rows hold **metadata only**: model, site, subject, token
 counts, cost, stop reason, a prompt hash and the provider's request id. No
 prompt text, no generated text, no catalog content.
 
-| file                                              | rows | what it is                                                                                                         | backs                                                        |
-| ------------------------------------------------- | ---- | ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------ |
-| `2026-09-17-policy-set-glm.jsonl`                 | 80   | 20 topics × synthesize + three tiers, `z-ai/glm-5.3-flash` via OpenRouter, on 1.2.1's code                         | epoch 21                                                     |
-| `2026-09-17-policy-set-glm-before-1.2.1.jsonl`    | 80   | the same run on the code before 1.2.1, with 15 truncated calls                                                     | epoch 21, "What 1.2.1 did"                                   |
-| `2026-09-17-policy-set-sonnet-5.jsonl`            | 25   | 5 topics, `anthropic/claude-sonnet-5` **via OpenRouter**, not the direct API                                       | epoch 21                                                     |
-| `2026-09-18-evals-glm-deepseek-a.jsonl`           | 505  | eval-harness calls, glm and deepseek-v4-flash, plus 2 sonnet-5 calls                                               | no written epoch                                             |
-| `2026-09-18-evals-glm-deepseek-b.jsonl`           | 136  | the same                                                                                                           | no written epoch                                             |
-| `2026-09-19-evals-glm-deepseek-c.jsonl`           | 178  | the same                                                                                                           | no written epoch                                             |
-| `2026-09-21-document-set-sonnet-4.5.jsonl`        | 25   | one row **per topic**, not per call: synthesize + Standard, `claude-sonnet-4.5` via OpenRouter                     | epoch 24                                                     |
-| `2026-09-24-synthesize-glm-paired.jsonl`          | 3    | three synthesize calls paired by topic with epoch 21                                                               | epoch 23's cost correction, and "How an epoch is registered" |
-| `2026-09-28-epoch25-deepseek-evals.jsonl`         | 754  | the 13 eval suites x3, deepseek                                                                                    | epoch 25                                                     |
-| `2026-09-28-epoch25-deepseek-pipeline.jsonl`      | 103  | 25 topics × synthesize + three tiers, `deepseek-v4-flash` via OpenRouter; 22 written whole                         | epoch 25                                                     |
-| `2026-09-28-epoch25-eval-summaries.json`          | –    | each eval step's own summary line, verbatim, per model and suite                                                   | epoch 25's eval table                                        |
-| `2026-09-28-epoch25-glm-evals.jsonl`              | 727  | the 13 eval suites x3, glm                                                                                         | epoch 25                                                     |
-| `2026-09-28-epoch25-glm-pipeline.jsonl`           | 102  | 25 topics × synthesize + three tiers, `z-ai/glm-5.3-flash` via OpenRouter                                          | epoch 25                                                     |
-| `2026-09-28-epoch25-opus-evals.jsonl`             | 261  | the 13 eval suites x1, Opus                                                                                        | epoch 25                                                     |
-| `2026-09-28-epoch25-opus-pipeline.jsonl`          | 32   | 5 topics × synthesize + three tiers, `claude-opus-5.5` via OpenRouter                                              | epoch 25                                                     |
-| `2026-09-28-epoch25-run-record.jsonl`             | 111  | one line per step with the guard's spend before and after, plus each start line (cap, commit, the user's approval) | epoch 25                                                     |
-| `2026-09-28-epoch25-sonnet-evals.jsonl`           | 257  | the 13 eval suites x1, `claude-sonnet-5`                                                                           | epoch 25                                                     |
-| `2026-09-29-epoch25-issue3-glm-standard.jsonl`    | 5    | 5 Standards at a 32,768 first budget, glm                                                                          | epoch 25                                                     |
-| `2026-09-29-epoch25-issue3-opus-standard.jsonl`   | 5    | 5 Standards at a 32,768 first budget, opus-5.5                                                                     | epoch 25                                                     |
-| `2026-09-29-epoch25-issue3-run-record.jsonl`      | 16   | one line per Standard with its exit code and spend                                                                 | epoch 25                                                     |
-| `2026-09-29-epoch25-issue3-sonnet-standard.jsonl` | 5    | 5 Standards at a 32,768 first budget, sonnet-5                                                                     | epoch 25                                                     |
+The epoch-28 files are the exception: they are route records, not ledger rows,
+and hold the question text the case file wrote, the route expected and the plan.
+
+| file                                                      | rows | what it is                                                                                                                         | backs                                                        |
+| --------------------------------------------------------- | ---- | ---------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| `2026-09-17-policy-set-glm.jsonl`                         | 80   | 20 topics × synthesize + three tiers, `z-ai/glm-5.3-flash` via OpenRouter, on 1.2.1's code                                         | epoch 21                                                     |
+| `2026-09-17-policy-set-glm-before-1.2.1.jsonl`            | 80   | the same run on the code before 1.2.1, with 15 truncated calls                                                                     | epoch 21, "What 1.2.1 did"                                   |
+| `2026-09-17-policy-set-sonnet-5.jsonl`                    | 25   | 5 topics, `anthropic/claude-sonnet-5` **via OpenRouter**, not the direct API                                                       | epoch 21                                                     |
+| `2026-09-18-evals-glm-deepseek-a.jsonl`                   | 505  | eval-harness calls, glm and deepseek-v4-flash, plus 2 sonnet-5 calls                                                               | no written epoch                                             |
+| `2026-09-18-evals-glm-deepseek-b.jsonl`                   | 136  | the same                                                                                                                           | no written epoch                                             |
+| `2026-09-19-evals-glm-deepseek-c.jsonl`                   | 178  | the same                                                                                                                           | no written epoch                                             |
+| `2026-09-21-document-set-sonnet-4.5.jsonl`                | 25   | one row **per topic**, not per call: synthesize + Standard, `claude-sonnet-4.5` via OpenRouter                                     | epoch 24                                                     |
+| `2026-09-24-synthesize-glm-paired.jsonl`                  | 3    | three synthesize calls paired by topic with epoch 21                                                                               | epoch 23's cost correction, and "How an epoch is registered" |
+| `2026-09-28-epoch25-deepseek-evals.jsonl`                 | 754  | the 13 eval suites x3, deepseek                                                                                                    | epoch 25                                                     |
+| `2026-09-28-epoch25-deepseek-pipeline.jsonl`              | 103  | 25 topics × synthesize + three tiers, `deepseek-v4-flash` via OpenRouter; 22 written whole                                         | epoch 25                                                     |
+| `2026-09-28-epoch25-eval-summaries.json`                  | –    | each eval step's own summary line, verbatim, per model and suite                                                                   | epoch 25's eval table                                        |
+| `2026-09-28-epoch25-glm-evals.jsonl`                      | 727  | the 13 eval suites x3, glm                                                                                                         | epoch 25                                                     |
+| `2026-09-28-epoch25-glm-pipeline.jsonl`                   | 102  | 25 topics × synthesize + three tiers, `z-ai/glm-5.3-flash` via OpenRouter                                                          | epoch 25                                                     |
+| `2026-09-28-epoch25-opus-evals.jsonl`                     | 261  | the 13 eval suites x1, Opus                                                                                                        | epoch 25                                                     |
+| `2026-09-28-epoch25-opus-pipeline.jsonl`                  | 32   | 5 topics × synthesize + three tiers, `claude-opus-5.5` via OpenRouter                                                              | epoch 25                                                     |
+| `2026-09-28-epoch25-run-record.jsonl`                     | 111  | one line per step with the guard's spend before and after, plus each start line (cap, commit, the user's approval)                 | epoch 25                                                     |
+| `2026-09-28-epoch25-sonnet-evals.jsonl`                   | 257  | the 13 eval suites x1, `claude-sonnet-5`                                                                                           | epoch 25                                                     |
+| `2026-09-29-epoch25-issue3-glm-standard.jsonl`            | 5    | 5 Standards at a 32,768 first budget, glm                                                                                          | epoch 25                                                     |
+| `2026-09-29-epoch25-issue3-opus-standard.jsonl`           | 5    | 5 Standards at a 32,768 first budget, opus-5.5                                                                                     | epoch 25                                                     |
+| `2026-09-29-epoch25-issue3-run-record.jsonl`              | 16   | one line per Standard with its exit code and spend                                                                                 | epoch 25                                                     |
+| `2026-09-29-epoch25-issue3-sonnet-standard.jsonl`         | 5    | 5 Standards at a 32,768 first budget, sonnet-5                                                                                     | epoch 25                                                     |
+| `2026-10-17-epoch26-240-base.jsonl`                       | 18   | 240's base arm: 6 topics × synthesize + Standard + Procedure, `openai/gpt-6-sol` via OpenRouter, at `90a128b6`                     | epoch 26                                                     |
+| `2026-10-17-epoch26-240-new1.jsonl`                       | 18   | the same at `66688c23`                                                                                                             | epoch 26                                                     |
+| `2026-10-17-epoch26-240-new2.jsonl`                       | 18   | the same at `1fba3ad9`; one row's abandoned attempt has no reported cost                                                           | epoch 26                                                     |
+| `2026-10-17-epoch26-240-ab-v10.jsonl`                     | 17   | 2 Standards × 5 draws, `generate.standard` v10; 7 rows are network errors at $0                                                    | epoch 26, the A/B                                            |
+| `2026-10-17-epoch26-240-ab-v8.jsonl`                      | 16   | the same with v8's key wording; 6 network errors; one row's abandoned attempt has no reported cost                                 | epoch 26, the A/B                                            |
+| `2026-10-25-epoch27-240-2b.jsonl`                         | 18   | 240 part 2b: 6 topics × synthesize + Standard + Procedure, `openai/gpt-6-sol` via OpenRouter, at `513ec60b`                        | epoch 27                                                     |
+| `2026-10-31-epoch28-routing-before.jsonl`                 | 60   | route records, not call records: question, expected route, plan, seconds. The router prompt at v1, `qwen3:14b-pf32`, at `d8efaf46` | epoch 28                                                     |
+| `2026-10-31-epoch28-routing-before-second-held-out.jsonl` | 12   | the same, the second held-out set                                                                                                  | epoch 28                                                     |
+| `2026-10-31-epoch28-routing-first-held-out-spent.jsonl`   | 12   | the first held-out set on v2 with only the `/parameters` rule                                                                      | epoch 28                                                     |
+| `2026-10-31-epoch28-routing-prompt-alone.jsonl`           | 72   | every set on v2 with both code rules off                                                                                           | epoch 28                                                     |
+| `2026-10-31-epoch28-routing-after.jsonl`                  | 72   | every set on v2 with both code rules, before the rework                                                                            | epoch 28                                                     |
+| `2026-10-31-epoch28-routing-rework.jsonl`                 | 101  | every set on v2 with the reworked code rules, at `dca9eb5f`, the readers' misses and the third held-out set added                  | epoch 28                                                     |
+| `2026-10-31-epoch28-routing-rework-prompt-alone.jsonl`    | 29   | the readers' misses and the third held-out set on v2 with both code rules off, at `dca9eb5f`                                       | epoch 28                                                     |
 
 Beside them, the three epoch-21 runs' **step records** (`*-steps.json`): one
 entry per topic and step, with its seconds, whether it succeeded and any
@@ -103,4 +119,11 @@ c41ffc3b1445fd28ac5cc4035ecaceed7e9ac29d1858f72112cd16c0340eff10  2026-09-29-epo
 dc2a0de809f3c1e3b08f1fffe2fdd025c2773183305673131003535f682ec4d0  2026-09-29-epoch25-issue3-opus-standard.jsonl
 69f58ffb92c35c836ccc90844e1302a881260c8546022e6b4a293ff75d573895  2026-09-29-epoch25-issue3-run-record.jsonl
 e7783c9ac7706583b2e01c24455d1537ab4e1b1067f31a6b3576e69358ca8fba  2026-09-29-epoch25-issue3-sonnet-standard.jsonl
+475712e9e7be26012618a60b7d9560d080750a60c84cbc09ec55523a2f788f00  2026-10-31-epoch28-routing-after.jsonl
+1799f098ac2b1ed4a5c2c889bb1e2613b14fde5279d063e6671769f40a8b8b59  2026-10-31-epoch28-routing-before-second-held-out.jsonl
+d2b3b622fb46a9e4911750c8df8363c02fef60ef25da99db724ee653fe15eef3  2026-10-31-epoch28-routing-before.jsonl
+e4f003358b73d0270e6295d6da75e70b38f8ac4fe922619bda3a9f875c9e7560  2026-10-31-epoch28-routing-first-held-out-spent.jsonl
+df720926bb728223fca39ac24397907418ae4ff0dfdfdf4f85dbfd491f0b961a  2026-10-31-epoch28-routing-prompt-alone.jsonl
+afb91f215ef08905657293acc8d75bfc6be1d4313179281b762237573530a2f8  2026-10-31-epoch28-routing-rework-prompt-alone.jsonl
+04c3d49b33f0659a1939311a1470e6ce1f517488efbedc370d4f158d655749b7  2026-10-31-epoch28-routing-rework.jsonl
 ```

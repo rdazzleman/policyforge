@@ -1,0 +1,29 @@
+{"set": "readers", "question": "what happens when there is no decision from the change board?", "expect": "documents", "plan": ["parameters"], "seconds": 34.0}
+{"set": "readers", "question": "what do we do when a config field has no value?", "expect": "documents", "plan": ["parameters"], "seconds": 30.5}
+{"set": "readers", "question": "what if no one has set the log retention period?", "expect": "documents", "plan": ["parameters"], "seconds": 20.7}
+{"set": "readers", "question": "which teams own access reviews?", "expect": "documents", "plan": ["bundle", "addresses"], "seconds": 72.8}
+{"set": "readers", "question": "what departments sign off on vendors?", "expect": "documents", "plan": ["bundle"], "seconds": 26.2}
+{"set": "readers", "question": "which values haven't been decided?", "expect": "parameters", "plan": ["parameters"], "seconds": 15.2}
+{"set": "readers", "question": "which frequencies haven't we decided?", "expect": "parameters", "plan": ["parameters"], "seconds": 40.4}
+{"set": "readers", "question": "what values have not been set?", "expect": "parameters", "plan": ["parameters"], "seconds": 27.8}
+{"set": "readers", "question": "which values haven't been set yet?", "expect": "parameters", "plan": ["parameters"], "seconds": 22.2}
+{"set": "readers", "question": "what thresholds are still to be decided?", "expect": "parameters", "plan": ["parameters"], "seconds": 34.9}
+{"set": "readers", "question": "which thresholds are still TBD?", "expect": "parameters", "plan": ["parameters"], "seconds": 32.2}
+{"set": "readers", "question": "what frequencies are still to be decided?", "expect": "parameters", "plan": ["parameters"], "seconds": 80.6}
+{"set": "readers", "question": "which thresholds haven't been set?", "expect": "parameters", "plan": ["parameters"], "seconds": 25.6}
+{"set": "held_out_third", "question": "what happens if no value is entered in the risk register?", "expect": "documents", "plan": ["parameters"], "seconds": 35.1}
+{"set": "held_out_third", "question": "what threshold triggers a security incident?", "expect": "documents", "plan": ["documents"], "seconds": 9.5}
+{"set": "held_out_third", "question": "which frequency applies to vulnerability scans?", "expect": "documents", "plan": ["documents"], "seconds": 2.7}
+{"set": "held_out_third", "question": "what values must the audit log record?", "expect": "documents", "plan": ["documents"], "seconds": 7.3}
+{"set": "held_out_third", "question": "what happens to an exception that hasn't been decided in time?", "expect": "documents", "plan": ["parameters"], "seconds": 33.1}
+{"set": "held_out_third", "question": "which settings haven't been hardened on the baseline?", "expect": "documents", "plan": ["coverage"], "seconds": 40.5}
+{"set": "held_out_third", "question": "how do we handle a vendor with no assigned owner?", "expect": "documents", "plan": ["bundle"], "seconds": 31.5}
+{"set": "held_out_third", "question": "which teams handle a lost laptop?", "expect": "documents", "plan": ["documents"], "seconds": 9.7}
+{"set": "held_out_third", "question": "what people can approve emergency access?", "expect": "documents", "plan": ["addresses"], "seconds": 36.5}
+{"set": "held_out_third", "question": "which values are still not decided?", "expect": "parameters", "plan": ["parameters"], "seconds": 18.0}
+{"set": "held_out_third", "question": "which thresholds have we not chosen yet?", "expect": "parameters", "plan": ["parameters"], "seconds": 21.0}
+{"set": "held_out_third", "question": "are any frequencies still undecided?", "expect": "parameters", "plan": ["parameters"], "seconds": 31.7}
+{"set": "held_out_third", "question": "how many values has nobody set?", "expect": "parameters", "plan": ["parameters"], "seconds": 20.5}
+{"set": "held_out_third", "question": "list the organization-defined values that are open", "expect": "parameters", "plan": ["parameters"], "seconds": 30.9}
+{"set": "held_out_third", "question": "what does the Privacy team own?", "expect": "bundle", "plan": ["bundle"], "seconds": 20.2}
+{"set": "held_out_third", "question": "show me what Security Operations is responsible for", "expect": "bundle", "plan": ["bundle"], "seconds": 21.4}

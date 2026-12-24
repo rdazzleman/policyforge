@@ -14,8 +14,8 @@ elements that NIST's file still carries as `withdrawn` are excluded.
 | Recover   | 2          | 8             |
 | **Total** | **22**     | **106**       |
 
-Every number above is derived from `controls.json` by
-`tests/test_csf_catalog.py`, which fails if this table and the catalog
+Every number above is derived from `controls.json` by a test in the
+project's private suite, which fails if this table and the catalog
 disagree.
 
 A category (`GV.OC`) is a `Control` and its subcategories (`GV.OC-01`) are
@@ -64,7 +64,7 @@ a control covers a subcategory in full, in part or only intersects it. So
 this catalog's `framework.yaml` declares `crosswalk_relationship: source-untyped`, and `/coverage` and `satisfies` read every CSF link as
 reaching the subcategory **in part**: a person's call, never full coverage.
 `source-untyped` is this project's value, not a NIST relationship type, so
-a row carrying it cannot be read as NIST's claim. An organisation that
+a row carrying it cannot be read as NIST's claim. An organization that
 reviews a link and records a relationship in its crosswalk overlay
 overrides it. `crosswalk seed` writes `source-untyped` for these pairs, so
 seeding changes nothing until someone edits the file.
@@ -109,15 +109,15 @@ different encoding or a different algorithm. So this catalog is pinned to
 
 |          |                                                                                                                 |
 | -------- | --------------------------------------------------------------------------------------------------------------- |
-| Core     | NIST `usnistgov/oscal-content`, tag `v1.5.0` (the same tag as the 800-53 catalog), `NIST_CSF_v2.0_catalog.json` |
+| Core     | NIST `usnistgov/oscal-content`, tag `v1.6.0` (the same tag as the 800-53 catalog), `NIST_CSF_v2.0_catalog.json` |
 | Mapping  | NIST OLIR 186, the workbook above                                                                               |
-| Licence  | Public domain (a US government work)                                                                            |
+| License  | Public domain (a US government work)                                                                            |
 | Revision | **CSF 2.0**, CSWP 29, February 26, 2024: <https://doi.org/10.6028/NIST.CSWP.29>                                 |
 | Command  | `policyforge etl-csf`                                                                                           |
 
-**`source_ref` is `1.2.0`, and that is not the tag.** It is the catalog's
+**`source_ref` is `1.2.1`, and that is not the tag.** It is the catalog's
 own `metadata.version`, which NIST versions separately from the
-`oscal-content` repository tag (`v1.5.0`) that `source_url` names. Both are
+`oscal-content` repository tag (`v1.6.0`) that `source_url` names. Both are
 recorded; neither stands for the other.
 
 **The OSCAL file cites the draft.** Its back-matter points at

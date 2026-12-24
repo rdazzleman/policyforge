@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from fractions import Fraction
 
 from policyforge.llm.fence import fence_token as _fence_token
 from policyforge.llm.prompts import Prompt as _Prompt
@@ -338,7 +339,7 @@ def citation_disagreements(text: str, citations: list, passages: list[Passage]) 
     markers are written by the model; the citations are spans the API
     extracted from the documents it was given. Neither is authoritative —
     a model can attach a real span to a claim it does not support, and rule
-    1 permits an unmarked sentence whose neighbours carry the markers — so
+    1 permits an unmarked sentence whose neighbors carry the markers — so
     a disagreement is reported rather than resolved.
 
     It is worth reporting because the two fail differently. A marker at a
@@ -379,7 +380,7 @@ _MARKUP_RE = re.compile(r"\*\*|__|\*|`")
 
 
 #: Characters that differ from their plain equivalents only in how they are
-#: drawn. Models normalise punctuation constantly — an apostrophe copied out
+#: drawn. Models normalize punctuation constantly — an apostrophe copied out
 #: of a document comes back curly, a hyphen comes back as an en dash — and a
 #: quotation is not fabricated because its apostrophe has a different code
 #: point. Folded on both sides of the comparison, so a real fabrication is
@@ -412,16 +413,48 @@ _TYPOGRAPHY = str.maketrans(
 #: real placeholder: "[Ticketing System]" is several words and stays.
 _CASE_MARKER_RE = re.compile(r"\[([A-Za-z])\]")
 
+_ZERO_WIDTH = r"[\u200b\u200c\u200d\ufeff]*"
+_TIGHT_DASH = r"[\u2012\u2013\u2014\u2015\u2212]"
+#: A hyphen joins a period word to the next word, and the other dashes `_TYPOGRAPHY` folds with
+#: it don't. Set tight, they are a sentence break, so "once a year" before an em dash ends on
+#: "year" (793/11243). Set apart for reading figures, and before the fold, which can't tell them
+#: from a hyphen afterwards.
+_PERIOD_ON_A_DASH_RE = re.compile(
+    rf"\b(hour|day|week|month|quarter|year){_ZERO_WIDTH}{_TIGHT_DASH}",
+    re.IGNORECASE,
+)
+#: The same break on a frequency word's other side: "reviewed" before an em dash doesn't modify
+#: "annually", as a hyphen would. A word `_MODIFIER` names still does, or "half" and an en dash
+#: would read as a plain yearly and let an answer's "yearly" through.
+_DASH_ON_A_FREQUENCY_RE = re.compile(
+    rf"\b(\w+){_ZERO_WIDTH}{_TIGHT_DASH}{_ZERO_WIDTH}"
+    r"(?=annual|yearly|quarterly|monthly|weekly|daily|fortnightly|hourly|per[-\s]annum)",
+    re.IGNORECASE,
+)
+_MODIFIES_OVER_A_DASH = frozenset({"half", "semi", "bi", "tri", "non"})
 
-def _visible(text: str) -> str:
+
+def _dash_as_a_break(match: re.Match[str]) -> str:
+    word = match[1]
+    folded = word.casefold()
+    if word.isdigit() or folded in _MODIFIES_OVER_A_DASH or folded in _NUMBER_WORDS:
+        return match[0]
+    return f"{word} - "
+
+
+def _visible(text: str, *, figures: bool = False) -> str:
     """The words a reader sees, with markup, typography and wrapping removed.
 
     Both sides of a quote comparison go through this, so a faithful quote
     that drops `**`, or comes back with a curly apostrophe where the source
-    had a straight one, is recognised as faithful — and a fabricated one
-    still is not.
+    had a straight one, is recognized as faithful — and a fabricated one
+    still is not. `figures` is for reading figures: a quote comparison still reads a dash as
+    the hyphen it may have been.
     """
     unmarked = _CASE_MARKER_RE.sub(r"\1", _MARKUP_RE.sub("", text))
+    if figures:
+        unmarked = _PERIOD_ON_A_DASH_RE.sub(r"\1 - ", unmarked)
+        unmarked = _DASH_ON_A_FREQUENCY_RE.sub(_dash_as_a_break, unmarked)
     return " ".join(unmarked.translate(_TYPOGRAPHY).split())
 
 
@@ -431,14 +464,304 @@ def _visible(text: str) -> str:
 #: an unstated frequency is the most consequential invention this tool can
 #: make, and unlike a fabricated quotation it arrives unquoted, so nothing
 #: else here can see it.
+#:
+#: The spellings are the ones the generated documents and their catalogs use,
+#: read the same way on both sides of the comparison: "ninety (90) days",
+#: "90-day", "thirty (30) calendar days", "every one (1) year", "each quarter",
+#: "once a month", "per year", "per annum". A frequency word with something on the
+#: front of it is a different word: "semi-annual", "half-yearly", "bi weekly", "twice
+#: daily" and "3-monthly" are not read as "annual", "yearly", "weekly", "daily" and
+#: "monthly". A period word on a hyphen is another word too: "year-end" and "day-long"
+#: name a date or a length, so nothing before them leads a frequency (793/11196).
+_NUMBER_WORDS = {
+    "one": 1,
+    "two": 2,
+    "three": 3,
+    "four": 4,
+    "five": 5,
+    "six": 6,
+    "seven": 7,
+    "eight": 8,
+    "nine": 9,
+    "ten": 10,
+    "eleven": 11,
+    "twelve": 12,
+    "thirteen": 13,
+    "fourteen": 14,
+    "fifteen": 15,
+    "sixteen": 16,
+    "seventeen": 17,
+    "eighteen": 18,
+    "nineteen": 19,
+    "twenty": 20,
+    "thirty": 30,
+    "forty": 40,
+    "fifty": 50,
+    "sixty": 60,
+    "seventy": 70,
+    "eighty": 80,
+    "ninety": 90,
+}
+_NUMBER_WORD = "|".join(_NUMBER_WORDS)
+#: Bounded, because an unbounded run retried from every word goes quadratic on a
+#: long list of number words. "three hundred and sixty-five" is three repeats.
+_SPELLED = rf"(?:{_NUMBER_WORD})(?:[-\s]+(?:hundred(?:[-\s]+and)?|{_NUMBER_WORD})){{0,4}}"
+_DIGITS = r"\d{1,3}(?:,\d{3}){1,8}|\d+(?:\.\d+)?"
+_NUMBER = rf"(?:\b{_SPELLED}\s*)?\(\s*(?:{_DIGITS})\s*\)|\b(?:{_DIGITS})|\b{_SPELLED}"
+_TIMES = rf"(?:twice|thrice|(?:{_NUMBER})[-\s]+times)"
+#: What makes a frequency word another word. "once-yearly" and "at-least-annually" are the
+#: plain word with a hyphen on it, so they stay out of the catch-all.
+_MODIFIER = rf"(?:(?:half|semi|bi|tri|non)[-\s]?|{_TIMES}[-\s]+|(?!(?:once|least)-)\w+-)"
 _VALUE_RE = re.compile(
-    r"\b(?:"
-    r"quarterly|annually|annual|biannually|semi-annually|monthly|weekly|daily|"
-    r"fortnightly|hourly|continuously|"
-    r"\d+\s*(?:hour|day|week|month|year|business day)s?"
+    r"(?:\b(?:"
+    rf"(?P<word>{_MODIFIER}?(?:annual(?:ly)?|"
+    r"yearly|quarterly|monthly|weekly|daily|fortnightly|hourly|(?<!\bas )per[-\s]annum)"
+    r"|continuously)"
+    rf"|(?P<times>{_TIMES})\s+(?:a|an|per|each|every)\s+(?:calendar\s+)?"
+    r"(?P<rate>hour|day|week|month|quarter|year)(?!-)"
+    r"|(?:once\s+(?:a|an|per|each|every|in\s+an?)|every|each|(?<!\bas )per)\s+(?:calendar\s+)?"
+    r"(?P<each>hour|day|week|month|quarter|year)(?!-)"
+    rf"|(?P<quarters>{_DIGITS})[-\s]*quarters?"
+    r")"
+    rf"|(?P<number>{_NUMBER})"
+    r"[-\s]*(?:calendar[-\s]+)?(?P<unit>business[-\s]day|hour|day|week|month|year)s?"
     r")\b",
     re.IGNORECASE,
 )
+
+#: A period as two numbers that compare: how many of what. Equal periods read
+#: as equal across units only where a unit is a fixed count of another. 12
+#: months is a year and 24 hours a day, but 90 days is not 3 months and 365
+#: days is not a year, because the documents distinguish them. A business day
+#: is not a day, and a word with no agreed period is only ever itself:
+#: "bi-weekly" means twice a week to some readers and every two weeks to others.
+_UNITS = {
+    "hour": (1, "hours"),
+    "day": (24, "hours"),
+    "week": (168, "hours"),
+    "month": (1, "months"),
+    "quarter": (3, "months"),
+    "year": (12, "months"),
+    "business day": (1, "business days"),
+}
+_FREQUENCY_WORDS = {
+    "annual": (1, "year"),
+    "annually": (1, "year"),
+    "yearly": (1, "year"),
+    "perannum": (1, "year"),
+    "semiannual": (6, "month"),
+    "semiannually": (6, "month"),
+    "biannual": (6, "month"),
+    "biannually": (6, "month"),
+    "halfyearly": (6, "month"),
+    "semiyearly": (6, "month"),
+    "twiceyearly": (6, "month"),
+    "twiceannually": (6, "month"),
+    "twiceperannum": (6, "month"),
+    "quarterly": (1, "quarter"),
+    "monthly": (1, "month"),
+    "fortnightly": (2, "week"),
+    "weekly": (1, "week"),
+    "daily": (1, "day"),
+    "hourly": (1, "hour"),
+}
+
+
+def _amount(number: str) -> Fraction:
+    """What a written number comes to: "ninety (90)", "90", "1,000", "twenty-four"."""
+    if number.casefold() in ("twice", "thrice"):
+        return Fraction(2 if number.casefold() == "twice" else 3)
+    digits = re.search(_DIGITS, number)
+    if digits:
+        return Fraction(digits.group(0).replace(",", ""))
+    total = 0
+    for word in re.findall(r"[a-z]+", number.casefold()):
+        if word == "hundred":
+            total *= 100
+        elif word != "and":
+            total += _NUMBER_WORDS[word]
+    return Fraction(total)
+
+
+def _period(match: re.Match[str]) -> tuple[Fraction, str]:
+    """The quantity one `_VALUE_RE` match states, whichever way it was spelled.
+
+    The pattern is wider than the tables: IGNORECASE lets "fi\u0307ve" and a dotless i match a
+    number word, and a number can run past what `Fraction` will read. Such a figure is only
+    ever itself, and the check goes on to the next one.
+    """
+    try:
+        return _quantity(match)
+    except (KeyError, ValueError):
+        return Fraction(1), match.group(0).casefold()
+
+
+def _quantity(match: re.Match[str]) -> tuple[Fraction, str]:
+    if match.group("word"):
+        word = re.sub(r"[-\s]", "", match.group("word").casefold())
+        if word not in _FREQUENCY_WORDS:
+            return Fraction(1), word
+        amount, unit = _FREQUENCY_WORDS[word]
+    elif match.group("rate"):
+        times = _amount(re.sub(r"[-\s]+times$", "", match.group("times"), flags=re.IGNORECASE))
+        rate = match.group("rate").casefold()
+        if not (times == 2 and rate == "year"):
+            return times, f"times per {rate}"
+        amount, unit = 6, "month"
+    elif match.group("each"):
+        amount, unit = 1, match.group("each").casefold()
+    elif match.group("quarters"):
+        amount, unit = _amount(match.group("quarters")), "quarter"
+    else:
+        amount = _amount(match.group("number"))
+        unit = re.sub(r"[-\s]+", " ", match.group("unit").casefold())
+    size, measure = _UNITS[unit]
+    return Fraction(amount) * size, measure
+
+
+#: `_visible` leaves one space between words, so the lead touching the figure is all this
+#: has to look back over. "As per 30 days' notice" isn't a lead, and neither is a bare "once":
+#: "Once 30 days have passed" is a deadline. `_VALUE_RE` reads "once a year" and "per
+#: month" whole, and "once in" is here for a count of periods after it. "Once a 90-day
+#: grace period has passed" is a deadline too (product, 793/11186).
+_LEAD_BEFORE_RE = re.compile(r"\b(?:every|each|once in|(?<!\bas )per) $", re.IGNORECASE)
+_LEAD_CHARS = len("once in ")
+
+
+def _recurs(match: re.Match[str]) -> bool:
+    """Whether a `_VALUE_RE` match is a frequency, and not a duration or a deadline.
+
+    The kind is read from the figure's lead: a frequency word, or every, each or per, or once
+    joined to a period ("once a year", "once in 12 months"), and not a bare once.
+    "Retained for 3 months" says nothing happens again, and "tested annually" gives no length
+    of time, so neither grounds the other.
+    """
+    if match.group("word") or match.group("rate") or match.group("each"):
+        return True
+    start = match.start()
+    return bool(_LEAD_BEFORE_RE.search(match.string, max(0, start - _LEAD_CHARS), start))
+
+
+#: A figure the answer says the documents lack is not a figure it claims. Asked
+#: how often managers check access, the honest answer says "the documents do not
+#: specify a frequency, such as monthly or quarterly", and each of those words
+#: named nowhere used to read as an invention. Narrow on purpose, and the
+#: direction it fails in is the old one: a denial in another shape still fires.
+#: Only the figures a denial names are excused, so nothing after a "but" or a
+#: "beyond" is, and neither is "the quarterly review", which a sentence denying
+#: its owner still asserts. The denial has to be about what the documents say:
+#: "Administrators cannot set a period such as 90 days" states a rule.
+_SOURCE = (
+    r"(?:documents?|docs?|passages?|excerpts?|sources?|sections?|polic(?:y|ies)|standards?|"
+    r"procedures?|text|context|materials?|information|content|guidance|they|it|this|these|"
+    r"those|we|i)"
+)
+_NOT = (
+    rf"(?:{_SOURCE}(?:,?\s+\w+,?)?\s+"
+    r"(?:(?:do|does|did|could|can|would)\s+not|don't|doesn't|didn't|couldn't|can't|cannot)|"
+    r"(?:no|neither)\s+(?:passage|document|source|section)|nothing\s+in\s+the\s+\w+)"
+    r"(?:\s+(?:\w+ly|appears?\s+to|seems?\s+to))?"
+)
+_SAYS = (
+    r"(?:specif(?:y|ies)|states?|says?|gives?|mentions?|provides?|sets?|lists?|names?|defines?|"
+    r"cites?|prescribes?|indicates?|establish(?:es)?|includes?|contains?|find|see)"
+)
+_REPORTS = r"(?:specif(?:y|ies)|states?|says?|mentions?|cites?|names?)"
+_PERIOD_NOUN = (
+    r"(?:(?:(?:a|an|any|the|one|specific|exact|particular|explicit|set|stated|required)\s+)*"
+    r"(?:frequenc(?:y|ies)|intervals?|periods?|cadences?|schedules?|time\s?frames?|timing|"
+    r"durations?|deadlines?))"
+)
+_STOP = r"but|however|though|although|yet|so|because|while|whereas|instead|beyond|except|besides"
+_DENIAL_RE = re.compile(
+    r"\b(?:"
+    rf"{_NOT}\s+{_SAYS}\s+(?:{_PERIOD_NOUN}|(?P<whether>whether)\b)"
+    rf"|{_NOT}\s+{_REPORTS}\s+(?P<direct>)"
+    rf"|no\s+{_PERIOD_NOUN}"
+    r")",
+    re.IGNORECASE,
+)
+_NAMING_RE = re.compile(
+    rf"(?:(?!\b(?:{_STOP})\b)[^.;:!?]){{0,100}}?"
+    r"(?:\b(?:including\s+)?(?P<whether>whether)\b|\b(?:such\s+as|like|for\s+example|"
+    r"for\s+instance)\b|\be\.g\.)[,:]?\s*",
+    re.IGNORECASE,
+)
+_CLAUSE_END_RE = re.compile(rf"[.;:!?]|\b(?:{_STOP})\b", re.IGNORECASE)
+_CLAUSE_CHARS = 200
+_LIST_LEAD_RE = re.compile(r"(?:(?:a|an|any|at\s+least|once|every|each)\s+)*[\"']?", re.IGNORECASE)
+_LIST_JOIN_RE = re.compile(
+    r"\s*(?:,\s*(?:(?:or|and|nor)\s+)?|(?:or|and|nor)\s+|/\s*)", re.IGNORECASE
+)
+#: "the quarterly review" takes the review as given, whatever the sentence goes
+#: on to deny about it.
+_TAKEN_AS_GIVEN_RE = re.compile(
+    r"\b(?:the|this|that|these|those|their|its|our|your)\s+$", re.IGNORECASE
+)
+#: A verb straight after a list's last figure is that figure's own, and a claim: "such as
+#: monthly and quarterly reviews are required", "does not say 90 days is enough". The one
+#: verb it may carry says the figure is missing: "no frequency such as monthly is stated".
+#: A conjunction starts another clause, and whatever that claims is its own.
+_CLAIMED_AFTER_RE = re.compile(
+    r",?\s*(?!(?:and|but|or|nor|yet|so|while|though|although)\b)(?:\w+\s+){0,2}?"
+    r"(?!(?:is|are|was|were)\s+(?:\w+ly\s+)?(?:stated|given|mentioned|specified|named|listed|"
+    r"set|provided|defined|cited|indicated|included|prescribed|established|found)\b)"
+    r"(?:is|are|was|were|be|may|might|must|can|cannot|could|should|shall|will|would|has|have|"
+    r"had|apply|applies|happen|happens|occur|occurs|run|runs|take|takes|need|needs|suffice|"
+    r"suffices|remain|remains|continue|continues)\b",
+    re.IGNORECASE,
+)
+
+
+def _figures_in_a_list(text: str, at: int, whether: bool) -> list[int]:
+    """Where each figure of the list starting at `at` starts: "monthly, quarterly, or".
+
+    After a "whether" the verb belongs to the question being denied, so it costs nothing.
+    """
+    starts: list[int] = []
+    last = at
+    while True:
+        lead = _LIST_LEAD_RE.match(text, at)
+        figure = _VALUE_RE.match(text, at) or (lead and _VALUE_RE.match(text, lead.end()))
+        if not figure:
+            break
+        starts.append(figure.start())
+        last = figure.end()
+        join = _LIST_JOIN_RE.match(text, last)
+        if not join:
+            break
+        at = join.end()
+    if starts and not whether and _CLAIMED_AFTER_RE.match(text, last):
+        starts.pop()
+    return starts
+
+
+def _stated_as_absent(text: str) -> set[int]:
+    """Where each figure the answer says the documents lack starts."""
+    absent: set[int] = set()
+    for denial in _DENIAL_RE.finditer(text):
+        at = denial.end()
+        whether = denial.group("whether") is not None
+        if denial.group("direct") is None and not whether:
+            naming = _NAMING_RE.match(text, at)
+            if not naming:
+                continue
+            at = naming.end()
+            whether = naming.group("whether") is not None
+        if whether:
+            # Bounded for the reason _SPELLED is: a clause no mark ever ends is
+            # not one a figure in it can be said to belong to.
+            limit = min(at + _CLAUSE_CHARS, len(text))
+            end = _CLAUSE_END_RE.search(text, at, limit)
+            limit = end.start() if end else limit
+            for figure in _VALUE_RE.finditer(text, at, limit):
+                if not _TAKEN_AS_GIVEN_RE.search(text[at : figure.start()]):
+                    at = figure.start()
+                    break
+            else:
+                continue
+        absent.update(_figures_in_a_list(text, at, whether))
+    return absent
 
 
 #: Bracketed spans that are not citation markers. `generate` deliberately
@@ -458,7 +781,7 @@ _VALUE_RE = re.compile(
 _PLACEHOLDER_RE = re.compile(r"\[(?!\d)([A-Z][^\[\]\n]{1,59})\](?!\()")
 
 #: Words that say a placeholder is a placeholder. An answer that already
-#: characterises one needs no warning, and warning anyway would be the
+#: characterizes one needs no warning, and warning anyway would be the
 #: false positive this module keeps guarding against — a check that fires
 #: on the correct answer teaches the reader to scroll past it.
 #: Matched on stems rather than whole phrases, because whole phrases are
@@ -521,7 +844,7 @@ def undisclosed_unowned(text: str, passages: list[Passage], cited: list[int]) ->
 
 
 def ungrounded_values(text: str, haystack: str, question: str = "") -> list[str]:
-    """Intervals stated in the answer that appear in no passage.
+    """Intervals stated in the answer whose quantity no passage states.
 
     The citation and quotation checks both work on things the model marked:
     a `[2]` that points nowhere, a quotation that was altered. An invented
@@ -530,14 +853,25 @@ def ungrounded_values(text: str, haystack: str, question: str = "") -> list[str]
     whose frequency is an unfilled placeholder, the model named "quarterly"
     in roughly one run in six even after being told not to, which is what
     turned this from a prompt rule into a check.
+
+    Quantities are compared, not substrings. "90 days" over "ninety (90)
+    days" is the passage's own figure, and "6 years" over "16 years" is not.
+
+    How often and how long are different facts, so a figure is grounded only by one of its
+    own kind (`_recurs`). "Quarterly" over "retained for 3 months" fires, and so does a bare
+    "12 months" over "tested annually"; "every 12 months" over it is clean.
     """
-    # Matched against the *normalised* answer, because the haystack it is
-    # compared with is normalised too. Left raw, a model writing "6 years"
+    # Matched against the *normalized* answer, because the haystack it is
+    # compared with is normalized too. Left raw, a model writing "6 years"
     # with a narrow no-break space reports as inventing a figure the passage
     # states in so many words — the check firing hardest on the output that
     # took the most care over its typography.
-    text = _visible(text)
+    text = _visible(text, figures=True)
     asked = question.casefold()
+    stated = {
+        (_period(m), _recurs(m)) for m in _VALUE_RE.finditer(_visible(haystack, figures=True))
+    }
+    absent = _stated_as_absent(text)
     found: list[str] = []
     for match in _VALUE_RE.finditer(text):
         value = match.group(0).casefold()
@@ -546,7 +880,9 @@ def ungrounded_values(text: str, haystack: str, question: str = "") -> list[str]
         # do not say annually and gives the real figure — echoing the word in
         # order to deny it must not read as asserting it. Only a value in
         # neither the question nor any passage came from nowhere.
-        if value in haystack or value in asked or value in found:
+        if (_period(match), _recurs(match)) in stated or value in asked or value in found:
+            continue
+        if match.start() in absent:
             continue
         found.append(value)
     return found
@@ -616,7 +952,12 @@ def check_answer(
             excerpt = quote if len(quote) <= 60 else quote[:60] + "..."
             warnings.append(f'quotes text that appears in no passage: "{excerpt}"')
 
-    invented = ungrounded_values(text, haystack, question)
+    # A heading is passage text here and not for the quote check above: "14.
+    # Quarterly Access Review" states a cadence, and an answer quoting a heading
+    # is a different question nobody has asked. Joined on a mark no figure reads
+    # across, so a chunk ending "6" and a heading "Years" state no "6 years".
+    stated = " | ".join(part for p in passages for part in (*p.chunk.heading_path, p.chunk.text))
+    invented = ungrounded_values(text, stated, question)
     if invented:
         warnings.append(
             "states " + ", ".join(f"{v!r}" for v in invented[:4]) + " — no passage says so"
@@ -625,7 +966,7 @@ def check_answer(
     # The two ways an answer can be true, correctly cited, and still
     # mislead. Everything above compares the answer against its sources and
     # passes anything faithful to them; these ask what the answer failed to
-    # disclose about what it was reading. Measured, not theorised: a local
+    # disclose about what it was reading. Measured, not theorized: a local
     # 14B produced "Media removal requests are logged in the [Ticketing
     # System] [1]" and an unowned-source answer with no provenance, and
     # every check above passed both.
